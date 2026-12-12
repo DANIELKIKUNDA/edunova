@@ -1,7 +1,9 @@
 FROM python:3.13-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends \
       zlib1g \
       tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
       libgl1 libglib2.0-0 curl \
