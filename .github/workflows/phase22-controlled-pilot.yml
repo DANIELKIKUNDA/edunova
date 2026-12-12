@@ -33,6 +33,7 @@ jobs:
       CONTENT_STORAGE_BACKEND: s3
       CONTENT_STORAGE_BUCKET: edunova-phase22-private
       PAYMENT_PROVIDER: sandbox
+      PAYMENT_SANDBOX_SECRET: ssssssssssssssssssssssssssssssss
       AI_ALLOW_PERSONAL_DOCUMENTS: "false"
       AI_DAILY_CREDIT_BUDGET: "0"
     steps:
@@ -58,7 +59,7 @@ jobs:
               "RESOURCE_DELIVERY_SECRET", "MFA_ENCRYPTION_KEY",
               "ATTENDANCE_QR_SECRET", "ATTENDANCE_PROXIMITY_SECRET",
               "CORS_ORIGINS", "CONTENT_STORAGE_BACKEND",
-              "CONTENT_STORAGE_BUCKET", "PAYMENT_PROVIDER",
+              "CONTENT_STORAGE_BUCKET", "PAYMENT_PROVIDER", "PAYMENT_SANDBOX_SECRET",
               "AI_ALLOW_PERSONAL_DOCUMENTS", "AI_DAILY_CREDIT_BUDGET",
           ]
           Path(".env.production").write_text("".join(f"{name}={os.environ[name]}\n" for name in names))

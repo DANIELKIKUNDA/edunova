@@ -133,7 +133,7 @@ from app.modules.identity.infrastructure.memory import InMemoryVerificationSende
 from app.modules.identity.infrastructure.sqlalchemy_repo import SqlAlchemyAccountRepository, SqlAlchemySessionRepository, SqlAlchemyRecoveryChallengeRepository
 from app.shared.infrastructure.database import Base, build_engine, build_session_factory
 from app.shared.infrastructure.audit import SqlAuditSink
-from app.shared.config.environment import is_production_like_env, sandbox_payments_enabled
+from app.shared.config.environment import is_production_like_env, payment_gateway_sandbox_secret, sandbox_payments_enabled
 from app.shared.security.rate_limit import InMemoryRateLimiter, RedisRateLimiter
 from app.modules.operations.application.health import OperationalHealthService
 from app.modules.operations.infrastructure.probes import database_probe, redis_probe
@@ -425,7 +425,10 @@ class Runtime:
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
         self.student_finance = StudentFinanceService(self.student_finance_repo, self.campus, self.campus_repo, self.student_record_repo, _now, audit=self.audit)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
-        gateway_secrets = {"sandbox": os.getenv("PAYMENT_SANDBOX_SECRET", "edunova-sandbox-secret")}
+        # The sandbox provider can settle student fees: never in production, explicit and
+        # strongly keyed in staging/preproduction, default key only in development/test.
+        gateway_sandbox_secret = payment_gateway_sandbox_secret(self.env, payment_mode, os.getenv("PAYMENT_SANDBOX_SECRET"))
+        gateway_secrets = {"sandbox": gateway_sandbox_secret} if gateway_sandbox_secret else {}
         self.payment_gateway = PaymentGatewayService(self.payment_gateway_repo, self.student_finance, self.student_record_repo, self.campus, _now, audit=self.audit, secrets=gateway_secrets)
 
         ingestion_actor = os.getenv("INGESTION_SYSTEM_ACCOUNT_ID") or None
