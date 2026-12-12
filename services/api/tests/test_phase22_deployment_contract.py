@@ -30,3 +30,11 @@ def test_api_image_explicitly_installs_security_updated_zlib():
     dockerfile = (ROOT / "services" / "api" / "Dockerfile").read_text()
     assert "apt-get update" in dockerfile
     assert "zlib1g" in dockerfile
+
+
+def test_api_image_applies_debian_security_updates_from_the_base_image():
+    dockerfile = (ROOT / "services" / "api" / "Dockerfile").read_text()
+    update = dockerfile.index("apt-get update")
+    upgrade = dockerfile.index("apt-get upgrade -y")
+    install = dockerfile.index("apt-get install -y")
+    assert update < upgrade < install
