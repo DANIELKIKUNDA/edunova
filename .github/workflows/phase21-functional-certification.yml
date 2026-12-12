@@ -192,6 +192,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
       - name: Run Mobile Phase 21 contracts
         working-directory: apps/mobile
@@ -258,6 +259,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
       - uses: actions/setup-node@v4
         with:
@@ -337,6 +339,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
       - name: Verify migrations on a blank PostgreSQL database
         run: |
