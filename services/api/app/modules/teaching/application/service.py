@@ -3,6 +3,7 @@ from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import CampusRole,MembershipState
 from app.modules.teaching.domain.model import *
+from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 ADMIN={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
 class TeachingService:
  def __init__(self,repo,campus_repo,now,audit=None):self.repo=repo;self.campus_repo=campus_repo;self.now=now;self.audit=audit
@@ -91,7 +92,7 @@ class TeachingService:
   if not x:raise ValueError('teaching_resource_not_found')
   self._teacher_for(a,i,x.offering_id);self._writable(i)
   if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  y=replace(x,state=ResourceState.PUBLISHED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.published','teaching_resource',x.id);return y
+  y=replace(x,state=ResourceState.PUBLISHED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.published','teaching_resource',x.id);self._announce_resource(y);return y
 
  def create_syllabus(self,a,i,offering_id,*,title,overview='',learning_outcomes=()):
   self._teacher_for(a,i,offering_id);self._writable(i)
@@ -168,3 +169,42 @@ class TeachingService:
   allowed={o.id for o in self.my_offerings(a,i)}
   if offering_id not in allowed:raise PermissionError('teaching_offering_read_forbidden')
   return {'offering':self.repo.offering(i,offering_id),'sessions':self.repo.list_sessions(offering_id),'resources':tuple(r for r in self.repo.list_resources(offering_id) if r.state==ResourceState.PUBLISHED or r.created_by==a),'teachers':self.repo.list_assignments(offering_id)}
+
+ # Course documents sent by a teacher (PDF or picture). The file goes to object
+ # storage, the resource keeps its key, and each enrolled student can download it
+ # to turn it into study material in the app. Wired by the runtime.
+ storage=None
+ scanner=None
+ notifier=None
+ FILE_MAX_BYTES=25*1024*1024
+ def _file_prefix(self,i,offering_id):return f'teaching/{i}/{offering_id}/'
+ def _announce_resource(self,x):
+  if not self.notifier:return 0
+  off=self.repo.offering(x.institution_id,x.offering_id)
+  if not off or off.state!=CourseState.PUBLISHED:return 0
+  students=[e.student_account_id for e in self.campus_repo.enrollments_for_cohort(off.cohort_id) if e.active]
+  return self.notifier.notify(students,title=f'Nouveau document : {x.title}',body=f'{off.label} : votre enseignant a partagé un document de cours.',dedupe_key=f'teaching_resource:{x.id}:published',deep_link=f'/campus/courses/{x.institution_id}/{x.offering_id}')
+ def upload_resource_file(self,a,i,offering_id,*,title,filename,payload,publish=False):
+  if self.storage is None:raise ValueError('teaching_file_storage_unavailable')
+  self._teacher_for(a,i,offering_id);self._writable(i);off=self.repo.offering(i,offering_id)
+  if off.state==CourseState.ARCHIVED:raise ValueError('teaching_offering_archived')
+  if not payload or len(payload)>self.FILE_MAX_BYTES:raise ValueError('teaching_file_size_invalid')
+  content_type=sniff_content_type(payload)
+  if not content_type:raise ValueError('teaching_file_type_not_allowed')
+  safe=safe_file_name(filename,content_type)
+  if self.scanner:self.scanner.scan(payload,filename=safe)
+  rid=uuid4().hex;key=f'{self._file_prefix(i,offering_id)}{rid}/{safe}';self.storage.put(key,payload,content_type=content_type)
+  label=(title or '').strip() or safe.rsplit('.',1)[0]
+  n=self.now();x=CourseResource(rid,i,offering_id,label[:240],'file',CAMPUS_FILE_SCHEME+key,None,ResourceState.DRAFT,1,a,n,n);self.repo.save_resource(x);self._audit(a,'teaching.resource.file_uploaded','teaching_resource',x.id,{'size_bytes':len(payload),'content_type':content_type})
+  return self.publish_resource(a,i,rid,1) if publish else x
+ def resource_file(self,a,i,resource_id):
+  """Return (file name, content type, bytes) for someone allowed to read the course."""
+  x=self.repo.resource(i,resource_id)
+  if not x:raise ValueError('teaching_resource_not_found')
+  if x.offering_id not in {o.id for o in self.my_offerings(a,i)}:raise PermissionError('teaching_offering_read_forbidden')
+  if x.state!=ResourceState.PUBLISHED and x.created_by!=a:
+   m=self._member(a,i)
+   if m.role==CampusRole.STUDENT:raise PermissionError('teaching_resource_not_published')
+  key=key_under(x.uri,self._file_prefix(i,x.offering_id))
+  if not key or self.storage is None:raise ValueError('teaching_resource_not_a_file')
+  return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)

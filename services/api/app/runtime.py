@@ -56,6 +56,8 @@ from app.modules.teaching.application.service import TeachingService
 from app.modules.teaching.infrastructure.sqlalchemy_repo import SqlAlchemyTeachingRepository
 from app.modules.assignments.application.service import AssignmentService
 from app.modules.assignments.infrastructure.sqlalchemy_repo import SqlAlchemyAssignmentRepository
+from app.modules.assignments.infrastructure.ai_grading import LlmGradingAssistant, pick_grading_provider
+from app.modules.engagement.application.campus_notifier import CampusNotifier
 from app.modules.gradebook.application.service import GradebookService
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import SqlAlchemyGradebookRepository
 from app.modules.campus_services.application.service import CampusServicesService
@@ -422,6 +424,27 @@ class Runtime:
         self.gradebook.delivery = self.academic_delivery
         self.campus_operations.delivery = self.academic_delivery
         self.student_records = StudentRecordService(self.student_record_repo, self.campus, self.campus_repo, self.admission_center, self.applications, self.admissions_catalog_repo, self.academic_catalog_repo, _now, audit=self.audit)
+
+        # TP and course documents end to end: files in the staging storage (virus
+        # scanned in production), students told at once, names shown to teachers.
+        self.campus_notifier = CampusNotifier(self.engagement, _now)
+        for service in (self.assignments, self.teaching):
+            service.storage = self.ingestion_storage
+            service.scanner = self.ingestion_scanner
+            service.notifier = self.campus_notifier
+        def _campus_person(institution_id: str, account_id: str) -> dict:
+            record = self.student_record_repo.by_account(institution_id, account_id)
+            if record:
+                name = f"{record.given_names} {record.family_name}".strip()
+                return {"display_name": name, "matricule": record.matricule}
+            account = self.accounts.get(account_id)
+            return {"display_name": account.display_name if account else None, "matricule": None}
+        self.assignments.people = _campus_person
+        # AI grading help sends a student's answer to the AI provider when a teacher
+        # asks. Outside development/test the institution must switch it on.
+        ai_grading_on = self.env in {"development", "test"} or os.getenv("ASSIGNMENT_AI_GRADING_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
+        grading_provider = pick_grading_provider(providers, profiles) if ai_grading_on else None
+        self.assignments.ai_grader = LlmGradingAssistant(grading_provider) if grading_provider else None
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
         self.student_finance = StudentFinanceService(self.student_finance_repo, self.campus, self.campus_repo, self.student_record_repo, _now, audit=self.audit)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)

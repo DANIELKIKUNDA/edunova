@@ -1,6 +1,7 @@
 import '../../features/commerce/domain/combined_access.dart';
 import '../../features/campus_services/infrastructure/campus_services_gateway.dart';
 import '../../features/campus_intelligence/infrastructure/campus_intelligence_gateway.dart';
+import '../../features/campus_tp/infrastructure/campus_tp_gateway.dart';
 import '../../features/analytics/application/analytics_engine.dart';
 import '../../features/analytics/application/analytics_repository.dart';
 import '../../features/analytics/domain/analytics.dart';
@@ -304,6 +305,8 @@ final analyticsFeedbackProvider = StreamProvider<List<RecommendationFeedback>>((
 // Phase 14/15 — restricted Campus intelligence: remote-only; no offline copies.
 final campusIntelligenceGatewayProvider = Provider<CampusIntelligenceGateway>((ref) =>
   CampusIntelligenceGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
+final campusTpGatewayProvider = Provider<CampusTpGateway>((ref) =>
+  CampusTpGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
 
 // Phase 16 physical resources: tenant-bound API, no local caching.
 final campusServicesGatewayProvider = Provider<CampusServicesGateway>((ref) =>
