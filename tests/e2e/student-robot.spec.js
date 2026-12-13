@@ -51,10 +51,25 @@ async function tap(page, name) {
 
 async function type(page, label, value) {
   // Keyboard input follows the same path as a real person and reliably reaches
-  // Flutter's text controllers, including obscured password fields.
+  // Flutter's text controllers, including obscured password fields. Like a
+  // careful person, the robot checks what it typed and corrects it: a key
+  // pressed before Flutter has focused the field is otherwise lost.
   const field = page.getByLabel(label, { exact: true });
-  await field.click();
-  await field.pressSequentially(value, { delay: 15 });
+  const focused = page.locator('input:focus, textarea:focus');
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    await field.click();
+    const hasInput = await focused.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    if (hasInput) {
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('Backspace');
+    }
+    await page.keyboard.type(value, { delay: 25 });
+    if (!hasInput) return;
+    const typed = await focused.inputValue().catch(() => value);
+    if (typed === value) return;
+    note('retyped', { label, attempt });
+  }
+  throw new Error(`Could not type into "${label}"`);
 }
 
 function shown(page, text) {
