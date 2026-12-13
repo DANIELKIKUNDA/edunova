@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,8 +8,28 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing comes from android/key.properties (never committed, see
+// docs/operations/PILOT_GO_LIVE.md) or from EDUNOVA_ANDROID_* environment
+// variables in CI. Without them a release build falls back to the debug key,
+// which is fine for testing but refused by the Play Store; set
+// EDUNOVA_REQUIRE_RELEASE_SIGNING=true to make that fallback an error.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) FileInputStream(file).use { load(it) }
+}
+
+fun releaseSigningValue(property: String, environment: String): String? =
+    (keystoreProperties.getProperty(property) ?: System.getenv(environment))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseSigningValue("storeFile", "EDUNOVA_ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = releaseSigningValue("storePassword", "EDUNOVA_ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "EDUNOVA_ANDROID_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "EDUNOVA_ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { it != null }
+val requireReleaseSigning = System.getenv("EDUNOVA_REQUIRE_RELEASE_SIGNING") == "true"
+
 android {
-    namespace = "com.example.edunova"
+    namespace = "tech.volcano.edunova"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,8 +44,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.edunova"
+        // Store identity. Changing it after the first Play Store upload creates a different app.
+        applicationId = "tech.volcano.edunova"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -31,11 +54,29 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                requireReleaseSigning -> throw GradleException(
+                    "Release signing is required: provide android/key.properties or the EDUNOVA_ANDROID_KEYSTORE_* variables."
+                )
+                else -> {
+                    logger.warn("EduNova: release build signed with the DEBUG key. Not publishable on the Play Store.")
+                    signingConfigs.getByName("debug")
+                }
+            }
         }
     }
 }

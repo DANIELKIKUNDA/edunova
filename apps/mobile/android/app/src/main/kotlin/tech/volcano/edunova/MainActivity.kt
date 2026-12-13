@@ -1,4 +1,4 @@
-package com.example.edunova
+package tech.volcano.edunova
 
 import io.flutter.embedding.android.FlutterActivity
 
