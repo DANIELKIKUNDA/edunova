@@ -77,6 +77,11 @@ class CampusPage extends ConsumerWidget {
                     if (active && id.isNotEmpty) Padding(
                       padding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
                       child: Wrap(spacing: 8, children: [
+                        if (const {'teacher', 'student'}.contains(role)) OutlinedButton.icon(
+                          icon: const Icon(Icons.menu_book_outlined),
+                          label: const Text('Cours et TP'),
+                          onPressed: () => context.push('/campus/courses/${Uri.encodeComponent(id)}'),
+                        ),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.meeting_room_outlined),
                           label: const Text('Services Campus'),
