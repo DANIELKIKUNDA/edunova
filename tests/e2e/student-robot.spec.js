@@ -112,14 +112,14 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await enableSemantics(page);
   await expect(page).toHaveURL(/#\/login/, { timeout: 120000 });
-  await expect(page.getByText('Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
+  await expect(shown(page, 'Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
   await expect(page.getByText('Impossible d’ouvrir les données locales.')).toHaveCount(0);
   await snap(page, '01-first-launch-sign-in');
   note('first-launch', { url: page.url() });
 
   // 2. Create an account from the sign-in screen.
   await tap(page, 'Créer un compte EduNova');
-  await expect(page.getByText('Un seul compte, tous tes appareils')).toBeVisible();
+  await expect(shown(page, 'Un seul compte, tous tes appareils')).toBeVisible();
   await type(page, 'Nom ou pseudonyme', 'Robot Étudiant');
   await type(page, 'Téléphone ou e-mail', email);
   await type(page, 'Mot de passe · 8 caractères minimum', password);
@@ -135,7 +135,7 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
 
   // 3. Onboarding: describe the academic path.
   await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
-  await expect(page.getByText('Configure ton parcours')).toBeVisible();
+  await expect(shown(page, 'Configure ton parcours')).toBeVisible();
   await snap(page, '02-onboarding');
   await type(page, 'Faculté / domaine', 'Sciences économiques');
   await type(page, 'Filière / programme', 'Gestion');
@@ -146,12 +146,12 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
 
   // 4. Home and every main tab, as a student would explore the app.
   await expect(page).toHaveURL(/#\/home/, { timeout: 60000 });
-  await expect(page.getByText('Prêt à avancer ?')).toBeVisible();
+  await expect(shown(page, 'Prêt à avancer ?')).toBeVisible();
   await snap(page, '03-home');
   note('home');
   await openTab(page, 'Mes cours', /Cours EduNova|Mes documents|Aucun cours EduNova/);
   await snap(page, '04-courses');
-  await openTab(page, 'Réviser', 'Combien de temps as-tu ?');
+  await openTab(page, 'Réviser', 'Ton plan intelligent');
   await snap(page, '05-revision');
   await openTab(page, 'Calendrier', 'Prochaines échéances');
   await snap(page, '06-calendar');
@@ -165,8 +165,8 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   await openTab(page, 'Moi', 'EduNova Premium');
   await tap(page, 'Découvrir');
   await expect(page).toHaveURL(/#\/premium/);
-  await expect(page.getByText('Passe au niveau supérieur')).toBeVisible();
-  await expect(page.getByText(/\d+ FC/).first()).toBeVisible();
+  await expect(shown(page, 'Passe au niveau supérieur')).toBeVisible();
+  await expect(shown(page, /\d+ FC/)).toBeVisible();
   await type(page, 'Numéro Mobile Money', momoNumber);
   await snap(page, '08-premium-before-payment');
   const checkout = page.waitForResponse(
@@ -214,7 +214,7 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await enableSemantics(page);
   await expect(page).toHaveURL(/#\/home/, { timeout: 120000 });
-  await expect(page.getByText('Prêt à avancer ?')).toBeVisible();
+  await expect(shown(page, 'Prêt à avancer ?')).toBeVisible();
   await openTab(page, 'Moi', 'Premium actif');
   await snap(page, '10-reopened-still-premium');
   note('reopened', { url: page.url() });
@@ -237,7 +237,7 @@ test('a returning student signs in on a new phone like a real person', async ({ 
   // A fresh phone opens a shared sign-in link straight to the sign-in screen.
   await page.goto('/#/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await enableSemantics(page);
-  await expect(page.getByText('Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
+  await expect(shown(page, 'Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
   await type(page, 'Téléphone ou e-mail', email);
   await type(page, 'Mot de passe', password);
   const login = page.waitForResponse(
@@ -249,6 +249,6 @@ test('a returning student signs in on a new phone like a real person', async ({ 
 
   // No academic path on this phone yet: onboarding comes first.
   await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
-  await expect(page.getByText('Configure ton parcours')).toBeVisible();
+  await expect(shown(page, 'Configure ton parcours')).toBeVisible();
   await snap(page, '11-returning-student-onboarding');
 });
