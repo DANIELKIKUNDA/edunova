@@ -49,12 +49,12 @@ async function tap(page, name) {
   await target.click();
 }
 
-async function type(page, label, value) {
+async function type(page, label, value, { exact = true } = {}) {
   // Keyboard input follows the same path as a real person and reliably reaches
   // Flutter's text controllers, including obscured password fields. Like a
   // careful person, the robot checks what it typed and corrects it: a key
   // pressed before Flutter has focused the field is otherwise lost.
-  const field = page.getByLabel(label, { exact: true });
+  const field = page.getByLabel(label, { exact });
   const focused = page.locator('input:focus, textarea:focus');
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await field.click();
@@ -178,11 +178,12 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
 
   // 5. Premium with sandbox Mobile Money.
   await openTab(page, 'Moi', 'EduNova Premium');
+  // Premium opens on top of the profile tab (the address bar keeps #/profile).
   await tap(page, 'Découvrir');
-  await expect(page).toHaveURL(/#\/premium/);
   await expect(shown(page, 'Passe au niveau supérieur')).toBeVisible();
   await expect(shown(page, /\d+ FC/)).toBeVisible();
-  await type(page, 'Numéro Mobile Money', momoNumber);
+  // Flutter merges the plan card into the field's accessible name.
+  await type(page, 'Numéro Mobile Money', momoNumber, { exact: false });
   await snap(page, '08-premium-before-payment');
   const checkout = page.waitForResponse(
     (response) => response.url().endsWith('/v1/commerce/checkout') && response.request().method() === 'POST',
