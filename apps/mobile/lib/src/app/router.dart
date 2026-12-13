@@ -25,6 +25,7 @@ import '../features/assistant/presentation/assistant_history_page.dart';
 import '../features/pedagogy/presentation/pedagogy_hub_page.dart';
 import '../features/pedagogy/presentation/flashcard_session_page.dart';
 import '../features/pedagogy/presentation/quiz_session_page.dart';
+import '../features/assessment/presentation/exam_simulator_page.dart';
 import '../features/revision/presentation/revision_page.dart';
 import '../features/revision/presentation/planning_preferences_page.dart';
 import '../features/sync/presentation/sync_status_page.dart';
@@ -34,9 +35,6 @@ import '../features/engagement/presentation/engagement_page.dart';
 import '../features/audio/presentation/audio_summary_page.dart';
 import '../features/analytics/presentation/analytics_page.dart';
 import '../shared/presentation/edunova_shell.dart';
-import '../features/study_workspace/presentation/study_workspace_page.dart';
-import '../features/adaptive_learning/presentation/adaptive_learning_page.dart';
-import '../features/study_planner/presentation/adaptive_study_planner_page.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
@@ -83,8 +81,9 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/offline-storage', builder: (_, __) => const OfflineStoragePage()),
     GoRoute(path: '/engagement', builder: (_, __) => const EngagementPage()),
     GoRoute(path: '/analytics', builder: (_, __) => const AnalyticsPage()),
-    GoRoute(path: '/adaptive-learning', builder: (_, __) => const AdaptiveLearningPage()),
-    GoRoute(path: '/study-planner', builder: (_, __) => const AdaptiveStudyPlannerPage()),
+    // Older links: the real progress and planning screens live elsewhere.
+    GoRoute(path: '/adaptive-learning', redirect: (_, __) => '/analytics'),
+    GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
     GoRoute(path: '/campus/alumni/:institutionId', builder: (_, state) =>
@@ -110,7 +109,10 @@ final edunovaRouter = GoRouter(
       path: '/documents/:id',
       builder: (_, state) => DocumentWorkspacePage(documentId: state.pathParameters['id']!, initialPage: int.tryParse(state.uri.queryParameters['page'] ?? '')),
     ),
-    GoRoute(path: '/workspace/:courseId', builder: (_, state) => StudyWorkspacePage(courseId: state.pathParameters['courseId']!, title: state.uri.queryParameters['title'] ?? 'Cours EduNova')),
+    GoRoute(
+      path: '/workspace/:courseId',
+      redirect: (_, state) => Uri(path: '/study/${state.pathParameters['courseId']}', queryParameters: state.uri.queryParameters.isEmpty ? null : state.uri.queryParameters).toString(),
+    ),
     GoRoute(
       path: '/study/:courseId',
       builder: (_, state) => PedagogyHubPage(
@@ -130,6 +132,13 @@ final edunovaRouter = GoRouter(
       builder: (_, state) => QuizSessionPage(
         courseId: state.pathParameters['courseId']!,
         title: state.uri.queryParameters['title'] ?? 'Quiz',
+      ),
+    ),
+    GoRoute(
+      path: '/study/:courseId/exam',
+      builder: (_, state) => ExamSimulatorPage(
+        courseId: state.pathParameters['courseId']!,
+        title: state.uri.queryParameters['title'] ?? 'Examen blanc',
       ),
     ),
     StatefulShellRoute.indexedStack(

@@ -22,6 +22,34 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final _semester = TextEditingController();
   final _institution = TextEditingController();
   bool _saving = false;
+  String? _existingProfileId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExisting();
+  }
+
+  // Opening this screen again from "Moi" edits the current path instead of
+  // creating a second profile.
+  Future<void> _loadExisting() async {
+    try {
+      final existing = await ref.read(academicProfileRepositoryProvider).getActive();
+      if (!mounted || existing == null) return;
+      final untouched = [_faculty, _program, _level, _semester, _institution].every((c) => c.text.isEmpty);
+      if (!untouched) return;
+      setState(() {
+        _existingProfileId = existing.id;
+        _faculty.text = existing.faculty;
+        _program.text = existing.program;
+        _level.text = existing.level;
+        _semester.text = existing.semester;
+        _institution.text = existing.institution ?? '';
+      });
+    } catch (_) {
+      // No readable profile yet: the form simply starts empty.
+    }
+  }
 
   @override
   void dispose() {
@@ -105,7 +133,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final profile = AcademicProfile(
-      id: const Uuid().v4(),
+      id: _existingProfileId ?? const Uuid().v4(),
       faculty: _faculty.text.trim(),
       program: _program.text.trim(),
       level: _level.text.trim(),
