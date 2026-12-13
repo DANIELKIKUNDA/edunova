@@ -89,6 +89,9 @@ jobs:
         run: |
           mkdir -p robot-results
           npx playwright test --config=tests/e2e/playwright.robot.config.js --reporter=line
+      - name: Show the end of the API log
+        if: failure()
+        run: tail -n 80 robot-api.log || true
       - name: Upload screenshots, journal and API log
         if: always()
         uses: actions/upload-artifact@v4

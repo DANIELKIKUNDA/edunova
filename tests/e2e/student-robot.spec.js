@@ -57,12 +57,44 @@ async function type(page, label, value) {
   await field.pressSequentially(value, { delay: 15 });
 }
 
+function shown(page, text) {
+  // Flutter Web exposes plain text as text nodes, but buttons, segments and
+  // chips as accessible names: look for both, as a screen reader would.
+  return page.getByText(text).or(page.getByLabel(text)).first();
+}
+
 async function openTab(page, label, landmark) {
   // Navigation destinations announce "<label>" followed by their position.
   await tap(page, new RegExp(`^${label}`));
-  await expect(page.getByText(landmark).first()).toBeVisible();
+  await expect(shown(page, landmark)).toBeVisible();
   note(`tab:${label}`);
 }
+
+// What the robot saw, printed when a journey fails, so a red run explains
+// itself without downloading anything.
+const traffic = [];
+test.beforeEach(({ page }) => {
+  traffic.length = 0;
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/v1/')) traffic.push(`${response.status()} ${response.request().method()} ${url.pathname}`);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') traffic.push(`console.${message.type()}: ${message.text()}`);
+  });
+});
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus) return;
+  console.log(`\n--- Robot diagnostics: ${testInfo.title}`);
+  console.log(`URL: ${page.url()}`);
+  console.log(`API and console:\n${traffic.slice(-40).join('\n') || '(none)'}`);
+  try {
+    console.log(`Screen (accessibility tree):\n${await page.locator('body').ariaSnapshot({ timeout: 5000 })}`);
+  } catch (error) {
+    console.log(`Screen unavailable: ${error}`);
+  }
+});
 
 test.afterAll(() => {
   fs.writeFileSync(`${evidenceDir}/journal.json`, JSON.stringify(journal, null, 2));
@@ -117,15 +149,15 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   await expect(page.getByText('Prêt à avancer ?')).toBeVisible();
   await snap(page, '03-home');
   note('home');
-  await openTab(page, 'Mes cours', /Bibliothèque EduNova|Cours EduNova|Mes documents/);
+  await openTab(page, 'Mes cours', /Cours EduNova|Mes documents|Aucun cours EduNova/);
   await snap(page, '04-courses');
   await openTab(page, 'Réviser', 'Combien de temps as-tu ?');
   await snap(page, '05-revision');
   await openTab(page, 'Calendrier', 'Prochaines échéances');
   await snap(page, '06-calendar');
   await openTab(page, 'Moi', 'EduNova Premium');
-  await expect(page.getByText('Robot Étudiant')).toBeVisible();
-  await expect(page.getByText(/Sciences économiques · L2 · S1/)).toBeVisible();
+  await expect(shown(page, 'Robot Étudiant')).toBeVisible();
+  await expect(shown(page, /Sciences économiques · L2 · S1/)).toBeVisible();
   await snap(page, '07-profile');
   await openTab(page, 'Accueil', 'Prêt à avancer ?');
 
@@ -162,8 +194,8 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   expect(confirmation.status()).toBe(200);
   note('operator-confirmation', await confirmation.json());
 
-  await expect(page.getByText('Premium activé. Merci et bonne étude !')).toBeVisible({ timeout: 60000 });
-  await expect(page.getByText('Premium actif').first()).toBeVisible();
+  await expect(shown(page, 'Premium activé. Merci et bonne étude !')).toBeVisible({ timeout: 60000 });
+  await expect(shown(page, 'Premium actif')).toBeVisible();
   await snap(page, '09-premium-active');
 
   // The server agrees with what the student sees.
@@ -189,4 +221,34 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
 
   const browserErrors = journal.filter((entry) => entry.step === 'browser-error');
   expect(browserErrors, JSON.stringify(browserErrors)).toHaveLength(0);
+});
+
+test('a returning student signs in on a new phone like a real person', async ({ page, request }) => {
+  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  const email = `robot-return-${suffix}@example.test`;
+  const password = `Robot-${suffix}!`;
+
+  // The account already exists, created earlier on another phone.
+  const created = await request.post(`${apiBase}/v1/identity/register`, {
+    data: { display_name: 'Robot Revenant', email, password, device_name: 'robot-first-phone' },
+  });
+  expect(created.status()).toBe(201);
+
+  // A fresh phone opens a shared sign-in link straight to the sign-in screen.
+  await page.goto('/#/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await enableSemantics(page);
+  await expect(page.getByText('Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
+  await type(page, 'Téléphone ou e-mail', email);
+  await type(page, 'Mot de passe', password);
+  const login = page.waitForResponse(
+    (response) => response.url().endsWith('/v1/identity/login') && response.request().method() === 'POST',
+  );
+  await tap(page, 'Se connecter');
+  expect((await login).status()).toBe(200);
+  note('returning-login');
+
+  // No academic path on this phone yet: onboarding comes first.
+  await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
+  await expect(page.getByText('Configure ton parcours')).toBeVisible();
+  await snap(page, '11-returning-student-onboarding');
 });
