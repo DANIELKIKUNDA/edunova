@@ -42,10 +42,6 @@ import '../features/campus/presentation/campus_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
 
-// Set only after BootstrapPage has checked local SQLite and downloaded files.
-bool _anonymousBootstrapVerified = false;
-void markCleanAnonymousBootstrapVerified() => _anonymousBootstrapVerified = true;
-
 final edunovaRouter = GoRouter(
   initialLocation: '/bootstrap',
   // Fail closed for direct navigation and deep links: no private screen may be
@@ -59,10 +55,9 @@ final edunovaRouter = GoRouter(
       final store = SecureSessionStore();
       final session = await store.read();
       if (session != null) return null;
-      final owner = await store.ownerAccountId();
-      if (owner == null && _anonymousBootstrapVerified) return null;
-      // An empty installation may use the local-first experience, but must
-      // pass bootstrap's legacy-data and offline-file checks first.
+      // Private screens read data that belongs to one identified account.
+      // Without a session, bootstrap decides where to go (sign-in for a new
+      // installation as for a signed-out one) after its legacy-data checks.
       return '/bootstrap';
     } catch (_) {
       // Secure storage failure or inconsistent ownership must never allow a

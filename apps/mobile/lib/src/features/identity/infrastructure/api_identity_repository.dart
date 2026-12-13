@@ -90,10 +90,33 @@ class ApiIdentityRepository implements IdentityRepository {
     return session;
   }
 
+  // One refresh at a time for the whole isolate. The API rotates refresh
+  // tokens and treats a reused token as theft (it revokes every session of
+  // the account). Several screens and background jobs can notice an expired
+  // access token at the same moment, typically at startup, so they must
+  // share a single request instead of each sending the same refresh token.
+  static Future<AuthSession>? _refreshInFlight;
+
   @override
-  Future<AuthSession> refresh() async {
+  Future<AuthSession> refresh() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final started = _refreshOnce();
+    _refreshInFlight = started;
+    // Clear the slot whatever the outcome, so a later expiry can refresh again.
+    started.then<void>((_) {}, onError: (Object _, StackTrace __) {}).whenComplete(() {
+      if (identical(_refreshInFlight, started)) _refreshInFlight = null;
+    });
+    return started;
+  }
+
+  Future<AuthSession> _refreshOnce() async {
     final current = await _store.read();
     if (current == null) throw StateError('not_authenticated');
+    // A caller that read the expired session before another refresh finished
+    // gets the session that refresh already stored, instead of spending the
+    // new refresh token a second time.
+    if (!current.accessExpired) return current;
     final r = await _api.dio.post('/v1/identity/refresh', data: {'refresh_token': current.refreshToken});
     final session = _fromPayload(Map<String, dynamic>.from(r.data));
     await _saveVerifiedSession(session);

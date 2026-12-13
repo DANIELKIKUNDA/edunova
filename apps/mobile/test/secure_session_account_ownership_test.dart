@@ -64,4 +64,20 @@ void main() {
     await store.save(session('legacy'));
     expect((await store.read())?.accountId, 'legacy');
   });
+
+  test('a token rotation for the same account keeps running operations valid', () async {
+    final store = SecureSessionStore();
+    await store.save(session('alice'));
+    final revision = SecureSessionStore.sessionRevision;
+    await store.save(AuthSession(
+      accountId: 'alice',
+      displayName: 'Student alice',
+      accessToken: 'access-rotated',
+      refreshToken: 'refresh-rotated',
+      expiresAt: DateTime.utc(2030, 1, 1),
+    ));
+    expect(SecureSessionStore.sessionRevision, revision);
+    await store.clear();
+    expect(SecureSessionStore.sessionRevision, isNot(revision));
+  });
 }

@@ -26,7 +26,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         deviceName: 'EduNova',
       );
       ref.invalidate(authSessionProvider);
-      if (mounted) context.pop(true);
+      if (mounted) {
+        // Same exit as a sign-in: bootstrap checks local ownership, then
+        // opens onboarding for a new account. Popping back to the sign-in
+        // screen used to leave a freshly registered student on a login form.
+        context.go('/bootstrap');
+      }
     } catch (_) {
       if (mounted) setState(() => error = 'Création impossible. Vérifie les informations ou utilise un autre identifiant.');
     } finally { if (mounted) setState(() => loading = false); }
