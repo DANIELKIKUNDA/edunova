@@ -75,6 +75,7 @@ import '../../features/study_plan/application/generate_adaptive_today_plan.dart'
 import '../../features/study_plan/domain/study_plan.dart';
 import '../../features/study_plan/infrastructure/drift_study_plan_repository.dart';
 import '../../features/study_plan/infrastructure/drift_adaptive_planning_repository.dart';
+import '../app_version.dart';
 import '../database/app_database.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -241,7 +242,7 @@ final runCloudSyncProvider = Provider<RunCloudSync>((ref) => RunCloudSync(
   remote: ref.watch(cloudSyncRemoteGatewayProvider),
   platform: _platformCode(),
   deviceName: 'EduNova ${_platformCode()}',
-  appVersion: '0.11.0',
+  appVersion: eduNovaAppVersion,
   accountIdProvider: () async => (await ref.read(identityRepositoryProvider).currentSession())?.accountId,
 ));
 
