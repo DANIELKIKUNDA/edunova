@@ -72,6 +72,12 @@ def validate() -> list[str]:
     payment_provider = _value("PAYMENT_PROVIDER")
     if payment_provider not in {"disabled", "sandbox"}:
         errors.append("PAYMENT_PROVIDER must remain disabled or sandbox during the controlled pilot")
+    if payment_provider == "sandbox":
+        sandbox_secret = _value("PAYMENT_SANDBOX_SECRET")
+        if len(sandbox_secret) < 32:
+            errors.append("PAYMENT_SANDBOX_SECRET must contain at least 32 characters when PAYMENT_PROVIDER is sandbox")
+        elif sandbox_secret == "edunova-sandbox-secret" or re.search(r"(?i)(replace|change.?me|example|password)", sandbox_secret):
+            errors.append("PAYMENT_SANDBOX_SECRET contains a placeholder value")
 
     if _value("AI_ALLOW_PERSONAL_DOCUMENTS").lower() == "true":
         errors.append("AI_ALLOW_PERSONAL_DOCUMENTS must remain false until a privacy contract is approved")

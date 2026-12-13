@@ -6,7 +6,7 @@ from json import dumps
 from uuid import uuid4
 from app.modules.payment_gateway.domain.model import *
 class PaymentGatewayService:
- def __init__(self,repo,finance,student_repo,campus,now,audit=None,secrets=None):self.repo=repo;self.finance=finance;self.student_repo=student_repo;self.campus=campus;self.now=now;self.audit=audit;self.secrets=secrets or {'sandbox':'edunova-sandbox-secret'}
+ def __init__(self,repo,finance,student_repo,campus,now,audit=None,secrets=None):self.repo=repo;self.finance=finance;self.student_repo=student_repo;self.campus=campus;self.now=now;self.audit=audit;self.secrets=dict(secrets or {})
  def _audit(self,a,action,eid,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='payment_gateway',entity_id=eid,metadata=meta or {})
  def initiate(self,a,i,student_id,amount_minor,currency,provider,payer_msisdn,idempotency_key):
@@ -15,6 +15,8 @@ class PaymentGatewayService:
   if a!=st.account_id:self.finance._auth(a,i)
   if amount_minor<=0 or currency not in {'CDF','USD'} or provider not in {'sandbox','orange_money','airtel_money'}:raise ValueError('payment_invalid_request')
   if not idempotency_key.strip() or not payer_msisdn.strip():raise ValueError('payment_idempotency_and_msisdn_required')
+  # A sandbox intent may only exist where its signed callback is configured.
+  if provider=='sandbox' and 'sandbox' not in self.secrets:raise PermissionError('payment_provider_not_configured')
   old=self.repo.by_idempotency(i,idempotency_key)
   if old:
    if (old.student_id,old.amount_minor,old.currency,old.provider,old.payer_msisdn)!=(student_id,amount_minor,currency,provider,payer_msisdn):raise ValueError('payment_idempotency_conflict')
@@ -22,7 +24,9 @@ class PaymentGatewayService:
   balance=self.finance.statement(a,i,student_id)['balances_by_currency'].get(currency,0)
   if amount_minor>balance:raise ValueError('payment_exceeds_student_balance')
   now=self.now();pid=uuid4().hex;x=PaymentIntent(pid,i,student_id,amount_minor,currency,provider,payer_msisdn,idempotency_key,'PAY-'+pid[:16].upper(),None,PaymentStatus.PENDING,a,now,now,now+timedelta(minutes=30),None,None);self.repo.save(x);self._audit(a,'payment.initiated',x.id,{'provider':provider});return x
- def sign_sandbox(self,payload:bytes):return hmac_new(self.secrets['sandbox'].encode(),payload,'sha256').hexdigest()
+ def sign_sandbox(self,payload:bytes):
+  if 'sandbox' not in self.secrets:raise PermissionError('payment_provider_not_configured')
+  return hmac_new(self.secrets['sandbox'].encode(),payload,'sha256').hexdigest()
  def callback(self,provider,event_id,intent_id,status,provider_reference,payload,signature):
   # Reject unsupported outcomes before persisting a provider event.
   if status not in {'succeeded','failed'}:raise ValueError('payment_callback_status_invalid')

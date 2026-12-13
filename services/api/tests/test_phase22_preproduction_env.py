@@ -28,6 +28,7 @@ VALID = {
     "CONTENT_STORAGE_BACKEND": "s3",
     "CONTENT_STORAGE_BUCKET": "edunova-pilot-private",
     "PAYMENT_PROVIDER": "sandbox",
+    "PAYMENT_SANDBOX_SECRET": "s" * 32,
     "AI_ALLOW_PERSONAL_DOCUMENTS": "false",
     "AI_DAILY_CREDIT_BUDGET": "0",
 }
@@ -80,3 +81,10 @@ def test_sandbox_payments_are_limited_to_non_production_pilot_environments():
     assert sandbox_payments_enabled("staging", "sandbox")
     assert not sandbox_payments_enabled("production", "sandbox")
     assert not sandbox_payments_enabled("preproduction", "production")
+
+
+def test_sandbox_payments_require_a_strong_gateway_secret(monkeypatch):
+    _configure(monkeypatch, PAYMENT_SANDBOX_SECRET="")
+    assert any("PAYMENT_SANDBOX_SECRET" in item for item in MODULE.validate())
+    _configure(monkeypatch, PAYMENT_SANDBOX_SECRET="edunova-sandbox-secret")
+    assert any("PAYMENT_SANDBOX_SECRET" in item for item in MODULE.validate())
