@@ -1,0 +1,192 @@
+// EduNova student robot.
+//
+// This test drives the real Flutter Web build like a student would: it opens
+// the app on a fresh browser, creates an account from the sign-in screen, fills
+// the academic onboarding, visits every main tab, pays Premium with sandbox
+// Mobile Money and comes back later to find its session intact. Every request
+// goes through the real API and its PostgreSQL database; only the operator's
+// confirmation is simulated, by posting the signed sandbox webhook that a
+// Mobile Money provider would send once the student approves on the phone.
+const fs = require('node:fs');
+const { test, expect } = require('@playwright/test');
+
+const apiBase = process.env.EDUNOVA_API_URL || 'http://127.0.0.1:8000';
+const evidenceDir = 'robot-results';
+
+fs.mkdirSync(evidenceDir, { recursive: true });
+
+const journal = [];
+function note(step, detail = {}) {
+  journal.push({ at: new Date().toISOString(), step, ...detail });
+}
+
+async function snap(page, name) {
+  await page.screenshot({ path: `${evidenceDir}/${name}.png`, fullPage: true });
+}
+
+async function enableSemantics(page) {
+  await page.locator('flutter-view').waitFor({ state: 'attached', timeout: 120000 });
+  // Flutter draws on a canvas until accessibility semantics are on. Turning
+  // them on exposes the same labelled controls a screen reader would use.
+  const placeholder = page.locator('flt-semantics-placeholder');
+  if (await placeholder.count()) {
+    await placeholder.evaluate((element) => element.click());
+  }
+}
+
+function control(page, name) {
+  const exact = typeof name === 'string';
+  return page
+    .getByRole('button', { name, exact })
+    .or(page.getByRole('tab', { name, exact }))
+    .or(page.getByRole('link', { name, exact }))
+    .first();
+}
+
+async function tap(page, name) {
+  const target = control(page, name);
+  await expect(target).toBeVisible();
+  await target.click();
+}
+
+async function type(page, label, value) {
+  // Keyboard input follows the same path as a real person and reliably reaches
+  // Flutter's text controllers, including obscured password fields.
+  const field = page.getByLabel(label, { exact: true });
+  await field.click();
+  await field.pressSequentially(value, { delay: 15 });
+}
+
+async function openTab(page, label, landmark) {
+  // Navigation destinations announce "<label>" followed by their position.
+  await tap(page, new RegExp(`^${label}`));
+  await expect(page.getByText(landmark).first()).toBeVisible();
+  note(`tab:${label}`);
+}
+
+test.afterAll(() => {
+  fs.writeFileSync(`${evidenceDir}/journal.json`, JSON.stringify(journal, null, 2));
+});
+
+test('a new student signs up, studies and pays Premium like a real person', async ({ page, request }) => {
+  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  const email = `robot-${suffix}@example.test`;
+  const password = `Robot-${suffix}!`;
+  const momoNumber = '+243990000123';
+
+  page.on('pageerror', (error) => note('browser-error', { message: String(error) }));
+
+  // 1. First launch on a clean browser: the app must offer sign-in, not an error.
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await enableSemantics(page);
+  await expect(page).toHaveURL(/#\/login/, { timeout: 120000 });
+  await expect(page.getByText('Retrouve ton EduNova')).toBeVisible({ timeout: 120000 });
+  await expect(page.getByText('Impossible d’ouvrir les données locales.')).toHaveCount(0);
+  await snap(page, '01-first-launch-sign-in');
+  note('first-launch', { url: page.url() });
+
+  // 2. Create an account from the sign-in screen.
+  await tap(page, 'Créer un compte EduNova');
+  await expect(page.getByText('Un seul compte, tous tes appareils')).toBeVisible();
+  await type(page, 'Nom ou pseudonyme', 'Robot Étudiant');
+  await type(page, 'Téléphone ou e-mail', email);
+  await type(page, 'Mot de passe · 8 caractères minimum', password);
+  const registration = page.waitForResponse(
+    (response) => response.url().endsWith('/v1/identity/register') && response.request().method() === 'POST',
+  );
+  await tap(page, 'Créer mon compte');
+  const registered = await registration;
+  expect(registered.status()).toBe(201);
+  const session = await registered.json();
+  const auth = { Authorization: `Bearer ${session.access_token}` };
+  note('registered', { status: registered.status() });
+
+  // 3. Onboarding: describe the academic path.
+  await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
+  await expect(page.getByText('Configure ton parcours')).toBeVisible();
+  await snap(page, '02-onboarding');
+  await type(page, 'Faculté / domaine', 'Sciences économiques');
+  await type(page, 'Filière / programme', 'Gestion');
+  await type(page, 'Niveau', 'L2');
+  await type(page, 'Semestre', 'S1');
+  await type(page, 'Université / établissement (facultatif)', 'Université de Lubumbashi');
+  await tap(page, 'Continuer');
+
+  // 4. Home and every main tab, as a student would explore the app.
+  await expect(page).toHaveURL(/#\/home/, { timeout: 60000 });
+  await expect(page.getByText('Prêt à avancer ?')).toBeVisible();
+  await snap(page, '03-home');
+  note('home');
+  await openTab(page, 'Mes cours', /Bibliothèque EduNova|Cours EduNova|Mes documents/);
+  await snap(page, '04-courses');
+  await openTab(page, 'Réviser', 'Combien de temps as-tu ?');
+  await snap(page, '05-revision');
+  await openTab(page, 'Calendrier', 'Prochaines échéances');
+  await snap(page, '06-calendar');
+  await openTab(page, 'Moi', 'EduNova Premium');
+  await expect(page.getByText('Robot Étudiant')).toBeVisible();
+  await expect(page.getByText(/Sciences économiques · L2 · S1/)).toBeVisible();
+  await snap(page, '07-profile');
+  await openTab(page, 'Accueil', 'Prêt à avancer ?');
+
+  // 5. Premium with sandbox Mobile Money.
+  await openTab(page, 'Moi', 'EduNova Premium');
+  await tap(page, 'Découvrir');
+  await expect(page).toHaveURL(/#\/premium/);
+  await expect(page.getByText('Passe au niveau supérieur')).toBeVisible();
+  await expect(page.getByText(/\d+ FC/).first()).toBeVisible();
+  await type(page, 'Numéro Mobile Money', momoNumber);
+  await snap(page, '08-premium-before-payment');
+  const checkout = page.waitForResponse(
+    (response) => response.url().endsWith('/v1/commerce/checkout') && response.request().method() === 'POST',
+  );
+  await tap(page, /Payer avec Mobile Money/);
+  const checkoutResponse = await checkout;
+  expect(checkoutResponse.status()).toBe(200);
+  const payment = await checkoutResponse.json();
+  expect(payment.provider_reference).toBeTruthy();
+  note('checkout', { amount_cdf: payment.amount_cdf, state: payment.state });
+
+  // The student approves on the phone; the operator then notifies EduNova.
+  const confirmation = await request.post(`${apiBase}/v1/commerce/webhooks/sandbox-mobile-money`, {
+    headers: { 'x-edunova-sandbox-signature': 'valid' },
+    data: {
+      event_id: `robot-${suffix}`,
+      provider_reference: payment.provider_reference,
+      state: 'succeeded',
+      amount: payment.amount_cdf,
+      currency: 'CDF',
+      received_at: new Date().toISOString(),
+    },
+  });
+  expect(confirmation.status()).toBe(200);
+  note('operator-confirmation', await confirmation.json());
+
+  await expect(page.getByText('Premium activé. Merci et bonne étude !')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText('Premium actif').first()).toBeVisible();
+  await snap(page, '09-premium-active');
+
+  // The server agrees with what the student sees.
+  const entitlement = await request.get(`${apiBase}/v1/commerce/entitlement`, { headers: auth });
+  expect(entitlement.status()).toBe(200);
+  expect((await entitlement.json()).premium).toBe(true);
+  const receipts = await request.get(`${apiBase}/v1/commerce/receipts`, { headers: auth });
+  expect(receipts.status()).toBe(200);
+  expect((await receipts.json()).length).toBeGreaterThan(0);
+  const sessions = await request.get(`${apiBase}/v1/identity/sessions`, { headers: auth });
+  expect(sessions.status()).toBe(200);
+  expect((await sessions.json()).filter((item) => item.active).length).toBeGreaterThan(0);
+  note('server-checks', { premium: true });
+
+  // 6. Come back later: reopening the app keeps the student signed in.
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await enableSemantics(page);
+  await expect(page).toHaveURL(/#\/home/, { timeout: 120000 });
+  await expect(page.getByText('Prêt à avancer ?')).toBeVisible();
+  await openTab(page, 'Moi', 'Premium actif');
+  await snap(page, '10-reopened-still-premium');
+  note('reopened', { url: page.url() });
+
+  const browserErrors = journal.filter((entry) => entry.step === 'browser-error');
+  expect(browserErrors, JSON.stringify(browserErrors)).toHaveLength(0);
+});
