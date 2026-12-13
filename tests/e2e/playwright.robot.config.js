@@ -17,7 +17,6 @@ module.exports = defineConfig({
     timezoneId: 'Africa/Lubumbashi',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
-    video: 'retain-on-failure',
   },
   webServer: {
     command: 'npx http-server ../../apps/mobile/build/web -a 127.0.0.1 -p 8080 -c-1',
