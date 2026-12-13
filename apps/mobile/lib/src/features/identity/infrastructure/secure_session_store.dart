@@ -74,7 +74,10 @@ class SecureSessionStore implements SessionStore {
     await _storage.write(key: _access, value: session.accessToken);
     await _storage.write(key: _refresh, value: session.refreshToken);
     await _storage.write(key: _expires, value: session.expiresAt.toUtc().toIso8601String());
-    _sessionRevision++;
+    // Only a change of signed-in account invalidates running operations.
+    // A token rotation for the same account must not abort the screens and
+    // background jobs that triggered it.
+    if (existingAccount != session.accountId) _sessionRevision++;
   });
 
   @override

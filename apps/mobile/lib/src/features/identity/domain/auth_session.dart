@@ -13,7 +13,11 @@ class AuthSession {
   final String refreshToken;
   final DateTime expiresAt;
 
-  bool get accessExpired => !expiresAt.isAfter(DateTime.now().toUtc());
+  /// Refresh slightly before the server-side expiry, so a request sent on a
+  /// slow mobile network does not arrive with an access token that just died.
+  static const expiryMargin = Duration(seconds: 30);
+
+  bool get accessExpired => !expiresAt.isAfter(DateTime.now().toUtc().add(expiryMargin));
 }
 
 class DeviceSession {
