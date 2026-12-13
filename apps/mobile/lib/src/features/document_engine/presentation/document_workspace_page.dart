@@ -55,7 +55,7 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
       ),
       body: Column(
         children: [
-          if (_toolsVisible) _StudyToolbar(document: document, onOutline: () => _showOutline(context, sections), onAnnotations: () => _showAnnotations(context, annotations)),
+          if (_toolsVisible) _StudyToolbar(document: document, onOutline: () => _showOutline(context, sections), onAnnotations: () => _showAnnotations(context, annotations), onMarkForReview: () => _markForReview(document)),
           Expanded(
             child: LocalDocumentSurface(
               document: document,
@@ -125,6 +125,23 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
     ));
   }
 
+  Future<void> _markForReview(PersonalDocument document) async {
+    final page = _currentPage;
+    final items = ref.read(documentAnnotationsProvider(document.id)).valueOrNull ?? const <DocumentAnnotation>[];
+    final already = items.any((a) => a.kind == DocumentAnnotationKind.review && a.pageNumber == page);
+    if (!already) {
+      final now = DateTime.now();
+      await ref.read(documentWorkspaceRepositoryProvider).saveAnnotation(DocumentAnnotation(
+        id: const Uuid().v4(), documentId: document.id, kind: DocumentAnnotationKind.review,
+        pageNumber: page, createdAt: now, updatedAt: now,
+      ));
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(already ? 'La page $page est déjà dans « Mes repères » à revoir.' : 'Page $page ajoutée à revoir dans « Mes repères ».'),
+    ));
+  }
+
   void _showOutline(BuildContext context, List<DocumentSection> sections) {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => FractionallySizedBox(
       heightFactor: .82,
@@ -170,10 +187,11 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
 }
 
 class _StudyToolbar extends StatelessWidget {
-  const _StudyToolbar({required this.document, required this.onOutline, required this.onAnnotations});
+  const _StudyToolbar({required this.document, required this.onOutline, required this.onAnnotations, required this.onMarkForReview});
   final PersonalDocument document;
   final VoidCallback onOutline;
   final VoidCallback onAnnotations;
+  final VoidCallback onMarkForReview;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -184,7 +202,7 @@ class _StudyToolbar extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(child: OutlinedButton.icon(onPressed: onAnnotations, icon: const Icon(Icons.bookmarks_rounded), label: const Text('Mes repères'))),
       const SizedBox(width: 8),
-      IconButton.filledTonal(onPressed: () {}, tooltip: 'À revoir', icon: const Icon(Icons.flag_rounded)),
+      IconButton.filledTonal(onPressed: onMarkForReview, tooltip: 'Marquer cette page à revoir', icon: const Icon(Icons.flag_rounded)),
     ]),
   );
 }

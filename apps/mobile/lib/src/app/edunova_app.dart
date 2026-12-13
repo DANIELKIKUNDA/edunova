@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/providers.dart';
@@ -89,6 +90,11 @@ class _EduNovaAppState extends ConsumerState<EduNovaApp>{
       darkTheme: EduNovaTheme.dark,
       themeMode: ThemeMode.system,
       routerConfig: edunovaRouter,
+      // Students in DR Congo use EduNova in French: system texts (date
+      // pickers, dialogs, accessibility labels) follow the same language.
+      locale: const Locale('fr', 'CD'),
+      supportedLocales: const [Locale('fr', 'CD'), Locale('fr'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
     );
   }
 }

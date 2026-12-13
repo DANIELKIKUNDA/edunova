@@ -26,6 +26,13 @@ class PedagogyHubPage extends ConsumerWidget {
             Text(title),
             Text('Espace d’apprentissage', style: Theme.of(context).textTheme.labelMedium),
           ]),
+          actions: [
+            IconButton(
+              tooltip: 'Examen blanc',
+              onPressed: () => context.push('/study/$courseId/exam?title=${Uri.encodeComponent('Examen blanc · $title')}'),
+              icon: const Icon(Icons.timer_outlined),
+            ),
+          ],
           bottom: const TabBar(
             isScrollable: true,
             tabs: [

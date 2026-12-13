@@ -50,11 +50,9 @@ class ProfilePage extends ConsumerWidget {
           Card(child: ListTile(leading: const Icon(Icons.psychology_alt_outlined), title: const Text('Historique Assistant'), subtitle: const Text('Conversations conservées localement sur cet appareil'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/assistant/history'))),
           Card(child: ListTile(leading: const Icon(Icons.download_for_offline_outlined), title: const Text('Contenus hors connexion'), subtitle: const Text('Téléchargements, espace utilisé et cache'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/offline-storage'))),
           Card(child: ListTile(leading: const Icon(Icons.notifications_active_outlined), title: const Text('Rythme & notifications'), subtitle: const Text('Heures calmes, rappels, série de révision'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/engagement'))),
-          for (final item in const [
-            (Icons.school_outlined, 'Parcours académique'),
-            (Icons.settings_outlined, 'Préférences'),
-          ])
-            Card(child: ListTile(leading: Icon(item.$1), title: Text(item.$2), trailing: const Icon(Icons.chevron_right_rounded))),
+          Card(child: ListTile(leading: const Icon(Icons.school_outlined), title: const Text('Parcours académique'), subtitle: const Text('Faculté, filière, niveau et semestre'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/onboarding'))),
+          Card(child: ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Préférences d’étude'), subtitle: const Text('Disponibilités et durée des révisions'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/revision/planning-settings'))),
+          Card(child: ListTile(leading: const Icon(Icons.support_agent_outlined), title: const Text('Aide et diagnostic'), subtitle: const Text('Vérifier la connexion et copier un rapport pour le support'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/pilot'))),
         ],
       ),
     );
