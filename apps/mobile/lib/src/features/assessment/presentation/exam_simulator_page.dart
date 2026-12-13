@@ -39,6 +39,7 @@ class _ExamSimulatorPageState extends ConsumerState<ExamSimulatorPage> {
   final Map<String, _ExamAnswer> _answers = {};
   final Set<int> _flagged = <int>{};
   final TextEditingController _textController = TextEditingController();
+  final ScrollController _paperScroll = ScrollController();
   List<StudyQuizQuestion>? _paper;
   DateTime? _startedAt;
   Timer? _timer;
@@ -52,6 +53,7 @@ class _ExamSimulatorPageState extends ConsumerState<ExamSimulatorPage> {
   void dispose() {
     _timer?.cancel();
     _textController.dispose();
+    _paperScroll.dispose();
     super.dispose();
   }
 
@@ -92,6 +94,8 @@ class _ExamSimulatorPageState extends ConsumerState<ExamSimulatorPage> {
       _index = index.clamp(0, paper.length - 1);
       _textController.text = _answers[paper[_index].id]!.text;
     });
+    // Each question starts at the top, so the student sees its number and prompt first.
+    if (_paperScroll.hasClients) _paperScroll.jumpTo(0);
   }
 
   void _toggleFlag() {
@@ -222,7 +226,7 @@ class _ExamSimulatorPageState extends ConsumerState<ExamSimulatorPage> {
     final question = paper[_index];
     final answer = _answers[question.id]!;
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final body = ListView(padding: const EdgeInsets.all(20), children: [
+    final body = ListView(controller: _paperScroll, padding: const EdgeInsets.all(20), children: [
       LinearProgressIndicator(value: (_index + 1) / paper.length, semanticsLabel: 'Progression de l’examen'),
       const SizedBox(height: 16),
       Text('Question ${_index + 1} sur ${paper.length}', style: const TextStyle(fontWeight: FontWeight.w700)),
