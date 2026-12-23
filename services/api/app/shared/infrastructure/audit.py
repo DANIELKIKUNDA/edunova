@@ -38,6 +38,10 @@ class SqlAuditSink:
             ))
             session.commit()
 
+    def record(self, *, actor_id: str | None, action: str, target_type: str, target_id: str | None = None, metadata: dict | None = None) -> None:
+        """Same event, under the names several contexts use."""
+        self.write(actor_id=actor_id, action=action, entity_type=target_type, entity_id=target_id, metadata=metadata)
+
     def list_for_entity(self, *, entity_type: str, entity_id: str, limit: int = 100) -> tuple[dict, ...]:
         with self.session_factory() as session:
             rows = session.scalars(

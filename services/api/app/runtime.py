@@ -58,7 +58,8 @@ from app.modules.assignments.application.service import AssignmentService
 from app.modules.assignments.infrastructure.sqlalchemy_repo import SqlAlchemyAssignmentRepository
 from app.modules.assignments.infrastructure.ai_grading import LlmGradingAssistant, pick_grading_provider
 from app.modules.engagement.application.campus_notifier import CampusNotifier
-from app.modules.gradebook.application.service import GradebookService
+from app.modules.gradebook.application.commands import GradebookCommands
+from app.modules.gradebook.application.queries import GradebookQueries
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import SqlAlchemyGradebookRepository
 from app.modules.campus_services.application.service import CampusServicesService
 from app.modules.campus_services.application.alumni_service import CampusAlumniService
@@ -112,7 +113,8 @@ from app.modules.service_desk.application.service import ServiceDeskService
 from app.modules.service_desk.infrastructure.sqlalchemy_repo import SqlServiceDeskRepository
 from app.modules.official_documents.infrastructure.sqlalchemy_repo import SqlOfficialDocumentRepository
 from app.modules.official_documents.application.service import OfficialDocumentService
-from app.modules.jury.application.service import JuryService
+from app.modules.jury.application.commands import JuryCommands
+from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.infrastructure.sqlalchemy_repo import SqlJuryRepository
 from app.modules.academic_delivery.application.service import AcademicDeliveryService
 from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import SqlAcademicDeliveryRepository
@@ -188,7 +190,8 @@ class Runtime:
         self.assignment_repo = SqlAlchemyAssignmentRepository(self.sessions)
         self.assignments = AssignmentService(self.assignment_repo, self.campus_access, self.teaching_repo, _now, audit=self.audit)
         self.gradebook_repo = SqlAlchemyGradebookRepository(self.sessions)
-        self.gradebook = GradebookService(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, _now, audit=self.audit)
+        self.gradebook_commands = GradebookCommands(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, self.sessions, _now, audit=self.audit)
+        self.gradebook_queries = GradebookQueries(self.gradebook_repo, self.gradebook_commands.access)
         self.campus_services_repo = SqlCampusServicesRepository(self.sessions)
         self.campus_services = CampusServicesService(self.campus_services_repo, self.campus_access, _now, audit=self.audit)
         self.campus_alumni = CampusAlumniService(
@@ -432,8 +435,9 @@ class Runtime:
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)
         self.jury_repo = SqlJuryRepository(self.sessions)
         self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk,self.campus_access,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
-        self.jury = JuryService(self.jury_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit,academic=self.academic_catalog_repo)
-        self.gradebook.delivery = self.academic_delivery
+        self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo)
+        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access)
+        self.gradebook_commands.delivery = self.academic_delivery
         self.campus_operations.delivery = self.academic_delivery
         self.student_record_commands = StudentRecordCommands(
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus, _now),
