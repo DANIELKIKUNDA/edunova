@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.application.service import CampusService
 from app.modules.campus.domain.model import *
 from app.modules.teaching.application.service import TeachingService
@@ -77,7 +78,7 @@ def setup():
     ts.assign_teacher("owner", i.id, o.id, teacher_account_id="teach")
     ts.publish_offering("teach", i.id, o.id, 1)
     storage, notifier = Storage(), Notifier()
-    s = AssignmentService(AssignmentRepo(), cr, tr, now)
+    s = AssignmentService(AssignmentRepo(), CampusAccessQueries(cr), tr, now)
     names = {"ana": ("Ana Kabila", "M001"), "ben": ("Ben Mutombo", "M002"), "carl": ("Carl Ilunga", "M003")}
     s.people = lambda inst, acc: {"display_name": names.get(acc, (None, None))[0], "matricule": names.get(acc, (None, None))[1]}
     for svc in (s, ts):

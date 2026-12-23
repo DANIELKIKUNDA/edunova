@@ -1,27 +1,28 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.gradebook.domain.model import *
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.gradebook.application.ports import CampusAccess
 class GradebookService:
- def __init__(self,repo,campus,teaching,assignments,now,audit=None,delivery=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.assignments=assignments;self.now=now;self.audit=audit;self.delivery=delivery
+ def __init__(self,repo,campus:CampusAccess,teaching,assignments,now,audit=None,delivery=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.assignments=assignments;self.now=now;self.audit=audit;self.delivery=delivery
  def _audit(self,a,act,t,id,meta=None):
   if self.audit:self.audit.record(actor_id=a,action=act,target_type=t,target_id=id,metadata=meta or {})
  def _member(self,a,i):
-  m=self.campus.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('gradebook_active_membership_required')
+  m=self.campus.active_member(i,a)
+  if not m:raise PermissionError('gradebook_active_membership_required')
   return m
  def _staff(self,a,i,o):
   m=self._member(a,i)
-  if m.role in {CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}:return
+  if m.role in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:return
   ta=self.teaching.assignment(o,a)
-  if m.role==CampusRole.TEACHER and ta and ta.active:return
+  if m.role==MemberRole.TEACHER and ta and ta.active:return
   raise PermissionError('gradebook_staff_required')
  def _student(self,a,i,o):
   self._member(a,i);off=self.teaching.offering(i,o)
   if not off:raise ValueError('offering_not_found')
   if self.delivery:
    self.delivery.assert_student_eligible(a,i,o);return
-  if not any(e.active and e.cohort_id==off.cohort_id for e in self.campus.enrollments_for_student(i,a)):raise PermissionError('gradebook_student_enrollment_required')
+  if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('gradebook_student_enrollment_required')
  def create(self,a,i,o,*,title='Résultats académiques',pass_percent=50):
   self._staff(a,i,o)
   if not self.teaching.offering(i,o):raise ValueError('offering_not_found')
@@ -99,7 +100,7 @@ class GradebookService:
   g=self.repo.gradebook(i,gid)
   if not g:raise ValueError('gradebook_not_found')
   m=self._member(a,i)
-  if m.role not in {CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}:raise PermissionError('gradebook_academic_admin_required')
+  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('gradebook_academic_admin_required')
   if g.row_version!=expected_version:raise ValueError('gradebook_concurrent_modification')
   if g.state!=GradebookState.LOCKED or not reason.strip():raise ValueError('gradebook_invalid_unlock')
   y=replace(g,state=GradebookState.OPEN,row_version=g.row_version+1,updated_at=self.now());self.repo.save_gradebook(y,g.row_version);self._audit(a,'gradebook.unlocked_exceptionally','gradebook',g.id,{'reason':reason.strip()});return y
@@ -133,7 +134,7 @@ class GradebookService:
   self._staff(a,i,g.offering_id)
   if g.row_version!=expected_version:raise ValueError('gradebook_concurrent_modification')
   if g.state!=GradebookState.LOCKED:raise ValueError('gradebook_deliberation_lock_required')
-  off=self.teaching.offering(i,g.offering_id);students=[e.student_account_id for e in self.campus.enrollments_for_cohort(off.cohort_id) if e.active]
+  off=self.teaching.offering(i,g.offering_id);students=list(self.campus.cohort_student_ids(off.cohort_id))
   if any(not self.result(a,i,g.id,s).complete for s in students):raise ValueError('gradebook_incomplete_results')
   # Preflight all canonical course registrations before changing the publication state.
   # Otherwise a late eligibility failure can leave a published gradebook with partial student updates.
@@ -148,7 +149,7 @@ class GradebookService:
   g=self.repo.gradebook(i,gid)
   if not g:raise ValueError('gradebook_not_found')
   m=self._member(a,i)
-  if m.role not in {CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}:raise PermissionError('gradebook_academic_admin_required')
+  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('gradebook_academic_admin_required')
   if g.state!=GradebookState.PUBLISHED or g.row_version!=expected_version or not reason.strip():raise ValueError('gradebook_invalid_retraction')
   # Retraction must not leave canonical StudentCourseRegistration marked VALIDATED/FAILED.
   # Until a governed reversal is available, reject this unsafe operation.

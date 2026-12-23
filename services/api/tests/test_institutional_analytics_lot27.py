@@ -2,6 +2,7 @@ from datetime import UTC,datetime,timedelta
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.shared.infrastructure.database import Base
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.infrastructure.sqlalchemy_repo import SqlAlchemyCampusRepository
 from app.modules.teaching.infrastructure.sqlalchemy_repo import SqlAlchemyTeachingRepository
 from app.modules.assignments.infrastructure.sqlalchemy_repo import SqlAlchemyAssignmentRepository
@@ -23,7 +24,7 @@ def clock():return NOW
 def env():
  e=create_engine('sqlite+pysqlite:///:memory:');Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False)
  c=SqlAlchemyCampusRepository(sf);t=SqlAlchemyTeachingRepository(sf);a=SqlAlchemyAssignmentRepository(sf);g=SqlAlchemyGradebookRepository(sf);o=SqlAlchemyCampusOperationsRepository(sf)
- cs=CampusService(c,clock);ts=TeachingService(t,c,clock);ass=AssignmentService(a,c,t,clock);gs=GradebookService(g,c,t,a,clock);ops=CampusOperationsService(o,c,t,clock,secret='q'*32,proximity_secret='p'*32)
+ cs=CampusService(c,clock);ts=TeachingService(t,c,clock);ass=AssignmentService(a,CampusAccessQueries(c),t,clock);gs=GradebookService(g,CampusAccessQueries(c),t,a,clock);ops=CampusOperationsService(o,c,t,clock,secret='q'*32,proximity_secret='p'*32)
  ia=InstitutionalAnalyticsService(SqlAlchemyInstitutionalAnalyticsRepository(sf),c,t)
  return cs,ts,ass,gs,ops,ia
 

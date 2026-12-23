@@ -168,6 +168,8 @@ class Runtime:
         # LOT 22 — institutional multi-tenant Campus Core.
         self.campus_repo = SqlAlchemyCampusRepository(self.sessions)
         self.campus = CampusService(self.campus_repo, _now, audit=self.audit)
+        from app.modules.campus.application.access import CampusAccessQueries
+        self.campus_access = CampusAccessQueries(self.campus_repo)
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
         self.academic_catalog = AcademicCatalogService(self.academic_catalog_repo, self.campus, self.campus_repo, CurriculumCatalogService(), _now, audit=self.audit)
         self.admissions_catalog_repo = SqlAdmissionsCatalogRepository(self.sessions)
@@ -175,9 +177,9 @@ class Runtime:
         self.teaching_repo = SqlAlchemyTeachingRepository(self.sessions)
         self.teaching = TeachingService(self.teaching_repo, self.campus_repo, _now, audit=self.audit)
         self.assignment_repo = SqlAlchemyAssignmentRepository(self.sessions)
-        self.assignments = AssignmentService(self.assignment_repo, self.campus_repo, self.teaching_repo, _now, audit=self.audit)
+        self.assignments = AssignmentService(self.assignment_repo, self.campus_access, self.teaching_repo, _now, audit=self.audit)
         self.gradebook_repo = SqlAlchemyGradebookRepository(self.sessions)
-        self.gradebook = GradebookService(self.gradebook_repo, self.campus_repo, self.teaching_repo, self.assignment_repo, _now, audit=self.audit)
+        self.gradebook = GradebookService(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, _now, audit=self.audit)
         self.campus_services_repo = SqlCampusServicesRepository(self.sessions)
         self.campus_services = CampusServicesService(self.campus_services_repo, self.campus_repo, _now, audit=self.audit)
         self.campus_alumni = CampusAlumniService(

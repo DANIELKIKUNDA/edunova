@@ -1,5 +1,6 @@
 from datetime import UTC,date,datetime,timedelta
 import pytest
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.application.service import CampusService
 from app.modules.campus.domain.model import *
 from app.modules.teaching.application.service import TeachingService
@@ -38,7 +39,7 @@ def setup(now=None):
  for a,r in [('teach',CampusRole.TEACHER),('stu',CampusRole.STUDENT),('stu2',CampusRole.STUDENT)]:cs.invite_member('owner',i.id,account_id=a,role=r);cs.accept_invitation(a,i.id)
  cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu');cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu2');cr.enrollments_for_student=lambda ii,a:tuple(x for x in cr.e.values() if x.institution_id==ii and x.student_account_id==a)
  tr=TeachingRepo();ts=TeachingService(tr,cr,nowf);c=ts.create_course('owner',i.id,code='ANA',title='Anatomie');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='ANA');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');ts.publish_offering('teach',i.id,o.id,1)
- return AssignmentService(Repo(),cr,tr,nowf),i,o,clock
+ return AssignmentService(Repo(),CampusAccessQueries(cr),tr,nowf),i,o,clock
 def test_assignment_submission_and_human_grade():
  s,i,o,clock=setup();a=s.create('teach',i.id,o.id,title='TP1',due_at=clock[0]+timedelta(days=1),max_score=20);s.add_criterion('teach',i.id,a.id,label='Raisonnement',max_points=20);a=s.publish('teach',i.id,a.id,1);sub=s.submit('stu',i.id,a.id,text_content='Réponse argumentée');g=s.propose_grade('teach',i.id,sub.id,proposed_score=15,feedback='Bonne structure',confidence=.7);assert g.final_score is None;g=s.validate_grade('teach',i.id,sub.id,final_score=16);assert g.final_score==16 and g.validated_by=='teach'
 def test_late_attempt_and_attempt_limit():
