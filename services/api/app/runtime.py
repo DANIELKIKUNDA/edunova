@@ -92,6 +92,7 @@ from app.modules.admissions_center.application.service import AdmissionCenterSer
 from app.modules.admissions_center.infrastructure.sqlalchemy_repo import SqlAdmissionReviewRepository
 from app.modules.student_records.application.commands import StudentRecordCommands
 from app.modules.student_records.application.queries import StudentRecordQueries
+from app.shared.infrastructure.unit_of_work import SessionProvider
 from app.modules.campus.application.commands import CampusStudentCommands
 from app.modules.academic_catalog.application.access import AcademicCatalogQueries
 from app.modules.admissions_center.application.access import AdmissionQueries
@@ -156,7 +157,7 @@ class Runtime:
         self.env = os.getenv("EDUNOVA_ENV", "development").lower()
         self.production_like = is_production_like_env(self.env)
         self.engine = build_engine()
-        self.sessions = build_session_factory(self.engine)
+        self.sessions = SessionProvider(build_session_factory(self.engine))
         self.redis = None
         if self.production_like:
             import redis
@@ -436,7 +437,7 @@ class Runtime:
         self.student_record_commands = StudentRecordCommands(
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus, _now),
             AdmissionQueries(self.admission_review_repo, self.applications, self.admissions_catalog_repo),
-            self.academic_catalog_access, _now, audit=self.audit)
+            self.academic_catalog_access, self.sessions, _now, audit=self.audit)
         self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access)
 
         # TP and course documents end to end: files in the staging storage (virus
