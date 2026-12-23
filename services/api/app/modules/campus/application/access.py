@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.modules.campus.application.contracts import (
     ActiveMember, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
+    NamedRef, PublicInstitution,
     PeriodRef, PeriodType, UnitRef, UnitType,
 )
 from app.modules.campus.domain.model import InstitutionState, MembershipState
@@ -101,4 +102,28 @@ class CampusAccessQueries:
             ActiveMember(m.account_id, MemberRole(m.role.value), getattr(m, "unit_id", None))
             for m in self.repository.list_members(institution_id)
             if m.state == MembershipState.ACTIVE
+        )
+
+    def public_institution(self, institution_id: str) -> PublicInstitution | None:
+        return self._public(self.repository.institution(institution_id))
+
+    def public_institution_by_slug(self, slug: str) -> PublicInstitution | None:
+        return self._public(self.repository.institution_by_slug(slug))
+
+    def unit_label(self, institution_id: str, unit_id: str) -> NamedRef | None:
+        unit = self.repository.unit(institution_id, unit_id)
+        return NamedRef(unit.id, unit.code, unit.name) if unit else None
+
+    def period_label(self, institution_id: str, period_id: str) -> NamedRef | None:
+        period = self.repository.period(institution_id, period_id)
+        return NamedRef(period.id, getattr(period, "code", None), period.name) if period else None
+
+    @staticmethod
+    def _public(institution) -> PublicInstitution | None:
+        if not institution:
+            return None
+        return PublicInstitution(
+            institution.id, institution.slug, institution.name, institution.city,
+            institution.country_code, institution.logo_url,
+            institution.state == InstitutionState.ACTIVE,
         )

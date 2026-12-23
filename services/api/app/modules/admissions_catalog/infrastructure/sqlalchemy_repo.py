@@ -21,10 +21,8 @@ class SqlAdmissionsCatalogRepository:
   with self.sf() as s:r=s.get(AdmissionCampaignRow,cid);return self._c(r) if r and r.institution_id==i else None
  def slug_exists(self,i,slug):
   with self.sf() as s:return s.scalar(select(AdmissionCampaignRow.id).where(AdmissionCampaignRow.institution_id==i,AdmissionCampaignRow.slug==slug)) is not None
- def by_public_slug(self,institution_slug,campaign_slug,campus_repo):
-  inst=campus_repo.institution_by_slug(institution_slug)
-  if not inst:return None
-  with self.sf() as s:r=s.scalar(select(AdmissionCampaignRow).where(AdmissionCampaignRow.institution_id==inst.id,AdmissionCampaignRow.slug==campaign_slug,AdmissionCampaignRow.state=='published'));return (inst,self._c(r)) if r else None
+ def public_by_slug(self,institution_id,campaign_slug):
+  with self.sf() as s:r=s.scalar(select(AdmissionCampaignRow).where(AdmissionCampaignRow.institution_id==institution_id,AdmissionCampaignRow.slug==campaign_slug,AdmissionCampaignRow.state=='published'));return self._c(r) if r else None
  def save(self,x,expected_version=None):
   d=dict(institution_id=x.institution_id,program_unit_id=x.program_unit_id,academic_year_id=x.academic_year_id,curriculum_id=x.curriculum_id,slug=x.slug,title=x.title,summary=x.summary,state=x.state.value,opens_at=x.opens_at,closes_at=x.closes_at,capacity=x.capacity,application_fee_minor=x.application_fee_minor,currency=x.currency,contact_email=x.contact_email,row_version=x.row_version,created_by=x.created_by,created_at=x.created_at,published_at=x.published_at,instructions=x.instructions,study_mode=x.study_mode,campus_label=x.campus_label,intake_label=x.intake_label,eligibility_summary=x.eligibility_summary,archived_at=x.archived_at)
   with self.sf() as s:

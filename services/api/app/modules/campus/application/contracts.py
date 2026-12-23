@@ -78,3 +78,21 @@ class InstitutionProfile:
     name: str
     legal_name: str | None
     country_code: str
+
+
+@dataclass(frozen=True, slots=True)
+class PublicInstitution:
+    id: str
+    slug: str
+    name: str
+    city: str | None
+    country_code: str
+    logo_url: str | None
+    active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NamedRef:
+    id: str
+    code: str | None
+    name: str

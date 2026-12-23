@@ -83,13 +83,18 @@ from app.modules.platform_governance.infrastructure.institution_registry import 
 from app.modules.platform_governance.infrastructure.central_operations import CentralOperationsRepository, PlatformSupportTicketRow
 from app.modules.academic_catalog.application.service import AcademicCatalogService
 from app.modules.academic_catalog.infrastructure.sqlalchemy_repo import SqlAcademicCatalogRepository
-from app.modules.admissions_catalog.application.service import AdmissionsCatalogService
+from app.modules.admissions_catalog.application.commands import AdmissionCampaignCommands
+from app.modules.admissions_catalog.application.queries import AdmissionCampaignQueries
 from app.modules.admissions_catalog.infrastructure.sqlalchemy_repo import SqlAdmissionsCatalogRepository
 from app.modules.applications.application.service import ApplicationService
 from app.modules.applications.infrastructure.sqlalchemy_repo import SqlApplicationRepository
 from app.modules.admissions_center.application.service import AdmissionCenterService
 from app.modules.admissions_center.infrastructure.sqlalchemy_repo import SqlAdmissionReviewRepository
-from app.modules.student_records.application.service import StudentRecordService
+from app.modules.student_records.application.commands import StudentRecordCommands
+from app.modules.student_records.application.queries import StudentRecordQueries
+from app.modules.campus.application.commands import CampusStudentCommands
+from app.modules.academic_catalog.application.access import AcademicCatalogQueries
+from app.modules.admissions_center.application.access import AdmissionQueries
 from app.modules.student_records.infrastructure.sqlalchemy_repo import SqlStudentRecordRepository
 from app.modules.student_finance.application.service import StudentFinanceService
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStudentFinanceRepository
@@ -173,7 +178,9 @@ class Runtime:
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
         self.academic_catalog = AcademicCatalogService(self.academic_catalog_repo, self.campus, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
         self.admissions_catalog_repo = SqlAdmissionsCatalogRepository(self.sessions)
-        self.admissions_catalog = AdmissionsCatalogService(self.admissions_catalog_repo, self.campus, self.campus_repo, self.academic_catalog_repo, _now, audit=self.audit)
+        self.academic_catalog_access = AcademicCatalogQueries(self.academic_catalog_repo)
+        self.admission_campaign_commands = AdmissionCampaignCommands(self.admissions_catalog_repo, self.campus_access, self.academic_catalog_access, _now, audit=self.audit)
+        self.admission_campaign_queries = AdmissionCampaignQueries(self.admissions_catalog_repo, self.campus_access, self.academic_catalog_access, _now)
         self.teaching_repo = SqlAlchemyTeachingRepository(self.sessions)
         self.teaching = TeachingService(self.teaching_repo, self.campus_access, _now, audit=self.audit)
         self.assignment_repo = SqlAlchemyAssignmentRepository(self.sessions)
@@ -426,7 +433,11 @@ class Runtime:
         self.jury = JuryService(self.jury_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit,academic=self.academic_catalog_repo)
         self.gradebook.delivery = self.academic_delivery
         self.campus_operations.delivery = self.academic_delivery
-        self.student_records = StudentRecordService(self.student_record_repo, self.campus, self.campus_repo, self.admission_center, self.applications, self.admissions_catalog_repo, self.academic_catalog_repo, _now, audit=self.audit)
+        self.student_record_commands = StudentRecordCommands(
+            self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus, _now),
+            AdmissionQueries(self.admission_review_repo, self.applications, self.admissions_catalog_repo),
+            self.academic_catalog_access, _now, audit=self.audit)
+        self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access)
 
         # TP and course documents end to end: files in the staging storage (virus
         # scanned in production), students told at once, names shown to teachers.
