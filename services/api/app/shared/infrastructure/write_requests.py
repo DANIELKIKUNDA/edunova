@@ -76,10 +76,7 @@ class WriteRequestMiddleware:
                 if key:
                     known = self.store.find(account, key)
                     if known:
-                        if known.request_hash != digest:
-                            return await _error(send, 409, "idempotency_key_reused_with_another_request")
-                        return await _respond(send, known.status_code, known.content_type, known.response_body,
-                                              [(b"idempotent-replayed", b"true")])
+                        return await _replay(send, known, digest)
                     self.store.claim(account, key, digest)
                 await self.app(scope, replay_body, hold)
                 status = answer[0]["status"]
@@ -94,6 +91,11 @@ class WriteRequestMiddleware:
         except IntegrityError:
             if not key:
                 raise
+            # The other request with this key has committed meanwhile.
+            with self.sessions.transaction():
+                known = self.store.find(account, key)
+                if known:
+                    return await _replay(send, known, digest)
             return await _error(send, 409, "idempotency_key_request_in_progress")
         # The client hears of success only after the commit.
         for message in answer:
@@ -120,6 +122,13 @@ def write_routes(app):
         if methods:
             found.append((methods, compile_path(route.path)[0], route.endpoint))
     return found
+
+
+async def _replay(send, known, digest):
+    if known.request_hash != digest:
+        return await _error(send, 409, "idempotency_key_reused_with_another_request")
+    await _respond(send, known.status_code, known.content_type, known.response_body,
+                   [(b"idempotent-replayed", b"true")])
 
 
 async def _respond(send, status, content_type, body, extra=()):
