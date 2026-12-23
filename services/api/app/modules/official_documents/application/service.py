@@ -9,7 +9,7 @@ from reportlab.graphics import renderPDF
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate,TemplateState
 from app.modules.service_desk.application.contracts import RequestState, RequestKind
 from app.modules.official_documents.application.ports import CampusAccess
-from app.modules.service_desk.application.service import STAFF
+from app.modules.service_desk.application.access import STAFF
 from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
 from app.modules.jury.application.contracts import JuryState, JuryDecision
 

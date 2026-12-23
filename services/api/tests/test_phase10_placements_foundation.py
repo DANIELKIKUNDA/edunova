@@ -3,7 +3,7 @@ from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 import pytest
 from app.modules.campus.application.access import CampusAccessQueries
-from app.modules.placements.application.service import PlacementService
+from split_services import placements_service
 from app.modules.placements.domain.model import PlacementState
 from app.modules.campus.domain.model import CampusRole,MembershipState
 from app.modules.student_records.domain.model import StudentState,RegistrationState
@@ -16,7 +16,7 @@ def fixture():
     campus.membership.side_effect=membership
     students.get.return_value=Obj(id='student',institution_id='uni',account_id='student-account',state=StudentState.ACTIVE)
     students.registrations.return_value=[Obj(id='reg',institution_id='uni',state=RegistrationState.ENROLLED)]
-    service=PlacementService(repo,CampusAccessQueries(campus),students,NOW)
+    service=placements_service(repo,CampusAccessQueries(campus),students,NOW)
     return service,repo,campus,students
 def create(svc,repo):
     x=svc.create('rector','uni','student','reg','Hôpital central','supervisor','2026-10-01','2026-12-01')

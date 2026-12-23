@@ -5,6 +5,12 @@ from app.modules.gradebook.application.commands import GradebookCommands
 from app.modules.gradebook.application.queries import GradebookQueries
 from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
+from app.modules.service_desk.application.commands import ServiceDeskCommands
+from app.modules.service_desk.application.queries import ServiceDeskQueries
+from app.modules.placements.application.commands import PlacementCommands
+from app.modules.placements.application.queries import PlacementQueries
+from app.modules.research.application.commands import ResearchCommands
+from app.modules.research.application.queries import ResearchQueries
 
 
 class NoTransaction:
@@ -38,3 +44,21 @@ def jury_service(repo, campus, students, now, **kwargs):
         repo.lock_session = lambda *args: None
     commands = JuryCommands(repo, campus, students, NoTransaction(), now, **kwargs)
     return _Both(commands, JuryQueries(repo, campus))
+
+
+def service_desk_service(repo, campus, students, now, **kwargs):
+    queries = ServiceDeskQueries(repo, campus, students)
+    commands = ServiceDeskCommands(repo, queries, campus, students, NoTransaction(), now, **kwargs)
+    return _Both(commands, queries)
+
+
+def placements_service(repo, campus, students, now, **kwargs):
+    queries = PlacementQueries(repo, campus, students)
+    commands = PlacementCommands(repo, queries, campus, students, NoTransaction(), now, **kwargs)
+    return _Both(commands, queries)
+
+
+def research_service(repo, campus, students, now, **kwargs):
+    queries = ResearchQueries(repo, campus, students)
+    commands = ResearchCommands(repo, queries, campus, students, NoTransaction(), now, **kwargs)
+    return _Both(commands, queries)
