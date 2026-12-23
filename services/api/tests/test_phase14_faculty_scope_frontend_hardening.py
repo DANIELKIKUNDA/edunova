@@ -2,6 +2,7 @@
 
 Frontend hiding a course is NEVER an authorization mechanism.
 """
+from app.modules.campus.application.access import CampusAccessQueries
 import pytest
 from app.modules.campus.domain.model import CampusRole, MembershipState
 from app.modules.pedagogical_intelligence.application.service import CanonicalPedagogicalIntelligenceService
@@ -34,7 +35,7 @@ class Repo:
 
 def test_faculty_admin_cannot_modify_another_faculty_objective():
     teaching=Teaching()
-    service=CanonicalPedagogicalIntelligenceService(Repo(), Campus(), teaching)
+    service=CanonicalPedagogicalIntelligenceService(Repo(), CampusAccessQueries(Campus()), teaching)
     with pytest.raises(PermissionError,match='pedintel_faculty_scope_forbidden'):
         service.register_objective('faculty_staff','uni1','foreign-faculty-offering','obj','Title')
     with pytest.raises(PermissionError,match='pedintel_faculty_scope_forbidden'):
@@ -45,7 +46,7 @@ def test_faculty_admin_cannot_modify_another_faculty_objective():
 
 
 def test_faculty_admin_can_edit_only_a_scoped_offering():
-    service=CanonicalPedagogicalIntelligenceService(Repo(), Campus(), Teaching())
+    service=CanonicalPedagogicalIntelligenceService(Repo(), CampusAccessQueries(Campus()), Teaching())
     result=service.register_objective('faculty_staff','uni1','authorized-faculty-offering','obj','Titre')
     assert result['objective_id']=='obj'
 
@@ -53,6 +54,6 @@ def test_faculty_admin_can_edit_only_a_scoped_offering():
 def test_faculty_scope_fails_closed_if_authorized_listing_is_unavailable():
     class NoListing(Teaching):
         def my_offerings(self, actor, iid): raise PermissionError('teaching_membership_required')
-    service=CanonicalPedagogicalIntelligenceService(Repo(), Campus(), NoListing())
+    service=CanonicalPedagogicalIntelligenceService(Repo(), CampusAccessQueries(Campus()), NoListing())
     with pytest.raises(PermissionError):
         service.register_objective('faculty_staff','uni1','foreign-faculty-offering','obj','Titre')

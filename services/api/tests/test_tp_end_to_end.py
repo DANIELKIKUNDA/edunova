@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.application.service import CampusService
 from app.modules.campus.domain.model import *
 from app.modules.teaching.application.service import TeachingService
@@ -71,13 +72,13 @@ def setup():
     cr.enrollments_for_student = lambda ii, a: tuple(x for x in cr.e.values() if x.institution_id == ii and x.student_account_id == a)
     cr.enrollments_for_cohort = lambda c: tuple(x for x in cr.e.values() if x.cohort_id == c)
     tr = TeachingRepo()
-    ts = TeachingService(tr, cr, now)
+    ts = TeachingService(tr,CampusAccessQueries(cr), now)
     c = ts.create_course("owner", i.id, code="ALG", title="Algèbre")
     o = ts.create_offering("owner", i.id, course_id=c.id, cohort_id=co.id, academic_period_id=y.id, label="Algèbre L1")
     ts.assign_teacher("owner", i.id, o.id, teacher_account_id="teach")
     ts.publish_offering("teach", i.id, o.id, 1)
     storage, notifier = Storage(), Notifier()
-    s = AssignmentService(AssignmentRepo(), cr, tr, now)
+    s = AssignmentService(AssignmentRepo(), CampusAccessQueries(cr), tr, now)
     names = {"ana": ("Ana Kabila", "M001"), "ben": ("Ben Mutombo", "M002"), "carl": ("Carl Ilunga", "M003")}
     s.people = lambda inst, acc: {"display_name": names.get(acc, (None, None))[0], "matricule": names.get(acc, (None, None))[1]}
     for svc in (s, ts):

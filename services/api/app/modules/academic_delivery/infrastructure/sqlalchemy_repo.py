@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from sqlalchemy import String, DateTime, UniqueConstraint, select, update, Float, Boolean
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
@@ -48,7 +49,7 @@ class SqlAcademicDeliveryRepository:
             if old:
                 if old.institution_id!=x.institution_id: raise ValueError('academic_delivery_cross_tenant_link')
                 old.curriculum_id=x.curriculum_id;old.curriculum_course_id=x.curriculum_course_id;old.cohort_id=x.cohort_id;old.bound_by=x.bound_by;old.bound_at=x.bound_at
-            else:s.add(OfferingCurriculumLinkRow(**x.__dict__))
+            else:s.add(OfferingCurriculumLinkRow(**asdict(x)))
             s.commit()
     def course_registration(self, student_id, curriculum_course_id):
         with self.sf() as s:

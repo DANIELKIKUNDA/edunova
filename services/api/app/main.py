@@ -2,6 +2,10 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.shared.infrastructure.error_handlers import install_error_handlers
+from app.shared.infrastructure.idempotency import IdempotencyStore
+from app.shared.infrastructure.write_requests import WriteRequestMiddleware
+from app.runtime import runtime
 from app.shared.security.http_headers import SecurityHeadersMiddleware
 from app.shared.infrastructure.observability import RequestContextMiddleware, configure_logging
 from app.version import __version__
@@ -58,12 +62,29 @@ from app.modules.academic_delivery.api.router import router as academic_delivery
 
 configure_logging()
 
+def account_of(authorization: str | None) -> str | None:
+    """Who is writing; None lets the route answer 401 as usual."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    try:
+        return runtime.authenticator.authenticate(authorization.split(" ", 1)[1].strip()).account_id
+    except Exception:
+        return None
+
+
 app = FastAPI(
     title="EduNova API",
     version=__version__,
     description="Backend hexagonal du compagnon universitaire EduNova.",
 )
 
+install_error_handlers(app)
+app.add_middleware(
+    WriteRequestMiddleware,
+    sessions=runtime.sessions,
+    store=IdempotencyStore(runtime.sessions),
+    identify=account_of,
+)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
@@ -74,6 +95,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-EduNova-Sandbox-Signature"],
+    expose_headers=["Idempotent-Replayed"],
 )
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import hashlib
 import io
 import json
@@ -23,7 +25,8 @@ from ..domain.model import (
 
 class IngestionService:
     def __init__(self, *, repository: IngestionRepository, storage: StagingStorage, scanner: MalwareScanner,
-                 preflight: PreflightValidator, editorial, editorial_bridge: EditorialBridge, now=lambda: datetime.now(UTC),
+                 preflight: PreflightValidator, editorial, editorial_bridge: EditorialBridge,
+                 pipeline_factory: Callable[[], PremiumDocumentPipeline], now=lambda: datetime.now(UTC),
                  max_batch_files: int = 1000, max_attempts: int = 3, lease_seconds: int = 180,
                  sla_pending_minutes: int = 30, processing_actor_id: str | None = None, audit=None) -> None:
         self.repo = repository
@@ -32,6 +35,7 @@ class IngestionService:
         self.preflight = preflight
         self.editorial = editorial
         self.bridge = editorial_bridge
+        self.pipeline_factory = pipeline_factory
         self.now = now
         self.max_batch_files = max_batch_files
         self.max_attempts = max_attempts
@@ -252,7 +256,7 @@ class IngestionService:
             with tempfile.TemporaryDirectory(prefix='edunova-ingestion-') as directory:
                 source = Path(directory) / f'source{suffix}'
                 source.write_bytes(payload)
-                processed=(pipeline or PremiumDocumentPipeline()).process(source,title=Path(doc.filename).stem)
+                processed=(pipeline or self.pipeline_factory()).process(source,title=Path(doc.filename).stem)
             artifact_key=f"batches/{batch.id}/artifacts/{doc.id}.json"
             artifact={
                 "document_id":processed.document_id,"fingerprint_sha256":processed.fingerprint_sha256,"title":processed.title,

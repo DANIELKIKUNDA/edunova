@@ -122,7 +122,7 @@ def test_auditor_forbidden_to_renew_even_when_loan_id_known(library):
 def test_revoked_member_cannot_renew(library):
     _,copy=provision(library)
     loan=library.borrow('alice','a',copy_id=copy.id)
-    library.campus.members.pop(('a','alice'))
+    library.campus.repository.members.pop(('a','alice'))
     with pytest.raises(PermissionError,match='membership'):
         library.renew_loan('alice','a',loan_id=loan.id,expected_version=1)
 

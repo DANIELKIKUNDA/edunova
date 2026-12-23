@@ -5,14 +5,15 @@ from hmac import compare_digest,new as hmac_new
 from json import dumps
 from uuid import uuid4
 from app.modules.payment_gateway.domain.model import *
+from app.modules.student_finance.application.access import FINANCE_READ,FINANCE_WRITE
 class PaymentGatewayService:
- def __init__(self,repo,finance,student_repo,campus,now,audit=None,secrets=None):self.repo=repo;self.finance=finance;self.student_repo=student_repo;self.campus=campus;self.now=now;self.audit=audit;self.secrets=dict(secrets or {})
+ def __init__(self,repo,finance,finance_queries,student_repo,campus,now,audit=None,secrets=None):self.repo=repo;self.finance=finance;self.finance_queries=finance_queries;self.student_repo=student_repo;self.campus=campus;self.now=now;self.audit=audit;self.secrets=dict(secrets or {})
  def _audit(self,a,action,eid,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='payment_gateway',entity_id=eid,metadata=meta or {})
  def initiate(self,a,i,student_id,amount_minor,currency,provider,payer_msisdn,idempotency_key):
   st=self.student_repo.get(student_id)
   if not st or st.institution_id!=i:raise ValueError('payment_student_not_found')
-  if a!=st.account_id:self.finance._auth(a,i)
+  if a!=st.account_id:self.campus.membership(a,i,FINANCE_WRITE)
   if amount_minor<=0 or currency not in {'CDF','USD'} or provider not in {'sandbox','orange_money','airtel_money'}:raise ValueError('payment_invalid_request')
   if not idempotency_key.strip() or not payer_msisdn.strip():raise ValueError('payment_idempotency_and_msisdn_required')
   # A sandbox intent may only exist where its signed callback is configured.
@@ -21,7 +22,7 @@ class PaymentGatewayService:
   if old:
    if (old.student_id,old.amount_minor,old.currency,old.provider,old.payer_msisdn)!=(student_id,amount_minor,currency,provider,payer_msisdn):raise ValueError('payment_idempotency_conflict')
    return old
-  balance=self.finance.statement(a,i,student_id)['balances_by_currency'].get(currency,0)
+  balance=self.finance_queries.statement(a,i,student_id)['balances_by_currency'].get(currency,0)
   if amount_minor>balance:raise ValueError('payment_exceeds_student_balance')
   now=self.now();pid=uuid4().hex;x=PaymentIntent(pid,i,student_id,amount_minor,currency,provider,payer_msisdn,idempotency_key,'PAY-'+pid[:16].upper(),None,PaymentStatus.PENDING,a,now,now,now+timedelta(minutes=30),None,None);self.repo.save(x);self._audit(a,'payment.initiated',x.id,{'provider':provider});return x
  def sign_sandbox(self,payload:bytes):
@@ -67,13 +68,13 @@ class PaymentGatewayService:
 
  def cancel(self,a,i,intent_id,reason):
   x=self.repo.get(intent_id)
-  if x and a!=x.created_by:self.finance._auth(a,i)
+  if x and a!=x.created_by:self.campus.membership(a,i,FINANCE_WRITE)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   if x.status!=PaymentStatus.PENDING:raise ValueError('payment_only_pending_cancellable')
   if not reason or not reason.strip():raise ValueError('payment_cancel_reason_required')
   y=replace(x,status=PaymentStatus.CANCELLED,updated_at=self.now(),failure_code='cancelled:'+reason.strip()[:80]);self.repo.save(y);self.repo.add_attempt(PaymentAttempt(uuid4().hex,x.id,x.provider,'cancel',self.repo.next_attempt_no(x.id),'cancelled',reason.strip()[:500],self.now()));self._audit(a,'payment.cancelled',x.id,{'reason':reason});return y
  def record_poll(self,a,i,intent_id,provider_status,provider_reference=None,detail=None):
-  self.finance._auth(a,i);x=self.repo.get(intent_id)
+  self.campus.membership(a,i,FINANCE_WRITE);x=self.repo.get(intent_id)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   if x.status!=PaymentStatus.PENDING:raise ValueError('payment_poll_terminal_intent')
   if provider_status not in {'pending','succeeded','failed','not_found'}:raise ValueError('payment_provider_status_invalid')
@@ -81,10 +82,10 @@ class PaymentGatewayService:
   # A poll is evidence, not settlement authority. Success still requires authenticated provider callback.
   return at
  def reconcile(self,a,i,intent_id,provider_status,provider_reference=None,note=None):
-  self.finance._auth(a,i);x=self.repo.get(intent_id)
+  self.campus.membership(a,i,FINANCE_WRITE);x=self.repo.get(intent_id)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   if provider_status not in {'pending','succeeded','failed','expired','cancelled','not_found'}:raise ValueError('payment_provider_status_invalid')
   matched=(provider_status==x.status.value) or (provider_status=='not_found' and x.status in {PaymentStatus.FAILED,PaymentStatus.EXPIRED,PaymentStatus.CANCELLED})
   r=ReconciliationRecord(uuid4().hex,x.id,x.provider,provider_reference or x.provider_reference,provider_status,x.status.value,matched,(note or '')[:500] or None,a,self.now());self.repo.add_reconciliation(r);self._audit(a,'payment.reconciled',x.id,{'matched':matched,'provider_status':provider_status,'local_status':x.status.value});return r
  def operations(self,a,i,provider=None):
-  self.finance._auth(a,i,False);xs=[x for x in self.repo.pending(provider) if x.institution_id==i];return tuple({'intent':x,'attempts':self.repo.attempts(x.id),'reconciliations':self.repo.reconciliations(x.id)} for x in xs)
+  self.campus.membership(a,i,FINANCE_READ);xs=[x for x in self.repo.pending(provider) if x.institution_id==i];return tuple({'intent':x,'attempts':self.repo.attempts(x.id),'reconciliations':self.repo.reconciliations(x.id)} for x in xs)

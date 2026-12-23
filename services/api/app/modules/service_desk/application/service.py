@@ -1,14 +1,15 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.service_desk.domain.model import *
-from app.modules.campus.domain.model import CampusRole,MembershipState
-STAFF={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.service_desk.application.ports import CampusAccess
+STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 TRANS={RequestState.SUBMITTED:{RequestState.IN_REVIEW,RequestState.CANCELLED},RequestState.IN_REVIEW:{RequestState.ACTION_REQUIRED,RequestState.APPROVED,RequestState.REJECTED},RequestState.ACTION_REQUIRED:{RequestState.IN_REVIEW,RequestState.CANCELLED},RequestState.APPROVED:{RequestState.FULFILLED}}
 class ServiceDeskService:
- def __init__(self,repo,campus,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
+ def __init__(self,repo,campus:CampusAccess,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
  def _staff(self,a,i):
-  m=self.campus.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE or m.role not in STAFF:raise PermissionError('service_desk_staff_required')
+  m=self.campus.active_member(i,a)
+  if not m or m.role not in STAFF:raise PermissionError('service_desk_staff_required')
  def _event_obj(self,x,a,t,n=None):return RequestEvent(uuid4().hex,x.id,a,t,n,self.now())
  def _audit(self,x,a,t):self.audit and self.audit.record(actor_id=a,action='service_desk.'+t,target_type='service_request',target_id=x.id,metadata={})
  def create(self,a,i,student_id,kind,subject,details):
@@ -36,8 +37,8 @@ class ServiceDeskService:
   if target in {RequestState.ACTION_REQUIRED,RequestState.REJECTED} and not note.strip():raise ValueError('service_request_reason_required')
   y=replace(x,state=target,decision_reason=note.strip() or x.decision_reason,version=x.version+1,updated_at=self.now());t='state.'+target.value;e=self._event_obj(y,a,t,note.strip() or None);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,t);return y
  def assign(self,a,i,rid,assignee,expected_version):
-  self._staff(a,i);x=self.get(a,i,rid);m=self.campus.membership(i,assignee)
-  if not m or m.state!=MembershipState.ACTIVE or m.role not in STAFF:raise ValueError('service_request_assignee_invalid')
+  self._staff(a,i);x=self.get(a,i,rid);m=self.campus.active_member(i,assignee)
+  if not m or m.role not in STAFF:raise ValueError('service_request_assignee_invalid')
   if x.version!=expected_version:raise ValueError('service_request_concurrent_modification')
   y=replace(x,assigned_to=assignee,version=x.version+1,updated_at=self.now());e=self._event_obj(y,a,'assigned',assignee);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,'assigned');return y
  def fulfill(self,a,i,rid,document_ref,sha256_hex,expected_version):

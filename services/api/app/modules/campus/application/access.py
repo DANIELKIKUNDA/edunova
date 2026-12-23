@@ -1,0 +1,129 @@
+"""Read-only queries that Campus offers to the other contexts."""
+from __future__ import annotations
+
+from app.modules.campus.application.contracts import (
+    ActiveMember, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
+    NamedRef, PublicInstitution,
+    PeriodRef, PeriodType, UnitRef, UnitType,
+)
+from app.modules.campus.domain.model import InstitutionState, MembershipState
+
+
+class CampusAccessQueries:
+    def __init__(self, repository):
+        self.repository = repository
+
+    def active_member(self, institution_id: str, account_id: str) -> ActiveMember | None:
+        membership = self.repository.membership(institution_id, account_id)
+        if not membership or membership.state != MembershipState.ACTIVE:
+            return None
+        return ActiveMember(account_id, MemberRole(membership.role.value), getattr(membership, "unit_id", None))
+
+    def enrolled_cohort_ids(self, institution_id: str, student_id: str) -> frozenset[str]:
+        enrollments = self.repository.enrollments_for_student(institution_id, student_id)
+        return frozenset(e.cohort_id for e in enrollments if e.active)
+
+    def cohort_student_ids(self, cohort_id: str, *, institution_id: str | None = None) -> tuple[str, ...]:
+        """Pass institution_id to keep only the enrollments of that tenant."""
+        enrollments = self.repository.enrollments_for_cohort(cohort_id)
+        return tuple(
+            e.student_account_id for e in enrollments
+            if e.active and (institution_id is None or e.institution_id == institution_id)
+        )
+
+    def is_institution_active(self, institution_id: str) -> bool:
+        institution = self.repository.institution(institution_id)
+        if not institution:
+            return False
+        return getattr(institution.state, "value", institution.state) == InstitutionState.ACTIVE.value
+
+    def institution_exists(self, institution_id: str) -> bool:
+        return bool(self.repository.institution(institution_id))
+
+    def institution_name(self, institution_id: str) -> str | None:
+        institution = self.repository.institution(institution_id)
+        return institution.name if institution else None
+
+    def member_status(self, institution_id: str, account_id: str) -> MemberStatus | None:
+        membership = self.repository.membership(institution_id, account_id)
+        return MemberStatus(membership.state.value) if membership else None
+
+    def active_student_count(self, institution_id: str) -> int:
+        return self.repository.overview(institution_id)["students_active"]
+
+    def cohort(self, institution_id: str, cohort_id: str) -> CohortRef | None:
+        cohort = self.repository.cohort(institution_id, cohort_id)
+        if not cohort:
+            return None
+        return CohortRef(cohort_id, cohort.program_unit_id,
+                         getattr(cohort, "academic_period_id", None), getattr(cohort, "active", None))
+
+    def period_exists(self, institution_id: str, period_id: str) -> bool:
+        return bool(self.repository.period(institution_id, period_id))
+
+    def unit_subtree_ids(self, institution_id: str, root_id: str | None) -> frozenset[str]:
+        """A unit and every unit below it; empty without a root."""
+        if not root_id:
+            return frozenset()
+        children: dict[str | None, list[str]] = {}
+        for unit in self.repository.list_units(institution_id):
+            children.setdefault(unit.parent_id, []).append(unit.id)
+        seen, stack = {root_id}, [root_id]
+        while stack:
+            for child in children.get(stack.pop(), []):
+                if child not in seen:
+                    seen.add(child)
+                    stack.append(child)
+        return frozenset(seen)
+
+    def unit(self, institution_id: str, unit_id: str) -> UnitRef | None:
+        unit = self.repository.unit(institution_id, unit_id)
+        if not unit:
+            return None
+        return UnitRef(unit_id, UnitType(unit.kind.value), getattr(unit, "active", True),
+                       getattr(unit, "parent_id", None))
+
+    def period(self, institution_id: str, period_id: str) -> PeriodRef | None:
+        period = self.repository.period(institution_id, period_id)
+        if not period:
+            return None
+        return PeriodRef(getattr(period, "id", period_id), PeriodType(period.kind.value),
+                         getattr(period, "active", True), getattr(period, "parent_id", None),
+                         getattr(period, "starts_on", None), getattr(period, "ends_on", None))
+
+    def institution_profile(self, institution_id: str) -> InstitutionProfile | None:
+        institution = self.repository.institution(institution_id)
+        if not institution:
+            return None
+        return InstitutionProfile(institution.name, institution.legal_name, institution.country_code)
+
+    def active_members(self, institution_id: str) -> tuple[ActiveMember, ...]:
+        return tuple(
+            ActiveMember(m.account_id, MemberRole(m.role.value), getattr(m, "unit_id", None))
+            for m in self.repository.list_members(institution_id)
+            if m.state == MembershipState.ACTIVE
+        )
+
+    def public_institution(self, institution_id: str) -> PublicInstitution | None:
+        return self._public(self.repository.institution(institution_id))
+
+    def public_institution_by_slug(self, slug: str) -> PublicInstitution | None:
+        return self._public(self.repository.institution_by_slug(slug))
+
+    def unit_label(self, institution_id: str, unit_id: str) -> NamedRef | None:
+        unit = self.repository.unit(institution_id, unit_id)
+        return NamedRef(unit.id, unit.code, unit.name) if unit else None
+
+    def period_label(self, institution_id: str, period_id: str) -> NamedRef | None:
+        period = self.repository.period(institution_id, period_id)
+        return NamedRef(period.id, getattr(period, "code", None), period.name) if period else None
+
+    @staticmethod
+    def _public(institution) -> PublicInstitution | None:
+        if not institution:
+            return None
+        return PublicInstitution(
+            institution.id, institution.slug, institution.name, institution.city,
+            institution.country_code, institution.logo_url,
+            institution.state == InstitutionState.ACTIVE,
+        )

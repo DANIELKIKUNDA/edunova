@@ -1,3 +1,4 @@
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import UTC,datetime,timedelta
 import pytest
 from sqlalchemy import create_engine
@@ -14,7 +15,7 @@ class Campus:
  def overview(self,i):return {'students_active':self.students}
 NOW=datetime(2026,9,26,tzinfo=UTC)
 def setup(role=CampusRole.OWNER,students=10):
- e=create_engine('sqlite+pysqlite:///:memory:',connect_args={'check_same_thread':False},poolclass=StaticPool);Base.metadata.create_all(e); sf=sessionmaker(e,expire_on_commit=False); repo=SqlAlchemyCommercialRepository(sf); return CommercialService(repo,Campus(role,students),lambda:NOW),repo
+ e=create_engine('sqlite+pysqlite:///:memory:',connect_args={'check_same_thread':False},poolclass=StaticPool);Base.metadata.create_all(e); sf=sessionmaker(e,expire_on_commit=False); repo=SqlAlchemyCommercialRepository(sf); return CommercialService(repo,CampusAccessQueries(Campus(role,students)),lambda:NOW),repo
 
 def test_campus_license_seats_and_grace():
  s,r=setup(students=99); x=s.create_license(institution_id='u',actor_id='a',plan_code='campus-annual',seats=100,price_cdf=0)
@@ -61,7 +62,7 @@ def test_settlement_period_is_idempotent_and_requires_close_before_paid():
 
 def test_license_effective_grace_expiry_and_suspend():
  clock={'now':NOW}
- e=create_engine('sqlite+pysqlite:///:memory:',connect_args={'check_same_thread':False},poolclass=StaticPool);Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False);repo=SqlAlchemyCommercialRepository(sf);svc=CommercialService(repo,Campus(students=1),lambda:clock['now'])
+ e=create_engine('sqlite+pysqlite:///:memory:',connect_args={'check_same_thread':False},poolclass=StaticPool);Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False);repo=SqlAlchemyCommercialRepository(sf);svc=CommercialService(repo,CampusAccessQueries(Campus(students=1)),lambda:clock['now'])
  lic=svc.create_license(institution_id='u',actor_id='a',plan_code='campus',seats=2,price_cdf=0,duration_days=1,grace_days=2)
  clock['now']=NOW+timedelta(days=1,hours=1);assert svc.license_status('u')['effective_state']=='grace' and svc.license_status('u')['permitted']
  clock['now']=NOW+timedelta(days=3,hours=1);assert svc.license_status('u')['effective_state']=='expired' and not svc.license_status('u')['permitted']

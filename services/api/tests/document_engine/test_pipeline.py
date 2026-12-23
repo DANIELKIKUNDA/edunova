@@ -5,7 +5,7 @@ from pathlib import Path
 import fitz
 
 from app.modules.document_engine.application.chunking import build_chunks
-from app.modules.document_engine.application.pipeline import PremiumDocumentPipeline
+from app.modules.document_engine.infrastructure.pipeline_factory import build_document_pipeline
 from app.modules.document_engine.application.search import search_chunks
 from app.modules.document_engine.infrastructure.text import normalize_text
 
@@ -41,7 +41,7 @@ def test_normalize_text_dehyphenates() -> None:
 def test_pipeline_is_deterministic_and_structured(tmp_path: Path) -> None:
     pdf = tmp_path / "physiologie.pdf"
     _sample_pdf(pdf)
-    engine = PremiumDocumentPipeline(enable_ocr=False)
+    engine = build_document_pipeline(enable_ocr=False)
     first = engine.process(pdf, title="Physiologie")
     second = engine.process(pdf, title="Physiologie")
     assert first.document_id == second.document_id
@@ -55,7 +55,7 @@ def test_pipeline_is_deterministic_and_structured(tmp_path: Path) -> None:
 def test_search_returns_relevant_page(tmp_path: Path) -> None:
     pdf = tmp_path / "physiologie.pdf"
     _sample_pdf(pdf)
-    document = PremiumDocumentPipeline(enable_ocr=False).process(pdf)
+    document = build_document_pipeline(enable_ocr=False).process(pdf)
     hits = search_chunks(document.chunks, "diffusion gradient ATP")
     assert hits
     assert hits[0].start_page == 2
@@ -65,7 +65,7 @@ def test_search_returns_relevant_page(tmp_path: Path) -> None:
 def test_chunks_have_token_budget(tmp_path: Path) -> None:
     pdf = tmp_path / "physiologie.pdf"
     _sample_pdf(pdf)
-    document = PremiumDocumentPipeline(enable_ocr=False).process(pdf)
+    document = build_document_pipeline(enable_ocr=False).process(pdf)
     assert all(chunk.token_estimate > 0 for chunk in document.chunks)
 
 
@@ -81,7 +81,7 @@ def test_ocr_photo_pipeline(tmp_path: Path) -> None:
     path = tmp_path / 'interro.jpg'
     image.save(path, quality=95)
 
-    document = PremiumDocumentPipeline(enable_ocr=True, ocr_languages='fra+eng').process(path)
+    document = build_document_pipeline(enable_ocr=True, ocr_languages='fra+eng').process(path)
     assert document.quality.pages_ocr == 1
     assert 'CHIMIE' in document.pages[0].text.upper()
     assert document.pages[0].confidence is None or document.pages[0].confidence > 0.40
@@ -99,7 +99,7 @@ def test_question_candidates_from_interrogation_photo(tmp_path: Path) -> None:
     path = tmp_path / 'questions.jpg'
     image.save(path, quality=95)
 
-    document = PremiumDocumentPipeline(enable_ocr=True, ocr_languages='fra+eng').process(path)
+    document = build_document_pipeline(enable_ocr=True, ocr_languages='fra+eng').process(path)
     assert len(document.questions) >= 2
     assert document.questions[0].start_page == 1
     assert document.questions[0].confidence >= 0.8

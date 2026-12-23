@@ -1,44 +1,34 @@
 from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
+ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 class TeachingService:
- def __init__(self,repo,campus_repo,now,audit=None):self.repo=repo;self.campus_repo=campus_repo;self.now=now;self.audit=audit
+ def __init__(self,repo,campus:CampusAccess,now,audit=None):self.repo=repo;self.campus=campus;self.now=now;self.audit=audit
  def _audit(self,a,action,t,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})
  def _member(self,a,i):
-  m=self.campus_repo.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('teaching_membership_required')
+  m=self.campus.active_member(i,a)
+  if not m:raise PermissionError('teaching_membership_required')
   return m
  def _writable(self,i):
-  x=self.campus_repo.institution(i)
-  if not x or x.state.value!='active':raise PermissionError('teaching_institution_not_writable')
+  if not self.campus.is_institution_active(i):raise PermissionError('teaching_institution_not_writable')
  def _scope_offering(self,m,i,o):
   off=self.repo.offering(i,o)
   if not off:raise ValueError('teaching_offering_not_found')
-  if m.role==CampusRole.FACULTY_ADMIN:
-   cohort=self.campus_repo.cohort(i,off.cohort_id)
+  if m.role==MemberRole.FACULTY_ADMIN:
+   cohort=self.campus.cohort(i,off.cohort_id)
    if not cohort:raise ValueError('teaching_invalid_academic_scope')
-   self.campus_repo.list_units(i) # fail early if repository contract is incomplete
-   allowed=self._descendant_units(i,m.unit_id)
-   if not m.unit_id or cohort.program_unit_id not in allowed:raise PermissionError('teaching_scope_forbidden')
+   if cohort.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
   return off
- def _descendant_units(self,i,root):
-  units=self.campus_repo.list_units(i);children={}
-  for u in units:children.setdefault(u.parent_id,[]).append(u.id)
-  seen={root} if root else set();stack=[root] if root else []
-  while stack:
-   for child in children.get(stack.pop(),[]):
-    if child not in seen:seen.add(child);stack.append(child)
-  return seen
  def _teacher_for(self,a,i,o):
   m=self._member(a,i);self._scope_offering(m,i,o)
   if m.role in ADMIN:return m
   ass=self.repo.assignment(o,a)
-  if m.role==CampusRole.TEACHER and ass and ass.active:return m
+  if m.role==MemberRole.TEACHER and ass and ass.active:return m
   raise PermissionError('teaching_offering_write_forbidden')
  def create_course(self,a,i,*,code,title,description='',credits=None):
   m=self._member(a,i);self._writable(i)
@@ -49,17 +39,17 @@ class TeachingService:
   m=self._member(a,i);self._writable(i)
   if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
   if not self.repo.course(i,course_id):raise ValueError('teaching_course_not_found')
-  c=self.campus_repo.cohort(i,cohort_id);p=self.campus_repo.period(i,academic_period_id)
+  c=self.campus.cohort(i,cohort_id);p=self.campus.period_exists(i,academic_period_id)
   if not c or not p:raise ValueError('teaching_invalid_academic_scope')
-  if m.role==CampusRole.FACULTY_ADMIN and c.program_unit_id not in self._descendant_units(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
+  if m.role==MemberRole.FACULTY_ADMIN and c.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
   n=self.now();x=CourseOffering(uuid4().hex,i,course_id,cohort_id,academic_period_id,label.strip(),CourseState.DRAFT,1,n,n);self.repo.save_offering(x);self._audit(a,'teaching.offering.created','teaching_offering',x.id);return x
  def assign_teacher(self,a,i,offering_id,*,teacher_account_id,role=TeacherRole.LEAD):
   m=self._member(a,i);self._writable(i)
   if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
-  o=self.repo.offering(i,offering_id);tm=self.campus_repo.membership(i,teacher_account_id)
+  o=self.repo.offering(i,offering_id);tm=self.campus.active_member(i,teacher_account_id)
   if not o:raise ValueError('teaching_offering_not_found')
-  if m.role==CampusRole.FACULTY_ADMIN:self._scope_offering(m,i,offering_id)
-  if not tm or tm.state!=MembershipState.ACTIVE or tm.role!=CampusRole.TEACHER:raise ValueError('teaching_active_teacher_required')
+  if m.role==MemberRole.FACULTY_ADMIN:self._scope_offering(m,i,offering_id)
+  if not tm or tm.role!=MemberRole.TEACHER:raise ValueError('teaching_active_teacher_required')
   old=self.repo.assignment(offering_id,teacher_account_id)
   if old and old.active:return old
   x=TeacherAssignment(old.id if old else uuid4().hex,i,offering_id,teacher_account_id,role,True,old.created_at if old else self.now());self.repo.save_assignment(x);self._audit(a,'teaching.teacher.assigned','teaching_assignment',x.id);return x
@@ -110,7 +100,7 @@ class TeachingService:
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self._member(a,i);self._writable(i)
-  if m.role not in ADMIN and not (m.role==CampusRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
+  if m.role not in ADMIN and not (m.role==MemberRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
   if sy.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
   if not self.repo.list_topics(syllabus_id):raise ValueError('teaching_syllabus_topic_required')
   for previous in self.repo.list_syllabi(sy.offering_id):
@@ -138,11 +128,11 @@ class TeachingService:
   sy=max(approved,key=lambda x:x.version);ts=self.repo.list_topics(sy.id);done=sum(t.state==TopicState.TAUGHT for t in ts);return {'planned_topics':len(ts),'taught_topics':done,'completion_percent':round(done*100/len(ts)) if ts else 0,'syllabus_version':sy.version}
  def my_offerings(self,a,i):
   m=self._member(a,i)
-  if m.role==CampusRole.STUDENT:
-   cohort_ids={e.cohort_id for e in self.campus_repo.enrollments_for_student(i,a) if e.active};return tuple(o for o in self.repo.list_offerings(i) if o.cohort_id in cohort_ids and o.state==CourseState.PUBLISHED)
-  if m.role==CampusRole.TEACHER:return tuple(o for o in self.repo.list_offerings(i) if self.repo.assignment(o.id,a) and self.repo.assignment(o.id,a).active)
-  if m.role==CampusRole.FACULTY_ADMIN:
-   allowed=self._descendant_units(i,m.unit_id);return tuple(o for o in self.repo.list_offerings(i) if (self.campus_repo.cohort(i,o.cohort_id) and self.campus_repo.cohort(i,o.cohort_id).program_unit_id in allowed))
+  if m.role==MemberRole.STUDENT:
+   cohort_ids=self.campus.enrolled_cohort_ids(i,a);return tuple(o for o in self.repo.list_offerings(i) if o.cohort_id in cohort_ids and o.state==CourseState.PUBLISHED)
+  if m.role==MemberRole.TEACHER:return tuple(o for o in self.repo.list_offerings(i) if self.repo.assignment(o.id,a) and self.repo.assignment(o.id,a).active)
+  if m.role==MemberRole.FACULTY_ADMIN:
+   allowed=self.campus.unit_subtree_ids(i,m.unit_id);return tuple(o for o in self.repo.list_offerings(i) if (self.campus.cohort(i,o.cohort_id) and self.campus.cohort(i,o.cohort_id).program_unit_id in allowed))
   if m.role in ADMIN:return self.repo.list_offerings(i)
   return ()
  def deactivate_teacher(self,a,i,offering_id,teacher_account_id):
@@ -182,7 +172,7 @@ class TeachingService:
   if not self.notifier:return 0
   off=self.repo.offering(x.institution_id,x.offering_id)
   if not off or off.state!=CourseState.PUBLISHED:return 0
-  students=[e.student_account_id for e in self.campus_repo.enrollments_for_cohort(off.cohort_id) if e.active]
+  students=list(self.campus.cohort_student_ids(off.cohort_id))
   return self.notifier.notify(students,title=f'Nouveau document : {x.title}',body=f'{off.label} : votre enseignant a partagé un document de cours.',dedupe_key=f'teaching_resource:{x.id}:published',deep_link=f'/campus/courses/{x.institution_id}/{x.offering_id}')
  def upload_resource_file(self,a,i,offering_id,*,title,filename,payload,publish=False):
   if self.storage is None:raise ValueError('teaching_file_storage_unavailable')
@@ -204,7 +194,7 @@ class TeachingService:
   if x.offering_id not in {o.id for o in self.my_offerings(a,i)}:raise PermissionError('teaching_offering_read_forbidden')
   if x.state!=ResourceState.PUBLISHED and x.created_by!=a:
    m=self._member(a,i)
-   if m.role==CampusRole.STUDENT:raise PermissionError('teaching_resource_not_published')
+   if m.role==MemberRole.STUDENT:raise PermissionError('teaching_resource_not_published')
   key=key_under(x.uri,self._file_prefix(i,x.offering_id))
   if not key or self.storage is None:raise ValueError('teaching_resource_not_a_file')
   return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)

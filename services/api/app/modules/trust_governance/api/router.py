@@ -32,9 +32,9 @@ def mfa_confirm(req:MfaCodeIn,auth:AuthContext=Depends(current_auth)):
 class RetentionIn(BaseModel): data_class:str=Field(min_length=2,max_length=64); retention_days:int=Field(ge=1,le=3650); policy_version:str=Field(min_length=1,max_length=64)
 @router.post('/institutions/{institution_id}/retention',status_code=201)
 def retention(institution_id:str,req:RetentionIn,auth:AuthContext=Depends(current_auth)):
- from app.modules.campus.domain.model import CampusRole
+ from app.modules.campus.application.contracts import MemberRole
  try:
-  runtime.campus.membership(auth.account_id,institution_id,{CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN})
+  runtime.campus.membership(auth.account_id,institution_id,{MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN})
   x=runtime.trust_governance.set_retention_policy(actor_id=auth.account_id,institution_id=institution_id,**req.model_dump())
  except PermissionError as e: raise HTTPException(status_code=403,detail=str(e))
  except ValueError as e: raise HTTPException(status_code=422,detail=str(e))

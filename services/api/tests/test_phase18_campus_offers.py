@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.shared.infrastructure.database import Base
 from app.modules.commerce.application.campus_offers import CampusOffer, CampusOfferService
+from app.modules.commerce.infrastructure.campus_sqlalchemy import SqlAlchemyCampusOfferRepository
 
 class Governance:
     def require(self, actor, permission):
@@ -14,7 +15,7 @@ class Governance:
 def service():
     engine = create_engine('sqlite:///:memory:')
     Base.metadata.create_all(engine)
-    return CampusOfferService(sessionmaker(bind=engine), Governance(), lambda: datetime.now(timezone.utc))
+    return CampusOfferService(SqlAlchemyCampusOfferRepository(sessionmaker(bind=engine)), Governance(), lambda: datetime.now(timezone.utc))
 
 def offer(revision=1, price=100000, active=True):
     return CampusOffer('campus-annual', 'Licence annuelle', price, 200, 365, 14, active, revision)

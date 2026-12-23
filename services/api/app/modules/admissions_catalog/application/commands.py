@@ -1,33 +1,29 @@
+"""Write side of the admission campaigns."""
 from __future__ import annotations
 import re
 from dataclasses import replace
 from uuid import uuid4
+
 from app.modules.admissions_catalog.domain.model import *
-from app.modules.academic_catalog.domain.model import CurriculumState
-from app.modules.campus.domain.model import CampusRole,UnitKind,PeriodKind,InstitutionState
-WRITE={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
+from app.modules.admissions_catalog.domain.policies import publication_issues
+from app.modules.campus.application.contracts import MemberRole, PeriodType, UnitType
+
+WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 SLUG=re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');EMAIL=re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');MODES={'on_campus','online','hybrid'}
-class AdmissionsCatalogService:
- def __init__(self,repo,campus,campus_repo,academic_repo,now,audit=None):self.repo=repo;self.campus=campus;self.campus_repo=campus_repo;self.academic_repo=academic_repo;self.now=now;self.audit=audit
- def _auth(self,a,i):return self.campus.membership(a,i,WRITE)
- def _audit(self,a,action,id,meta=None):
-  if self.audit:self.audit.write(actor_id=a,action=action,entity_type='admission_campaign',entity_id=id,metadata=meta or {})
- def _validate_identity(self,slug,title,summary,opens_at,closes_at,capacity,fee,currency,email,study_mode):
-  if not SLUG.fullmatch(slug):raise ValueError('admissions_invalid_slug')
-  if not title.strip():raise ValueError('admissions_title_required')
-  if opens_at.tzinfo is None or closes_at.tzinfo is None:raise ValueError('admissions_timezone_required')
-  if opens_at>=closes_at:raise ValueError('admissions_invalid_dates')
-  if capacity is not None and capacity<1:raise ValueError('admissions_invalid_capacity')
-  if fee<0:raise ValueError('admissions_invalid_fee')
-  if len(currency)!=3 or not currency.isalpha():raise ValueError('admissions_invalid_currency')
-  if email and not EMAIL.fullmatch(email):raise ValueError('admissions_invalid_contact_email')
-  if study_mode not in MODES:raise ValueError('admissions_invalid_study_mode')
+
+
+class AdmissionCampaignCommands:
+ def __init__(self,repo,access,academic,now,audit=None):self.repo=repo;self.access=access;self.academic=academic;self.now=now;self.audit=audit
+ def _auth(self,a,i):
+  m=self.access.active_member(i,a)
+  if not m:raise PermissionError('campus_membership_required')
+  if m.role not in WRITE:raise PermissionError('campus_role_forbidden')
  def create(self,a,i,*,program_unit_id,academic_year_id,curriculum_id,slug,title,summary,opens_at,closes_at,capacity=None,application_fee_minor=0,currency='USD',contact_email=None,instructions='',study_mode='on_campus',campus_label=None,intake_label=None,eligibility_summary=None):
-  self._auth(a,i);inst=self.campus_repo.institution(i);p=self.campus_repo.unit(i,program_unit_id);y=self.campus_repo.period(i,academic_year_id);cur=self.academic_repo.curriculum(i,curriculum_id);slug=slug.strip().lower();currency=currency.strip().upper();email=contact_email.strip().lower() if contact_email else None;study_mode=study_mode.strip().lower()
-  if not inst or inst.state!=InstitutionState.ACTIVE:raise ValueError('admissions_institution_not_active')
-  if not p or p.kind!=UnitKind.PROGRAM or not p.active:raise ValueError('admissions_active_program_required')
-  if not y or y.kind!=PeriodKind.ACADEMIC_YEAR or not y.active:raise ValueError('admissions_active_academic_year_required')
-  if not cur or cur.program_unit_id!=program_unit_id or cur.effective_academic_year_id!=academic_year_id or cur.state!=CurriculumState.PUBLISHED:raise ValueError('admissions_published_curriculum_required')
+  self._auth(a,i);p=self.access.unit(i,program_unit_id);y=self.access.period(i,academic_year_id);cur=self.academic.curriculum(i,curriculum_id);slug=slug.strip().lower();currency=currency.strip().upper();email=contact_email.strip().lower() if contact_email else None;study_mode=study_mode.strip().lower()
+  if not self.access.is_institution_active(i):raise ValueError('admissions_institution_not_active')
+  if not p or p.kind!=UnitType.PROGRAM or not p.active:raise ValueError('admissions_active_program_required')
+  if not y or y.kind!=PeriodType.ACADEMIC_YEAR or not y.active:raise ValueError('admissions_active_academic_year_required')
+  if not cur or cur.program_unit_id!=program_unit_id or cur.academic_year_id!=academic_year_id or not cur.published:raise ValueError('admissions_published_curriculum_required')
   self._validate_identity(slug,title,summary,opens_at,closes_at,capacity,application_fee_minor,currency,email,study_mode)
   if self.repo.slug_exists(i,slug):raise ValueError('admissions_slug_exists')
   n=self.now();x=AdmissionCampaign(uuid4().hex,i,program_unit_id,academic_year_id,curriculum_id,slug,title.strip(),summary.strip(),CampaignState.DRAFT,opens_at,closes_at,capacity,application_fee_minor,currency,email,1,a,n,None,instructions.strip(),study_mode,campus_label.strip() if campus_label else None,intake_label.strip() if intake_label else None,eligibility_summary.strip() if eligibility_summary else None,None);self.repo.save(x);self._audit(a,'admissions.campaign.created',x.id);return x
@@ -54,25 +50,15 @@ class AdmissionsCatalogService:
   if not c or c.state!=CampaignState.DRAFT:raise ValueError('admissions_campaign_not_editable')
   if not self.repo.delete_requirement(cid,rid):raise ValueError('admissions_requirement_not_found')
   self.repo.resequence_requirements(cid);self._audit(a,'admissions.requirement.removed',cid,{'requirement_id':rid})
- def validate(self,a,i,cid):
-  self.campus.membership(a,i);c=self.repo.campaign(i,cid)
-  if not c:raise ValueError('admissions_campaign_not_found')
-  issues=[];rs=self.repo.requirements(cid);cur=self.academic_repo.curriculum(i,c.curriculum_id)
-  if not rs:issues.append({'severity':'blocking','kind':'requirements_required'})
-  if not any(r.required for r in rs):issues.append({'severity':'warning','kind':'no_required_requirement'})
-  if not cur or cur.state!=CurriculumState.PUBLISHED:issues.append({'severity':'blocking','kind':'published_curriculum_required'})
-  if c.contact_email is None:issues.append({'severity':'warning','kind':'contact_email_missing'})
-  if not c.instructions:issues.append({'severity':'warning','kind':'instructions_missing'})
-  return {'campaign_id':cid,'requirement_count':len(rs),'blocking_count':sum(x['severity']=='blocking' for x in issues),'issues':issues,'publishable':not any(x['severity']=='blocking' for x in issues)}
  def publish(self,a,i,cid,expected_version):
   self._auth(a,i);c=self.repo.campaign(i,cid)
   if not c:raise ValueError('admissions_campaign_not_found')
   if c.row_version!=expected_version:raise ValueError('admissions_campaign_concurrent_modification')
   if c.state!=CampaignState.DRAFT:raise ValueError('admissions_campaign_not_draft')
-  report=self.validate(a,i,cid)
-  if not self.repo.requirements(cid):raise ValueError('admissions_requirements_required')
-  if not report['publishable']:raise ValueError('admissions_campaign_validation_failed')
-  x=replace(c,state=CampaignState.PUBLISHED,row_version=c.row_version+1,published_at=self.now());self.repo.save(x,c.row_version);self._audit(a,'admissions.campaign.published',cid,{'requirements':report['requirement_count']});return x
+  rs=self.repo.requirements(cid);cur=self.academic.curriculum(i,c.curriculum_id)
+  if not rs:raise ValueError('admissions_requirements_required')
+  if any(x['severity']=='blocking' for x in publication_issues(c,rs,bool(cur and cur.published))):raise ValueError('admissions_campaign_validation_failed')
+  x=replace(c,state=CampaignState.PUBLISHED,row_version=c.row_version+1,published_at=self.now());self.repo.save(x,c.row_version);self._audit(a,'admissions.campaign.published',cid,{'requirements':len(rs)});return x
  def close(self,a,i,cid,expected_version):
   self._auth(a,i);c=self.repo.campaign(i,cid)
   if not c:raise ValueError('admissions_campaign_not_found')
@@ -85,19 +71,15 @@ class AdmissionsCatalogService:
   if c.row_version!=expected_version:raise ValueError('admissions_campaign_concurrent_modification')
   if c.state not in {CampaignState.CLOSED,CampaignState.DRAFT}:raise ValueError('admissions_campaign_must_be_closed_or_draft')
   x=replace(c,state=CampaignState.ARCHIVED,row_version=c.row_version+1,archived_at=self.now());self.repo.save(x,c.row_version);self._audit(a,'admissions.campaign.archived',cid);return x
- def availability(self,c):
-  n=self.now()
-  if c.state!=CampaignState.PUBLISHED:return 'closed'
-  if n<c.opens_at:return 'upcoming'
-  if n>=c.closes_at:return 'deadline_passed'
-  return 'open'
- def public_detail(self,institution_slug,campaign_slug):
-  pair=self.repo.by_public_slug(institution_slug.strip().lower(),campaign_slug.strip().lower(),self.campus_repo)
-  if not pair:raise ValueError('admissions_public_campaign_not_found')
-  inst,c=pair;p=self.campus_repo.unit(inst.id,c.program_unit_id);y=self.campus_repo.period(inst.id,c.academic_year_id);cur=self.academic_repo.curriculum(inst.id,c.curriculum_id)
-  if not p or not p.active or not y or not cur or cur.state!=CurriculumState.PUBLISHED:raise ValueError('admissions_public_campaign_not_found')
-  return inst,p,y,cur,c,self.repo.requirements(c.id),self.availability(c)
- def public_list(self,institution_slug):
-  inst=self.campus_repo.institution_by_slug(institution_slug.strip().lower())
-  if not inst or inst.state!=InstitutionState.ACTIVE:raise ValueError('admissions_public_institution_not_found')
-  rows=self.repo.list(inst.id,public_only=True);return inst,tuple((c,self.availability(c)) for c in rows)
+ def _validate_identity(self,slug,title,summary,opens_at,closes_at,capacity,fee,currency,email,study_mode):
+  if not SLUG.fullmatch(slug):raise ValueError('admissions_invalid_slug')
+  if not title.strip():raise ValueError('admissions_title_required')
+  if opens_at.tzinfo is None or closes_at.tzinfo is None:raise ValueError('admissions_timezone_required')
+  if opens_at>=closes_at:raise ValueError('admissions_invalid_dates')
+  if capacity is not None and capacity<1:raise ValueError('admissions_invalid_capacity')
+  if fee<0:raise ValueError('admissions_invalid_fee')
+  if len(currency)!=3 or not currency.isalpha():raise ValueError('admissions_invalid_currency')
+  if email and not EMAIL.fullmatch(email):raise ValueError('admissions_invalid_contact_email')
+  if study_mode not in MODES:raise ValueError('admissions_invalid_study_mode')
+ def _audit(self,a,action,id,meta=None):
+  if self.audit:self.audit.write(actor_id=a,action=action,entity_type='admission_campaign',entity_id=id,metadata=meta or {})

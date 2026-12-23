@@ -96,12 +96,12 @@ def test_unauthorized_roles_revoked_and_inactive_institution(library):
     for account in ('alice', 'auditor', 'faculty'):
         with pytest.raises(PermissionError, match='admin'):
             set_policy(library, account)
-    library.campus.members.pop(('a', 'alice'))
+    library.campus.repository.members.pop(('a', 'alice'))
     with pytest.raises(PermissionError, match='membership'):
         library.policy('alice', 'a')
     from types import SimpleNamespace
     from app.modules.campus.domain.model import InstitutionState
-    library.campus.institution = lambda i: SimpleNamespace(state=InstitutionState.SUSPENDED)
+    library.campus.repository.institution = lambda i: SimpleNamespace(state=InstitutionState.SUSPENDED)
     with pytest.raises(PermissionError, match='not_active'):
         library.policy('admin', 'a')
     with pytest.raises(PermissionError, match='not_active'):

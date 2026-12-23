@@ -1,9 +1,10 @@
 from datetime import UTC,date,datetime,timedelta
 import pytest
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.application.service import CampusService
 from app.modules.campus.domain.model import *
 from app.modules.teaching.application.service import TeachingService
-from app.modules.gradebook.application.service import GradebookService
+from split_services import gradebook_service
 from app.modules.gradebook.domain.model import *
 from test_campus_lot22 import Repo as CampusRepo
 from test_teaching_lot23 import Repo as TeachingRepo
@@ -39,8 +40,8 @@ def setup():
  now=lambda:datetime(2026,9,25,18,tzinfo=UTC);cr=CampusRepo();cs=CampusService(cr,now);i=cs.create_institution('owner',name='Université',slug='univ');p=cs.add_unit('owner',i.id,kind=UnitKind.PROGRAM,name='Médecine',code='MED');y=cs.add_period('owner',i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026',starts_on=date(2026,9,1),ends_on=date(2027,7,1));co=cs.create_cohort('owner',i.id,program_unit_id=p.id,academic_period_id=y.id,name='BAC1',level='L1')
  for a,r in [('teach',CampusRole.TEACHER),('stu',CampusRole.STUDENT)]:cs.invite_member('owner',i.id,account_id=a,role=r);cs.accept_invitation(a,i.id)
  cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu');cr.enrollments_for_student=lambda ii,a:tuple(x for x in cr.e.values() if x.institution_id==ii and x.student_account_id==a);cr.enrollments_for_cohort=lambda c:tuple(x for x in cr.e.values() if x.cohort_id==c)
- tr=TeachingRepo();ts=TeachingService(tr,cr,now);c=ts.create_course('owner',i.id,code='ANA',title='Anatomie');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='ANA');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');ts.publish_offering('teach',i.id,o.id,1)
- return GradebookService(Repo(),cr,tr,AssignRepo(),now),i,o
+ tr=TeachingRepo();ts=TeachingService(tr,CampusAccessQueries(cr),now);c=ts.create_course('owner',i.id,code='ANA',title='Anatomie');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='ANA');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');ts.publish_offering('teach',i.id,o.id,1)
+ return gradebook_service(Repo(),CampusAccessQueries(cr),tr,AssignRepo(),now),i,o
 
 def test_weighted_gradebook_private_until_publication():
  s,i,o=setup();g=s.create('teach',i.id,o.id,pass_percent=50);c1=s.add_component('teach',i.id,g.id,title='Interro',kind='test',weight_percent=40,max_score=20);c2=s.add_component('teach',i.id,g.id,title='Examen',kind='exam',weight_percent=60,max_score=20);g=s.open('teach',i.id,g.id,1);s.set_mark('teach',i.id,g.id,c1.id,'stu',score=16);s.set_mark('teach',i.id,g.id,c2.id,'stu',score=14)

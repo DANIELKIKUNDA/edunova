@@ -23,29 +23,29 @@ class VoteIn(BaseModel):
     student_id:str;choice:str;rationale:str
 @router.post('/institutions/{iid}/sessions')
 def create(iid:str,q:CreateIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.create(auth.account_id,iid,**q.model_dump())))
+    return data(call(lambda:runtime.jury_commands.create(auth.account_id,iid,**q.model_dump())))
 @router.get('/institutions/{iid}/sessions/{sid}')
 def get(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.get(auth.account_id,iid,sid)))
+    return data(call(lambda:runtime.jury_queries.get(auth.account_id,iid,sid)))
 @router.post('/institutions/{iid}/sessions/{sid}/evaluate')
 def evaluate(iid:str,sid:str,q:EvaluateIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.evaluate(auth.account_id,iid,sid,q.student_id,q.reason)))
+    return data(call(lambda:runtime.jury_commands.evaluate(auth.account_id,iid,sid,q.student_id,q.reason)))
 @router.post('/institutions/{iid}/sessions/{sid}/lock')
 def lock(iid:str,sid:str,q:TransitionIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.lock(auth.account_id,iid,sid,q.expected_version)))
+    return data(call(lambda:runtime.jury_commands.lock(auth.account_id,iid,sid,q.expected_version)))
 @router.post('/institutions/{iid}/sessions/{sid}/publish')
 def publish(iid:str,sid:str,q:TransitionIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.publish(auth.account_id,iid,sid,q.expected_version)))
+    return data(call(lambda:runtime.jury_commands.publish(auth.account_id,iid,sid,q.expected_version)))
 @router.get('/institutions/{iid}/sessions/{sid}/outcomes')
 def outcomes(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
-    return [data(x) for x in call(lambda:runtime.jury.outcomes(auth.account_id,iid,sid))]
+    return [data(x) for x in call(lambda:runtime.jury_queries.outcomes(auth.account_id,iid,sid))]
 
 @router.post('/institutions/{iid}/sessions/{sid}/members')
 def add_member(iid:str,sid:str,q:MemberIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.add_member(auth.account_id,iid,sid,q.account_id,q.role,q.voting)))
+    return data(call(lambda:runtime.jury_commands.add_member(auth.account_id,iid,sid,q.account_id,q.role,q.voting)))
 @router.post('/institutions/{iid}/sessions/{sid}/votes')
 def vote(iid:str,sid:str,q:VoteIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.vote(auth.account_id,iid,sid,q.student_id,q.choice,q.rationale)))
+    return data(call(lambda:runtime.jury_commands.vote(auth.account_id,iid,sid,q.student_id,q.choice,q.rationale)))
 @router.post('/institutions/{iid}/sessions/{sid}/minutes')
 def minutes(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury.generate_minutes(auth.account_id,iid,sid)))
+    return data(call(lambda:runtime.jury_commands.generate_minutes(auth.account_id,iid,sid)))

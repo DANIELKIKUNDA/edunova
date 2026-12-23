@@ -93,3 +93,12 @@ class SqlJuryRepository:
         with self.sf() as s:
             rows=s.execute(select(JurySessionRow,JuryOutcomeRow).join(JuryOutcomeRow,JuryOutcomeRow.session_id==JurySessionRow.id).where(JurySessionRow.institution_id==institution_id,JurySessionRow.state==JuryState.PUBLISHED.value,JuryOutcomeRow.student_id==student_id,JuryOutcomeRow.decision==JuryDecision.PASS.value)).all()
             return tuple((self._session(a),self._outcome(b)) for a,b in rows)
+
+
+def _lock_session(self, session_id):
+    """Row lock held until the surrounding transaction ends (PostgreSQL)."""
+    with self.sf() as s:
+        s.get(JurySessionRow, session_id, with_for_update=True)
+
+
+SqlJuryRepository.lock_session = _lock_session

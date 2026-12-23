@@ -10,5 +10,9 @@ class PageOcr(Protocol):
     def extract(self, image_path: Path, *, page_number: int) -> ExtractedPage: ...
 
 
+class PdfExtractor(Protocol):
+    def extract(self, pdf_path: Path) -> tuple[tuple[ExtractedPage, ...], dict[str, str]]: ...
+
+
 class ArtifactWriter(Protocol):
     def write(self, document, destination: Path) -> None: ...

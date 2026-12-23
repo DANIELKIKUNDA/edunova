@@ -1,31 +1,32 @@
 from dataclasses import replace
 from uuid import uuid4
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.assignments.application.ports import CampusAccess
 from app.modules.teaching.domain.model import CourseState
 from app.modules.assignments.domain.model import *
 from app.shared.campus_files import content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
+ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 class AssignmentService:
- def __init__(self,repo,campus_repo,teaching_repo,now,audit=None):self.repo=repo;self.campus_repo=campus_repo;self.teaching_repo=teaching_repo;self.now=now;self.audit=audit
+ def __init__(self,repo,campus:CampusAccess,teaching_repo,now,audit=None):self.repo=repo;self.campus=campus;self.teaching_repo=teaching_repo;self.now=now;self.audit=audit
  def _audit(self,a,action,t,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})
  def _member(self,a,i):
-  m=self.campus_repo.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('assignment_membership_required')
+  m=self.campus.active_member(i,a)
+  if not m:raise PermissionError('assignment_membership_required')
   return m
  def _teacher(self,a,i,o):
   m=self._member(a,i);off=self.teaching_repo.offering(i,o)
   if not off:raise ValueError('assignment_offering_not_found')
   if m.role in ADMIN:return m
   ass=self.teaching_repo.assignment(o,a)
-  if m.role==CampusRole.TEACHER and ass and ass.active:return m
+  if m.role==MemberRole.TEACHER and ass and ass.active:return m
   raise PermissionError('assignment_teacher_required')
  def _student_access(self,a,i,o):
   m=self._member(a,i)
-  if m.role!=CampusRole.STUDENT:raise PermissionError('assignment_student_required')
+  if m.role!=MemberRole.STUDENT:raise PermissionError('assignment_student_required')
   off=self.teaching_repo.offering(i,o)
   if not off or off.state!=CourseState.PUBLISHED:raise PermissionError('assignment_offering_unavailable')
-  if off.cohort_id not in {e.cohort_id for e in self.campus_repo.enrollments_for_student(i,a) if e.active}:raise PermissionError('assignment_not_enrolled')
+  if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('assignment_not_enrolled')
   return off
  def create(self,a,i,offering_id,*,title,instructions='',kind=AssignmentKind.INDIVIDUAL,opens_at=None,due_at,closes_at=None,max_attempts=1,max_score=20.0):
   self._teacher(a,i,offering_id)
@@ -217,7 +218,7 @@ class AssignmentService:
  def _offering_students(self,i,offering_id):
   off=self.teaching_repo.offering(i,offering_id)
   if not off:return ()
-  return tuple(dict.fromkeys(e.student_account_id for e in self.campus_repo.enrollments_for_cohort(off.cohort_id) if e.active))
+  return tuple(dict.fromkeys(self.campus.cohort_student_ids(off.cohort_id)))
  def _announce(self,x):
   """Tell every student of the course, at the same moment, about a TP or its results."""
   if not self.notifier:return 0

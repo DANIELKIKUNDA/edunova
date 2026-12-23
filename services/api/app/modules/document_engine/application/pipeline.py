@@ -11,9 +11,8 @@ from ..domain.model import (
     ExtractionMethod,
     ProcessedDocument,
 )
-from ..infrastructure.ocr import TesseractOcr
-from ..infrastructure.pdf import PdfTextExtractor
 from .chunking import build_chunks
+from .ports import PageOcr, PdfExtractor
 from .structure import build_sections
 from .questions import extract_question_candidates
 
@@ -25,8 +24,9 @@ class PremiumDocumentPipeline:
     processed server-side; private documents use an equivalent local adapter.
     """
 
-    def __init__(self, *, enable_ocr: bool = True, ocr_languages: str = "fra+eng") -> None:
-        self.ocr = TesseractOcr(ocr_languages) if enable_ocr else None
+    def __init__(self, *, pdf: PdfExtractor, ocr: PageOcr | None = None) -> None:
+        self.pdf = pdf
+        self.ocr = ocr
 
     def process(self, path: Path, *, title: str | None = None) -> ProcessedDocument:
         path = path.resolve()
@@ -35,8 +35,7 @@ class PremiumDocumentPipeline:
         fingerprint = _sha256(path)
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if mime == "application/pdf" or path.suffix.lower() == ".pdf":
-            extractor = PdfTextExtractor(self.ocr)
-            pages, metadata = extractor.extract(path)
+            pages, metadata = self.pdf.extract(path)
             kind = DocumentKind.PDF
         elif mime.startswith("image/") or path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}:
             if self.ocr is None:

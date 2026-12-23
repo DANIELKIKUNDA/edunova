@@ -27,7 +27,7 @@ def _x(r): return ExamPlan(r.id,r.account_id,r.title,_utc(r.exam_at),r.daily_min
 class SqlAlchemyLearningRepository:
  def __init__(self,sf): self.sf=sf
  def save_session(self,x):
-  with self.sf() as s: s.merge(StudySessionRow(**x.__dict__,mode=x.mode.value,state=x.state.value)); s.commit()
+  with self.sf() as s: s.merge(StudySessionRow(**{**x.__dict__,'mode':x.mode.value,'state':x.state.value})); s.commit()
  def session(self,id):
   with self.sf() as s: r=s.get(StudySessionRow,id); return _s(r) if r else None
  def active_session(self,account_id):
@@ -38,7 +38,7 @@ class SqlAlchemyLearningRepository:
  def progress(self,a,c,ch=None):
   with self.sf() as s: r=s.get(LearningProgressRow,(a,c,ch or '__course__')); return _p(r) if r else None
  def save_progress(self,x):
-  with self.sf() as s: s.merge(LearningProgressRow(**x.__dict__,chapter_id=x.chapter_id or '__course__',stage=x.stage.value)); s.commit()
+  with self.sf() as s: s.merge(LearningProgressRow(**{**x.__dict__,'chapter_id':x.chapter_id or '__course__','stage':x.stage.value})); s.commit()
  def save_error(self,x):
   with self.sf() as s: s.merge(ErrorItemRow(**x.__dict__)); s.commit()
  def unresolved_errors(self,a,limit=50):

@@ -19,25 +19,25 @@ def out(c,availability=None):
  if availability:d['availability']=availability
  return d
 @router.post('/institutions/{iid}/campaigns')
-def create(iid:str,req:CampaignIn,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admissions_catalog.create(auth.account_id,iid,**req.model_dump())))
+def create(iid:str,req:CampaignIn,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admission_campaign_commands.create(auth.account_id,iid,**req.model_dump())))
 @router.patch('/institutions/{iid}/campaigns/{cid}')
-def update(iid:str,cid:str,expected_version:int,req:CampaignPatch,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admissions_catalog.update_draft(auth.account_id,iid,cid,expected_version,**req.model_dump(exclude_unset=True))))
+def update(iid:str,cid:str,expected_version:int,req:CampaignPatch,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admission_campaign_commands.update_draft(auth.account_id,iid,cid,expected_version,**req.model_dump(exclude_unset=True))))
 @router.post('/institutions/{iid}/campaigns/{cid}/requirements')
 def requirement(iid:str,cid:str,req:RequirementIn,auth:AuthContext=Depends(current_auth)):
- r=wrap(lambda:runtime.admissions_catalog.add_requirement(auth.account_id,iid,cid,**req.model_dump()));return {'id':r.id,'code':r.code,'label':r.label,'description':r.description,'required':r.required,'document_required':r.document_required,'ordinal':r.ordinal}
+ r=wrap(lambda:runtime.admission_campaign_commands.add_requirement(auth.account_id,iid,cid,**req.model_dump()));return {'id':r.id,'code':r.code,'label':r.label,'description':r.description,'required':r.required,'document_required':r.document_required,'ordinal':r.ordinal}
 @router.delete('/institutions/{iid}/campaigns/{cid}/requirements/{rid}',status_code=204)
-def remove_requirement(iid:str,cid:str,rid:str,auth:AuthContext=Depends(current_auth)):wrap(lambda:runtime.admissions_catalog.remove_requirement(auth.account_id,iid,cid,rid))
+def remove_requirement(iid:str,cid:str,rid:str,auth:AuthContext=Depends(current_auth)):wrap(lambda:runtime.admission_campaign_commands.remove_requirement(auth.account_id,iid,cid,rid))
 @router.get('/institutions/{iid}/campaigns/{cid}/validate')
-def validate(iid:str,cid:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.admissions_catalog.validate(auth.account_id,iid,cid))
+def validate(iid:str,cid:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.admission_campaign_queries.validate(auth.account_id,iid,cid))
 @router.post('/institutions/{iid}/campaigns/{cid}/publish')
-def publish(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admissions_catalog.publish(auth.account_id,iid,cid,expected_version)))
+def publish(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admission_campaign_commands.publish(auth.account_id,iid,cid,expected_version)))
 @router.post('/institutions/{iid}/campaigns/{cid}/close')
-def close(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admissions_catalog.close(auth.account_id,iid,cid,expected_version)))
+def close(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admission_campaign_commands.close(auth.account_id,iid,cid,expected_version)))
 @router.post('/institutions/{iid}/campaigns/{cid}/archive')
-def archive(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admissions_catalog.archive(auth.account_id,iid,cid,expected_version)))
+def archive(iid:str,cid:str,expected_version:int,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.admission_campaign_commands.archive(auth.account_id,iid,cid,expected_version)))
 @router.get('/public/institutions/{institution_slug}/campaigns')
 def public_list(institution_slug:str):
- inst,rows=wrap(lambda:runtime.admissions_catalog.public_list(institution_slug));return {'institution':{'slug':inst.slug,'name':inst.name,'city':inst.city,'country_code':inst.country_code,'logo_url':inst.logo_url},'campaigns':[out(c,status) for c,status in rows]}
+ v=wrap(lambda:runtime.admission_campaign_queries.public_list(institution_slug));inst,rows=v.institution,v.campaigns;return {'institution':{'slug':inst.slug,'name':inst.name,'city':inst.city,'country_code':inst.country_code,'logo_url':inst.logo_url},'campaigns':[out(c,status) for c,status in rows]}
 @router.get('/public/institutions/{institution_slug}/campaigns/{campaign_slug}')
 def public_detail(institution_slug:str,campaign_slug:str):
- inst,p,y,cur,c,rs,status=wrap(lambda:runtime.admissions_catalog.public_detail(institution_slug,campaign_slug));return {'institution':{'slug':inst.slug,'name':inst.name,'city':inst.city,'country_code':inst.country_code,'logo_url':inst.logo_url},'program':{'id':p.id,'code':p.code,'name':p.name},'academic_year':{'id':y.id,'name':y.name},'curriculum':{'id':cur.id,'code':cur.code,'title':cur.title,'version':cur.version},'campaign':out(c,status),'requirements':[{'code':r.code,'label':r.label,'description':r.description,'required':r.required,'document_required':r.document_required,'ordinal':r.ordinal} for r in rs]}
+ v=wrap(lambda:runtime.admission_campaign_queries.public_detail(institution_slug,campaign_slug));inst,p,y,cur,c,rs,status=v.institution,v.program,v.academic_year,v.curriculum,v.campaign,v.requirements,v.availability;return {'institution':{'slug':inst.slug,'name':inst.name,'city':inst.city,'country_code':inst.country_code,'logo_url':inst.logo_url},'program':{'id':p.id,'code':p.code,'name':p.name},'academic_year':{'id':y.id,'name':y.name},'curriculum':{'id':cur.id,'code':cur.code,'title':cur.title,'version':cur.version},'campaign':out(c,status),'requirements':[{'code':r.code,'label':r.label,'description':r.description,'required':r.required,'document_required':r.document_required,'ordinal':r.ordinal} for r in rs]}
