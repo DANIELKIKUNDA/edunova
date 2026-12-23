@@ -38,6 +38,20 @@ class _JoinedSession:
     def begin(self):
         return nullcontext(self)  # already inside the outer transaction
 
+    def close(self):
+        pass  # the transaction owns the session
+
+    @contextmanager
+    def begin_nested(self):
+        session = self._state.session
+        if session.get_bind().dialect.name == "sqlite":
+            # pysqlite would otherwise commit on RELEASE SAVEPOINT.
+            connection = session.connection()
+            if not connection.connection.dbapi_connection.in_transaction:
+                connection.exec_driver_sql("BEGIN")
+        with session.begin_nested():
+            yield
+
     def commit(self):
         self._state.session.flush()
 
@@ -63,6 +77,19 @@ class SessionProvider:
 
     def __getattr__(self, name):
         return getattr(self._factory, name)
+
+    def begin(self):
+        """`with sessions.begin() as s`: its own transaction, or a savepoint of ours."""
+        if self._current.get() is None:
+            return self._factory.begin()
+        return self._savepoint()
+
+    @contextmanager
+    def _savepoint(self):
+        joined = self()
+        with joined.begin_nested():
+            yield joined
+        joined._state.session.expire_all()
 
     @contextmanager
     def transaction(self):

@@ -52,6 +52,7 @@ from app.modules.tutor.application.service import TutorService
 from app.modules.tutor.infrastructure.sqlalchemy_repo import SqlAlchemyTutorRepository
 from app.modules.campus.application.service import CampusService
 from app.modules.campus.infrastructure.sqlalchemy_repo import SqlAlchemyCampusRepository
+from app.modules.teaching.application.access import TeachingAccessQueries
 from app.modules.teaching.application.service import TeachingService
 from app.modules.teaching.infrastructure.sqlalchemy_repo import SqlAlchemyTeachingRepository
 from app.modules.assignments.application.service import AssignmentService
@@ -170,6 +171,8 @@ class Runtime:
             self.rate_limiter = InMemoryRateLimiter()
         # Production schema must be migrated before API rollout; auto-create is dev/test only.
         if not self.production_like:
+            import app.modules.commerce.infrastructure.campus_sqlalchemy  # noqa: F401 (registers tables)
+            import app.shared.infrastructure.idempotency  # noqa: F401
             Base.metadata.create_all(self.engine)
 
         self.audit = SqlAuditSink(self.sessions)
@@ -429,7 +432,7 @@ class Runtime:
         self.student_success_repo = SqlSuccessRepository(self.sessions)
         self.student_success = StudentSuccessService(self.student_success_repo,self.campus_access,self.student_record_repo,_now)
         self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions)
-        self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,self.teaching_repo)
+        self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,TeachingAccessQueries(self.teaching_repo,self.teaching))
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
         self.service_desk = ServiceDeskService(self.service_desk_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)

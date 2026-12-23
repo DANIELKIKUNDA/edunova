@@ -48,6 +48,7 @@ from app.modules.applications.infrastructure import sqlalchemy_repo as applicati
 from app.modules.admissions_center.infrastructure import sqlalchemy_repo as admissions_center_sqlalchemy  # noqa: F401
 from app.modules.student_records.infrastructure import sqlalchemy_repo as student_records_sqlalchemy  # noqa: F401
 from app.modules.student_finance.infrastructure import sqlalchemy_repo as student_finance_sqlalchemy  # noqa: F401
+from app.shared.infrastructure import idempotency as request_idempotency  # noqa: F401
 from app.modules.payment_gateway.infrastructure import sqlalchemy_repo as payment_gateway_sqlalchemy  # noqa: F401
 from app.modules.pedagogical_intelligence import infrastructure as pedagogical_intelligence_sqlalchemy  # noqa: F401
 from app.shared.infrastructure import audit as audit_sqlalchemy  # noqa: F401
@@ -159,6 +160,7 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0097_platform_support_tickets_v0_52_7.sql",
         "0098_campus_commercial_offers_v0_53_14.sql",
         "0099_campus_paid_orders_v0_53_15.sql",
+        "0100_request_idempotency_v0_53_16.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

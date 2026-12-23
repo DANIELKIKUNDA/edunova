@@ -34,8 +34,8 @@ class CampusServicesService:
 
     def _audit(self, account, action, target, id):
         if self.audit:
-            self.audit.write(actor_account_id=account, action=action,
-                             target_type=target, target_id=id, metadata={})
+            self.audit.write(actor_id=account, action=action,
+                             entity_type=target, entity_id=id, metadata={})
 
     def register_resource(self, account, institution, *, kind, code, name, location='', capacity=1):
         self._staff(account, institution)

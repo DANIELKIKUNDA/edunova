@@ -20,7 +20,7 @@ class CampusOperationsService:
    return tuple(students if x.audience in {'students','offering'} else teachers if x.audience=='teachers' else students+teachers)
   members=self.campus.active_members(i);return tuple(m.account_id for m in members if (x.audience=='institution' or x.audience=='students' and m.role==MemberRole.STUDENT or x.audience=='teachers' and m.role==MemberRole.TEACHER))
  def _audit(self,a,action,t,id,meta=None):
-  if self.audit:self.audit.write(actor_account_id=a,action=action,target_type=t,target_id=id,metadata=meta or {})
+  if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})
  def _member(self,a,i):
   m=self.campus.active_member(i,a)
   if not m:raise PermissionError('campus_active_membership_required')
@@ -52,8 +52,12 @@ class CampusOperationsService:
   self._staff(a,i,x.offering_id)
   if x.row_version!=expected_version or x.state!=AttendanceSessionState.DRAFT:raise ValueError('attendance_invalid_transition')
   y=replace(x,state=AttendanceSessionState.OPEN,qr_epoch=x.qr_epoch+1,row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version);self._audit(a,'attendance.opened','attendance_session',sid);return y
+ def _session(self,i,sid):
+  x=self.repo.attendance_session(i,sid)
+  if not x:raise ValueError('attendance_session_not_found')
+  return x
  def close(self,a,i,sid,expected_version):
-  x=self.repo.attendance_session(i,sid);self._staff(a,i,x.offering_id)
+  x=self._session(i,sid);self._staff(a,i,x.offering_id)
   if x.row_version!=expected_version or x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_invalid_transition')
   y=replace(x,state=AttendanceSessionState.CLOSED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version)
   off=self.teaching.offering(i,x.offering_id);now=self.now()
@@ -67,7 +71,7 @@ class CampusOperationsService:
      self.repo.save_record(AttendanceRecord(f'ar_{uuid.uuid4().hex}',i,sid,student_id,AttendanceStatus.JUSTIFIED if justified else AttendanceStatus.ABSENT,now,'closure',None,0,AttendanceReview.CONFIRMED if justified else AttendanceReview.CLEAR,'approved_absence_on_close' if justified else 'auto_absent_on_close',1,now))
   self._audit(a,'attendance.closed','attendance_session',sid);return y
  def qr_token(self,a,i,sid):
-  x=self.repo.attendance_session(i,sid);self._staff(a,i,x.offering_id)
+  x=self._session(i,sid);self._staff(a,i,x.offering_id)
   if x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
   p=self.policy(i);slot=int(self.now().timestamp())//p.qr_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'t':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
  def _verify(self,token,i,sid):
@@ -81,7 +85,7 @@ class CampusOperationsService:
    return x,pol
   except Exception:raise ValueError('attendance_qr_invalid_or_expired')
  def proximity_token(self,a,i,sid):
-  x=self.repo.attendance_session(i,sid);self._staff(a,i,x.offering_id)
+  x=self._session(i,sid);self._staff(a,i,x.offering_id)
   if x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
   p=self.policy(i)
   if p.proximity_mode!=ProximityMode.SIGNED_BEACON:raise ValueError('attendance_proximity_not_enabled')
@@ -123,12 +127,12 @@ class CampusOperationsService:
     if dist>p.radius_meters:risk+=70;ev.append(f'outside_radius:{int(dist)}m')
   risk=min(100,risk);review=AttendanceReview.NEEDS_REVIEW if risk>=40 else AttendanceReview.CLEAR;now=self.now();status=AttendanceStatus.LATE if now>x.opens_at+timedelta(minutes=10) else AttendanceStatus.PRESENT
   rec=AttendanceRecord(f'ar_{uuid.uuid4().hex}',i,sid,a,status,now,'dynamic_qr',device_id,risk,review,','.join(ev),1,now);self.repo.save_record(rec);self._audit(a,'attendance.scanned','attendance_record',rec.id,{'risk':risk,'review':review.value});return rec
- def review(self,a,i,sid,student,status,decision,reason,expected_version):
-  x=self.repo.attendance_session(i,sid);self._staff(a,i,x.offering_id);r=self.repo.record(sid,student)
+ def review(self,a,i,sid,student_account_id,status,decision,reason,expected_version):
+  x=self._session(i,sid);self._staff(a,i,x.offering_id);r=self.repo.record(sid,student_account_id)
   if not r or r.row_version!=expected_version or not reason.strip():raise ValueError('attendance_review_invalid')
   y=replace(r,status=AttendanceStatus(status),review=AttendanceReview(decision),evidence=(r.evidence+';review:'+reason.strip()).strip(';'),row_version=r.row_version+1,updated_at=self.now());self.repo.save_record(y,r.row_version);self._audit(a,'attendance.reviewed','attendance_record',r.id,{'decision':decision,'reason':reason});return y
  def roster(self,a,i,sid):
-  x=self.repo.attendance_session(i,sid);self._staff(a,i,x.offering_id);return self.repo.records(sid)
+  x=self._session(i,sid);self._staff(a,i,x.offering_id);return self.repo.records(sid)
  def create_announcement(self,a,i,title,body,audience='institution',offering_id=None,publish_at=None):
   m=self._member(a,i)
   if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}:raise PermissionError('announcement_staff_required')

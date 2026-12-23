@@ -34,8 +34,8 @@ class PhysicalLibraryService:
 
     def _audit(self, account, action, target, identifier):
         if self.audit:
-            self.audit.write(actor_account_id=account, action=action,
-                             target_type=target, target_id=identifier, metadata={})
+            self.audit.write(actor_id=account, action=action,
+                             entity_type=target, entity_id=identifier, metadata={})
 
     def policy(self, account, institution):
         self._member(account, institution)

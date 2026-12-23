@@ -43,8 +43,8 @@ class CampusAlumniService:
 
     def _audit(self, account, action, target_id):
         if self.audit:
-            self.audit.write(actor_account_id=account, action=action,
-                             target_type='campus_alumni', target_id=target_id, metadata={})
+            self.audit.write(actor_id=account, action=action,
+                             entity_type='campus_alumni', entity_id=target_id, metadata={})
 
     def my_institutions(self, account):
         """Discover only verified personal alumni networks without active enrollment.

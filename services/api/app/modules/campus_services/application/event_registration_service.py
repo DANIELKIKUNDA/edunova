@@ -24,8 +24,8 @@ class CampusEventRegistrationService:
 
     def _audit(self, account, action, event_id):
         if self.audit:
-            self.audit.write(actor_account_id=account, action=action,
-                             target_type='campus_event', target_id=event_id, metadata={})
+            self.audit.write(actor_id=account, action=action,
+                             entity_type='campus_event', entity_id=event_id, metadata={})
 
     def list_events(self, account, institution):
         self._member(account, institution)

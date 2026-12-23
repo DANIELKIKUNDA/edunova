@@ -198,15 +198,16 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
                 fingerprint=hmac.new(secret.encode(),msg.encode(),sha256).hexdigest()
                 if row is not None:
                     return hmac.compare_digest(row.disclosure_hmac,fingerprint)
-                s.add(InstitutionalAnalyticsLiveReleaseRow(
-                    institution_id=i,scope_key=scope_key,scope_json=scope_json,
-                    nonce=nonce,disclosure_hmac=fingerprint,contract_version=1,
-                    first_released_at=datetime.now(UTC)))
                 try:
+                    with s.begin_nested():
+                        s.add(InstitutionalAnalyticsLiveReleaseRow(
+                            institution_id=i,scope_key=scope_key,scope_json=scope_json,
+                            nonce=nonce,disclosure_hmac=fingerprint,contract_version=1,
+                            first_released_at=datetime.now(UTC)))
                     s.commit()
                     return True
                 except IntegrityError:
-                    s.rollback()  # simultaneous first release; re-read the winner
+                    pass  # simultaneous first release; re-read the winner
         return False
 
     def offering_ids(self,i,period_id=None,cohort_id=None):
