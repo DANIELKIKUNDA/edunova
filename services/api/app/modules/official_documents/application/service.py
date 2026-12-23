@@ -8,16 +8,16 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.graphics import renderPDF
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate,TemplateState
 from app.modules.service_desk.domain.model import RequestState,RequestKind
-from app.modules.campus.domain.model import MembershipState
+from app.modules.official_documents.application.ports import CampusAccess
 from app.modules.service_desk.application.service import STAFF
 from app.modules.student_records.domain.model import RegistrationState,CourseRegistrationState,StudentState
 from app.modules.jury.domain.model import JuryState,JuryDecision
 
 class OfficialDocumentService:
- def __init__(self,repo,service_desk,campus,students,now,jury=None,audit=None,academic_delivery_repo=None):self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
+ def __init__(self,repo,service_desk,campus:CampusAccess,students,now,jury=None,audit=None,academic_delivery_repo=None):self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
  def _staff(self,a,i):
-  m=self.campus.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE or m.role not in STAFF:raise PermissionError('official_document_staff_required')
+  m=self.campus.active_member(i,a)
+  if not m or m.role not in STAFF:raise PermissionError('official_document_staff_required')
  def _audit(self,a,action,target,metadata=None):
   if self.audit:self.audit.record(actor_id=a,action=action,target_type='official_document',target_id=target,metadata=metadata or {})
  def _diploma_evidence(self,i,st):
@@ -53,7 +53,7 @@ class OfficialDocumentService:
   evidence=hashlib.sha256(json.dumps(proof,sort_keys=True,separators=(',',':')).encode()).hexdigest()
   return lines,evidence
  def _issuer_snapshot(self,i):
-  inst=self.campus.institution(i)
+  inst=self.campus.institution_profile(i)
   if not inst:raise ValueError('official_document_institution_not_found')
   return inst.name,inst.legal_name or inst.name,inst.country_code
  def _render(self,i,st,kind,title,serial,token,extra,issuer_name=None,issuer_legal_name=None,issuer_country_code=None,template_version='official-v1'):

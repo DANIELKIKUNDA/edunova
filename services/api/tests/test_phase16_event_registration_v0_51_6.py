@@ -1,4 +1,5 @@
 """Phase 16: real SQLite SQL + API adversarial event registration tests."""
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import pytest
@@ -54,8 +55,8 @@ def campus_events():
     sf = sessionmaker(bind=engine, expire_on_commit=False)
     campus = TenantCampus()
     ops_repo = SqlAlchemyCampusOperationsRepository(sf)
-    calendar = CampusOperationsService(ops_repo, campus, SimpleNamespace(), lambda: NOW)
-    campus_services = CampusServicesService(SqlCampusServicesRepository(sf), campus, lambda: NOW)
+    calendar = CampusOperationsService(ops_repo, CampusAccessQueries(campus), SimpleNamespace(), lambda: NOW)
+    campus_services = CampusServicesService(SqlCampusServicesRepository(sf), CampusAccessQueries(campus), lambda: NOW)
     repo = SqlCampusEventRegistrationRepository(sf)
     svc = CampusEventRegistrationService(repo, campus_services, calendar, lambda: NOW)
     yield svc, ops_repo, campus, sf

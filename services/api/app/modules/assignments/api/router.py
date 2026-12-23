@@ -1,5 +1,7 @@
 from datetime import datetime
-from fastapi import APIRouter,Depends,HTTPException
+from urllib.parse import quote
+from fastapi import APIRouter,Depends,File,HTTPException,UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from app.runtime import runtime
 from app.modules.identity.api.router import current_auth
@@ -83,3 +85,34 @@ def publish_results(iid:str,aid:str,q:ResultMutationIn,auth:AuthContext=Depends(
 def retract_results(iid:str,aid:str,q:ResultMutationIn,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.assignments.retract_results(auth.account_id,iid,aid,expected_version=q.expected_version,reason=q.reason)))
 @router.get('/institutions/{iid}/assignments/{aid}/my-result')
 def my_result(iid:str,aid:str,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.assignments.student_result(auth.account_id,iid,aid)))
+
+# TP end to end: teacher dashboard, roster, student view, files and AI help.
+def plain(v):
+ """Turn service results (dicts of dataclasses, enums, dates) into JSON values."""
+ if hasattr(v,'__dataclass_fields__'):return {k:plain(getattr(v,k)) for k in v.__dataclass_fields__}
+ if isinstance(v,dict):return {k:plain(x) for k,x in v.items()}
+ if isinstance(v,(list,tuple)):return [plain(x) for x in v]
+ if isinstance(v,datetime):return v.isoformat()
+ if hasattr(v,'value'):return v.value
+ return v
+def file_response(result):
+ name,content_type,payload=result
+ return Response(content=payload,media_type=content_type,headers={'Content-Disposition':f"attachment; filename*=UTF-8''{quote(name)}",'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+@router.get('/institutions/{iid}/offerings/{oid}/students')
+def offering_students(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return plain(wrap(lambda:runtime.assignments.offering_students(auth.account_id,iid,oid)))
+@router.get('/institutions/{iid}/offerings/{oid}/assignments')
+def teacher_assignments(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return plain(wrap(lambda:runtime.assignments.teacher_assignments(auth.account_id,iid,oid)))
+@router.get('/institutions/{iid}/assignments/{aid}/submissions')
+def submission_board(iid:str,aid:str,auth:AuthContext=Depends(current_auth)):return plain(wrap(lambda:runtime.assignments.submission_board(auth.account_id,iid,aid)))
+@router.get('/institutions/{iid}/submissions/{sid}')
+def submission_detail(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):return plain(wrap(lambda:runtime.assignments.submission_detail(auth.account_id,iid,sid)))
+@router.get('/institutions/{iid}/offerings/{oid}/my-assignments')
+def my_assignments(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return plain(wrap(lambda:runtime.assignments.student_overview(auth.account_id,iid,oid)))
+@router.post('/institutions/{iid}/assignments/{aid}/attachments')
+async def upload_attachment(iid:str,aid:str,file:UploadFile=File(...),auth:AuthContext=Depends(current_auth)):
+ payload=await file.read(runtime.assignments.FILE_MAX_BYTES+1)
+ return wrap(lambda:runtime.assignments.upload_attachment(auth.account_id,iid,aid,filename=file.filename or 'travail',payload=payload))
+@router.get('/institutions/{iid}/submissions/{sid}/attachments/{index}')
+def attachment(iid:str,sid:str,index:int,auth:AuthContext=Depends(current_auth)):return file_response(wrap(lambda:runtime.assignments.attachment(auth.account_id,iid,sid,index)))
+@router.post('/institutions/{iid}/submissions/{sid}/ai-grade-proposal')
+def ai_grade_proposal(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.assignments.ai_propose_grade(auth.account_id,iid,sid)))

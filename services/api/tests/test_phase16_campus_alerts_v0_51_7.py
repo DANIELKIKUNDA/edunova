@@ -142,11 +142,11 @@ def test_outside_24h_no_event_reminder_and_cancelled_recent_window(setup_phase16
 
 def test_denied_inactive_membership_and_suspended_university(setup_phase16):
     svc=setup_phase16
-    svc.campus.members.pop(('uni-a','student'))
+    svc.campus.repository.members.pop(('uni-a','student'))
     with pytest.raises(PermissionError,match='membership'):
         feed(svc).for_account('student','uni-a')
-    svc.campus.members[('uni-a','student')] = svc.campus.members[('uni-a','student2')]
-    svc.campus.institution=lambda i: SimpleNamespace(state='suspended')
+    svc.campus.repository.members[('uni-a','student')] = svc.campus.repository.members[('uni-a','student2')]
+    svc.campus.repository.institution=lambda i: SimpleNamespace(state='suspended')
     with pytest.raises(PermissionError,match='not_active'):
         feed(svc).for_account('student','uni-a')
 

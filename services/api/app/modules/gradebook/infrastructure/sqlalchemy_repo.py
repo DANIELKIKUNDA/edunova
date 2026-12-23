@@ -67,3 +67,12 @@ class SqlAlchemyGradebookRepository:
    if expected is not None:q=q.where(ExamSessionRow.row_version==expected)
    if s.execute(q.values(**d)).rowcount!=1:s.rollback();raise ValueError('gradebook_concurrent_modification')
    s.commit()
+
+
+def _lock_gradebook(self, institution_id, gradebook_id):
+    """Row lock held until the surrounding transaction ends (PostgreSQL)."""
+    with self.sf() as s:
+        s.get(GradebookRow, gradebook_id, with_for_update=True)
+
+
+SqlAlchemyGradebookRepository.lock_gradebook = _lock_gradebook

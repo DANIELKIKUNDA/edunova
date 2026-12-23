@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import String,Integer,DateTime,Text,UniqueConstraint,select,update,insert
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
@@ -57,9 +58,12 @@ class SqlStudentRecordRepository:
    new_value=s.execute(update(StudentMatriculeSequenceRow).where(StudentMatriculeSequenceRow.institution_id==institution_id,StudentMatriculeSequenceRow.academic_year_id==year_id).values(next_value=StudentMatriculeSequenceRow.next_value+1).returning(StudentMatriculeSequenceRow.next_value)).scalar_one_or_none()
    if new_value is not None:s.commit();n=new_value-1
    else:
-    try:s.execute(insert(StudentMatriculeSequenceRow).values(institution_id=institution_id,academic_year_id=year_id,next_value=2));s.commit();n=1
-    except Exception:
-     s.rollback();new_value=s.execute(update(StudentMatriculeSequenceRow).where(StudentMatriculeSequenceRow.institution_id==institution_id,StudentMatriculeSequenceRow.academic_year_id==year_id).values(next_value=StudentMatriculeSequenceRow.next_value+1).returning(StudentMatriculeSequenceRow.next_value)).scalar_one();s.commit();n=new_value-1
+    try:
+     # A savepoint: losing the insert race must not undo the caller's transaction.
+     with s.begin_nested():s.execute(insert(StudentMatriculeSequenceRow).values(institution_id=institution_id,academic_year_id=year_id,next_value=2))
+     s.commit();n=1
+    except IntegrityError:
+     new_value=s.execute(update(StudentMatriculeSequenceRow).where(StudentMatriculeSequenceRow.institution_id==institution_id,StudentMatriculeSequenceRow.academic_year_id==year_id).values(next_value=StudentMatriculeSequenceRow.next_value+1).returning(StudentMatriculeSequenceRow.next_value)).scalar_one();s.commit();n=new_value-1
    return f'{prefix}-{n:06d}'
  def event(self,e):
   with self.sf() as s:s.add(StudentEventRow(**e.__dict__));s.commit()

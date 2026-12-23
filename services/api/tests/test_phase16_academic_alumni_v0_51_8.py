@@ -1,4 +1,5 @@
 """Phase 16: academic resource/calendar integrity + opt-in alumni negative paths."""
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import timedelta
 from types import SimpleNamespace
 import pytest
@@ -96,7 +97,7 @@ def alumni_services(setup_phase16):
     s = setup_phase16
     repo = SqlCampusAlumniRepository(s.repo.sf)
     campus = Memberships()
-    return CampusAlumniService(repo, campus, lambda: NOW), campus
+    return CampusAlumniService(repo, CampusAccessQueries(campus), lambda: NOW), campus
 
 
 def submit(s, actor='student', institution='uni-a', version=0, visible=True):

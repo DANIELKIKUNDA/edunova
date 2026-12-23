@@ -2,18 +2,19 @@ from uuid import uuid4
 import hashlib, json
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.academic_catalog.domain.model import CurriculumState
-from app.modules.campus.domain.model import CampusRole, MembershipState, PeriodKind
+from app.modules.campus.application.contracts import MemberRole, PeriodType
+from app.modules.academic_delivery.application.ports import CampusAccess
 from app.modules.student_records.domain.model import RegistrationState, CourseRegistrationState, StudentState
 
-ADMIN={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN}
+ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 class AcademicDeliveryService:
-    def __init__(self,repo,campus,teaching,academic,students,now,audit=None):
+    def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
         self.repo=repo;self.campus=campus;self.teaching=teaching;self.academic=academic;self.students=students;self.now=now;self.audit=audit
     def _audit(self,a,action,target,id,meta=None):
         if self.audit:self.audit.record(actor_id=a,action=action,target_type=target,target_id=id,metadata=meta or {})
     def _member(self,a,i):
-        m=self.campus.membership(i,a)
-        if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('academic_delivery_membership_required')
+        m=self.campus.active_member(i,a)
+        if not m:raise PermissionError('academic_delivery_membership_required')
         return m
     def bind_offering(self,a,i,offering_id,curriculum_course_id):
         m=self._member(a,i)
@@ -30,7 +31,7 @@ class AcademicDeliveryService:
         if not cohort or not period:raise ValueError('academic_delivery_invalid_scope')
         if cohort.program_unit_id!=curriculum.program_unit_id:raise ValueError('academic_delivery_program_mismatch')
         # Offering period must belong to the curriculum academic year, directly or through a semester/term parent.
-        period_year=period.id if period.kind==PeriodKind.ACADEMIC_YEAR else period.parent_id
+        period_year=period.id if period.kind==PeriodType.ACADEMIC_YEAR else period.parent_id
         if period_year!=curriculum.effective_academic_year_id:raise ValueError('academic_delivery_academic_year_mismatch')
         old=self.repo.link_for_offering(i,offering_id)
         if old and old.curriculum_course_id!=curriculum_course_id:raise ValueError('academic_delivery_offering_already_bound')

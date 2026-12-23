@@ -100,7 +100,7 @@ def test_alumni_discovery_hides_inactive_tenant_and_unverified_profiles(alumni_s
 
 def test_new_routes_use_authenticated_principal_only(setup_phase16, alumni_services):
     academic, alumni = setup_phase16, alumni_services[0]
-    alumni.campus.institution = lambda inst: SimpleNamespace(state=InstitutionState.ACTIVE,
+    alumni.campus.repository.institution = lambda inst: SimpleNamespace(state=InstitutionState.ACTIVE,
         name='Université A') if inst == 'uni-a' else None
     previous_academic, previous_alumni = runtime.campus_services, runtime.campus_alumni
     runtime.campus_services, runtime.campus_alumni = academic, alumni

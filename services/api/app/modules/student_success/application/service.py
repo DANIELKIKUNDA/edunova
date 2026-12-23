@@ -4,17 +4,18 @@ from hashlib import sha256
 from datetime import date
 import json
 from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.student_success.application.ports import CampusAccess
 
-STAFF={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.TEACHER}
+STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}
 CATEGORIES={'academic','attendance','engagement','wellbeing','other'}
 SEVERITIES={'low','medium','high'}
 TRANSITIONS={'open':{'in_progress','closed'},'in_progress':{'resolved','closed'},'resolved':{'closed','in_progress'},'closed':set()}
 class StudentSuccessService:
- def __init__(self,repo,campus,student_repo,now):self.repo=repo;self.campus=campus;self.students=student_repo;self.now=now
+ def __init__(self,repo,campus:CampusAccess,student_repo,now):self.repo=repo;self.campus=campus;self.students=student_repo;self.now=now
  def _member(self,a,i):
-  m=self.campus.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('success_membership_required')
+  m=self.campus.active_member(i,a)
+  if not m:raise PermissionError('success_membership_required')
   return m
  def _staff(self,a,i):
   m=self._member(a,i)
@@ -101,7 +102,7 @@ class StudentSuccessService:
   if not x or x.plan_id!=p.id:raise ValueError('success_action_not_found')
   if x.version!=expected_version:raise ValueError('success_action_concurrent_modification')
   if x.state!='pending':raise ValueError('success_action_not_pending')
-  if a!=x.assigned_to and self._member(a,i).role not in {CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}:raise PermissionError('success_action_completion_forbidden')
+  if a!=x.assigned_to and self._member(a,i).role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('success_action_completion_forbidden')
   if not 5<=len(note.strip())<=2000:raise ValueError('success_note_required')
   n=self.now();new=replace(x,state='completed',completion_note=note.strip(),completed_at=n,version=x.version+1)
   self.repo.save_action_with_event(new,SuccessEvent(uuid4().hex,cid,a,'action_completed',note.strip(),n),expected_version);return new

@@ -3,14 +3,15 @@ import json
 from datetime import timedelta
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from app.modules.commerce.domain.commercial import *
-from app.modules.campus.domain.model import CampusRole, MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.commerce.application.campus_access import CampusAccess
 
-ADMIN_ROLES={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN}
+ADMIN_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN}
 class CommercialService:
-    def __init__(self, repo, campus_repo, now, audit=None): self.repo=repo; self.campus=campus_repo; self.now=now; self.audit=audit
+    def __init__(self, repo, campus: CampusAccess, now, audit=None): self.repo=repo; self.campus=campus; self.now=now; self.audit=audit
     def _admin(self,institution_id,actor_id):
-        m=self.campus.membership(institution_id,actor_id)
-        if not m or m.state!=MembershipState.ACTIVE or m.role not in ADMIN_ROLES: raise PermissionError('campus_commerce_admin_required')
+        m=self.campus.active_member(institution_id,actor_id)
+        if not m or m.role not in ADMIN_ROLES: raise PermissionError('campus_commerce_admin_required')
     def create_license(self,*,institution_id,actor_id,plan_code,seats,price_cdf,duration_days=365,grace_days=14):
         self._admin(institution_id,actor_id)
         if price_cdf != 0:
@@ -59,7 +60,7 @@ class CommercialService:
         return lic
 
     def license_status(self,institution_id):
-        lic=self.repo.current_license(institution_id); active=self.campus.overview(institution_id)['students_active']; now=self.now()
+        lic=self.repo.current_license(institution_id); active=self.campus.active_student_count(institution_id); now=self.now()
         return {'license':lic,'effective_state':lic.effective_state(now).value if lic else None,'active_students':active,'permitted':bool(lic and lic.permits(now,active)),'seat_overage':max(0,active-(lic.seats if lic else 0))}
     def suspend_license(self,*,institution_id,actor_id):
         self._admin(institution_id,actor_id); lic=self.repo.current_license(institution_id)

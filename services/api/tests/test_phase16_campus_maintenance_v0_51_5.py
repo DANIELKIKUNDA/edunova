@@ -72,7 +72,7 @@ def test_auditor_readonly_report_blocked(setup_phase16):
 
 def test_active_membership_required_to_report_and_list(setup_phase16):
     svc=setup_phase16;r=add(svc)
-    svc.campus.members.pop(('uni-a','student'))
+    svc.campus.repository.members.pop(('uni-a','student'))
     with pytest.raises(PermissionError,match='membership'): report(svc,r)
     with pytest.raises(PermissionError,match='membership'):svc.maintenance_tickets('student','uni-a')
 

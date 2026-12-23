@@ -20,11 +20,6 @@ def normalize_text(value: str) -> str:
     return value.strip()
 
 
-def estimate_tokens(text: str) -> int:
-    # Conservative language-agnostic estimate suitable for budgeting/chunking.
-    return max(1, round(len(text) / 4)) if text else 0
-
-
 def remove_repeating_page_margins(page_texts: list[str]) -> list[str]:
     """Removes recurring headers/footers from 4+ page documents.
 

@@ -38,6 +38,8 @@ import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
+import '../features/campus_tp/presentation/campus_courses_page.dart';
+import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
 
 final edunovaRouter = GoRouter(
@@ -93,6 +95,15 @@ final edunovaRouter = GoRouter(
       PhysicalLibraryPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/intelligence/:institutionId', builder: (_, state) =>
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/courses/:institutionId', builder: (_, state) =>
+      CampusCoursesPage(institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/courses/:institutionId/:offeringId', builder: (_, state) =>
+      CampusCoursePage(institutionId: state.pathParameters['institutionId']!,
+        offeringId: state.pathParameters['offeringId']!)),
+    GoRoute(path: '/campus/tp/:institutionId/:assignmentId', builder: (_, state) =>
+      CampusTpPage(institutionId: state.pathParameters['institutionId']!,
+        assignmentId: state.pathParameters['assignmentId']!,
+        offeringId: state.uri.queryParameters['offering'])),
     GoRoute(path: '/pilot', builder: (_, __) => const PilotCenterPage()),
     GoRoute(path: '/audio/:courseId', builder: (_, state) => AudioSummaryPage(courseId: state.pathParameters['courseId']!)),
     GoRoute(path: '/library/:courseId', builder: (_, state) => LibraryCoursePage(courseId: state.pathParameters['courseId']!, title: state.uri.queryParameters['title'] ?? 'Cours EduNova')),

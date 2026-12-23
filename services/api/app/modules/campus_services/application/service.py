@@ -6,22 +6,22 @@ calendar and teaching timetable; they do not replace those modules.
 from __future__ import annotations
 import uuid
 from datetime import timedelta, timezone
-from app.modules.campus.domain.model import CampusRole, MembershipState, InstitutionState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.model import CampusResource, CampusBooking, ResourceKind, BookingState, MaintenanceTicket, MaintenanceState
 
-_STAFF = frozenset({CampusRole.OWNER, CampusRole.RECTOR, CampusRole.ADMIN, CampusRole.ACADEMIC_ADMIN})
-_VIEW_STAFF = _STAFF | {CampusRole.FACULTY_ADMIN, CampusRole.AUDITOR}
+_STAFF = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
+_VIEW_STAFF = _STAFF | {MemberRole.FACULTY_ADMIN, MemberRole.AUDITOR}
 
 class CampusServicesService:
-    def __init__(self, repo, campus, now, audit=None):
+    def __init__(self, repo, campus: CampusAccess, now, audit=None):
         self.repo, self.campus, self.now, self.audit = repo, campus, now, audit
 
     def _member(self, account: str, institution: str):
-        membership = self.campus.membership(institution, account)
-        if not membership or membership.state != MembershipState.ACTIVE:
+        membership = self.campus.active_member(institution, account)
+        if membership is None:
             raise PermissionError('campus_active_membership_required')
-        institution_row = self.campus.institution(institution)
-        if institution_row is None or institution_row.state != InstitutionState.ACTIVE:
+        if not self.campus.is_institution_active(institution):
             raise PermissionError('campus_institution_not_active')
         # Only the current tenant's active member AND active institution grant visibility.
         return membership
@@ -34,8 +34,8 @@ class CampusServicesService:
 
     def _audit(self, account, action, target, id):
         if self.audit:
-            self.audit.write(actor_account_id=account, action=action,
-                             target_type=target, target_id=id, metadata={})
+            self.audit.write(actor_id=account, action=action,
+                             entity_type=target, entity_id=id, metadata={})
 
     def register_resource(self, account, institution, *, kind, code, name, location='', capacity=1):
         self._staff(account, institution)
@@ -63,12 +63,12 @@ class CampusServicesService:
         member = self._member(account, institution)
         if resource_id and not any(r.id == resource_id for r in self.repo.resources(institution)):
             raise ValueError('campus_resource_not_found')
-        owner = None if member.role in (_VIEW_STAFF - {CampusRole.FACULTY_ADMIN}) else account
+        owner = None if member.role in (_VIEW_STAFF - {MemberRole.FACULTY_ADMIN}) else account
         return self.repo.maintenance_tickets(institution, resource_id, reported_by=owner)
 
     def report_maintenance(self, account, institution, resource_id, description):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_services_auditor_read_only')
         if not isinstance(description, str) or not 8 <= len(description.strip()) <= 500:
             raise ValueError('campus_maintenance_description_invalid')
@@ -105,7 +105,7 @@ class CampusServicesService:
     def book(self, account, institution, *, resource_id, purpose, starts_at, ends_at):
         member = self._member(account, institution)
         # Auditors are strictly read-only. Other active campus members can request a resource.
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_services_auditor_read_only')
         purpose = purpose.strip()
         if not 1 <= len(purpose) <= 240:
@@ -172,7 +172,7 @@ class CampusServicesService:
         member = self._member(account, institution)
         # Apply row-level visibility in SQL BEFORE pagination. A student must
         # never lose their own bookings because other users filled the first page.
-        owner = None if member.role in (_VIEW_STAFF - {CampusRole.FACULTY_ADMIN}) else account
+        owner = None if member.role in (_VIEW_STAFF - {MemberRole.FACULTY_ADMIN}) else account
         return self.repo.bookings(institution, resource_id=resource_id, requested_by=owner)
 
     def cancel_booking(self, account, institution, booking_id, expected_version):
@@ -182,7 +182,7 @@ class CampusServicesService:
             raise ValueError('campus_booking_not_found')
         if current.requested_by != account and member.role not in _STAFF:
             raise PermissionError('campus_booking_owner_required')
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_services_auditor_read_only')
         booking = self.repo.cancel_booking(institution, booking_id, expected_version, self.now())
         self._audit(account, 'campus.booking.cancelled', 'campus_booking', booking.id)

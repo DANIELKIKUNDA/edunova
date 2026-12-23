@@ -7,8 +7,7 @@ class LearningExperienceService:
  def __init__(self,repo,now,audit=None): self.repo=repo; self.now=now; self.audit=audit
  def _audit(self,actor,action,target,payload=None):
   if self.audit:
-   try:self.audit.record(actor_id=actor,action=action,target_type='learning',target_id=target,payload=payload or {})
-   except TypeError: pass
+   self.audit.record(actor_id=actor,action=action,target_type='learning',target_id=target,metadata=payload or {})
  def start(self,a,course,chapter,mode,objective=None):
   old=self.repo.active_session(a)
   if old and old.state==SessionState.ACTIVE: raise ValueError('active_session_exists')

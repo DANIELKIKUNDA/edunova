@@ -4,7 +4,7 @@ import re
 import uuid
 
 from ..domain.model import DocumentChunk, DocumentSection, ExtractedPage
-from ..infrastructure.text import estimate_tokens
+from ..domain.text_metrics import estimate_tokens
 
 _SENTENCE = re.compile(r"(?<=[.!?;:])\s+(?=[A-ZÀ-ÖØ-Þ0-9])")
 

@@ -1,5 +1,7 @@
 from datetime import datetime
-from fastapi import APIRouter,Depends,HTTPException
+from urllib.parse import quote
+from fastapi import APIRouter,Depends,File,Form,HTTPException,UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from app.runtime import runtime
 from app.modules.identity.api.router import current_auth
@@ -61,3 +63,13 @@ def topic_progress(iid:str,tid:str,q:TopicProgressIn,auth:AuthContext=Depends(cu
 def revise_resource(iid:str,rid:str,q:ResourceRevisionIn,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.teaching.revise_resource(auth.account_id,iid,rid,**q.model_dump())))
 @router.get('/institutions/{iid}/offerings/{oid}/progress')
 def progress(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.teaching.teaching_progress(auth.account_id,iid,oid))
+
+# A teacher sends a course document (PDF or picture) to the students of a course.
+@router.post('/institutions/{iid}/offerings/{oid}/resource-files')
+async def upload_resource_file(iid:str,oid:str,file:UploadFile=File(...),title:str=Form(''),publish:bool=Form(True),auth:AuthContext=Depends(current_auth)):
+ payload=await file.read(runtime.teaching.FILE_MAX_BYTES+1)
+ return ser(wrap(lambda:runtime.teaching.upload_resource_file(auth.account_id,iid,oid,title=title,filename=file.filename or 'document',payload=payload,publish=publish)))
+@router.get('/institutions/{iid}/resources/{rid}/file')
+def resource_file(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):
+ name,content_type,payload=wrap(lambda:runtime.teaching.resource_file(auth.account_id,iid,rid))
+ return Response(content=payload,media_type=content_type,headers={'Content-Disposition':f"attachment; filename*=UTF-8''{quote(name)}",'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})

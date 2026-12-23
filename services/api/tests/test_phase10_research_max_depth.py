@@ -2,6 +2,7 @@ from datetime import UTC,datetime
 from types import SimpleNamespace as O
 from unittest.mock import Mock
 import pytest
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.research.application.service import ResearchService
 from app.modules.research.domain.model import *
 from app.modules.campus.domain.model import CampusRole,MembershipState
@@ -10,7 +11,7 @@ NOW=lambda:datetime(2026,10,9,tzinfo=UTC)
 def fx():
  repo=Mock();campus=Mock();students=Mock(); students.get.return_value=O(id='s',institution_id='u',account_id='student',state=StudentState.ACTIVE);students.registrations.return_value=[O(id='reg',institution_id='u',state=RegistrationState.ENROLLED)]
  def mem(i,a):return O(state=MembershipState.ACTIVE,role=CampusRole.STUDENT if a=='student' else CampusRole.RECTOR)
- campus.membership.side_effect=mem;return ResearchService(repo,campus,students,NOW),repo,campus,students
+ campus.membership.side_effect=mem;return ResearchService(repo,CampusAccessQueries(campus),students,NOW),repo,campus,students
 def project(s,r):
  x=s.create('rector','u','s','reg','memoire','Analyse des systèmes universitaires','supervisor');r.get.return_value=x;return x
 def test_research_project_requires_active_registration_and_valid_supervisor():

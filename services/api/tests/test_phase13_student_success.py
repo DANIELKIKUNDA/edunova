@@ -1,3 +1,4 @@
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import datetime,timezone
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
@@ -23,7 +24,7 @@ class Students:
 def service(tmp_path):
  engine=create_engine('sqlite:///'+str(tmp_path/'success.sqlite'))
  Base.metadata.create_all(engine)
- yield StudentSuccessService(SqlSuccessRepository(sessionmaker(bind=engine)),Campus(),Students(),lambda:datetime.now(timezone.utc))
+ yield StudentSuccessService(SqlSuccessRepository(sessionmaker(bind=engine)),CampusAccessQueries(Campus()),Students(),lambda:datetime.now(timezone.utc))
  engine.dispose()
 def test_lifecycle_and_atomic_timeline(service):
  c=service.create('officer','university-a','student-1','academic','high','Repeated course failure')

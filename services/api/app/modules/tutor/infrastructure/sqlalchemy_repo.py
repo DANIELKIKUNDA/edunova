@@ -1,4 +1,5 @@
 from __future__ import annotations
+from dataclasses import asdict
 import json
 from sqlalchemy import String,Integer,DateTime,Boolean,Text,select
 from sqlalchemy.orm import Mapped,mapped_column
@@ -13,7 +14,7 @@ def _t(r):return TutorTurn(r.id,r.session_id,r.account_id,r.question,TutorDecisi
 class SqlAlchemyTutorRepository:
  def __init__(self,sf):self.sf=sf
  def save_session(self,x):
-  d=x.__dict__.copy();d['state']=x.state.value
+  d=asdict(x);d['state']=x.state.value
   with self.sf() as s:s.merge(TutorSessionRow(**d));s.commit()
  def session(self,a,id):
   with self.sf() as s:r=s.get(TutorSessionRow,id);return _s(r) if r and r.account_id==a else None

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import statistics
 import tempfile
 from pathlib import Path
 
@@ -92,8 +91,3 @@ class PdfTextExtractor:
                 if parts:
                     lines.append(" ".join(parts))
         return normalize_text("\n".join(lines)), spans
-
-
-def dominant_font_size(pages: tuple[ExtractedPage, ...]) -> float:
-    sizes = [span.font_size for page in pages for span in page.spans if span.font_size > 0]
-    return statistics.median(sizes) if sizes else 11.0

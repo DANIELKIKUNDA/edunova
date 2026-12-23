@@ -2,23 +2,24 @@ from dataclasses import replace
 from uuid import uuid4
 from hashlib import sha256
 from app.modules.research.domain.model import *
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.research.application.ports import CampusAccess
 from app.modules.student_records.domain.model import StudentState,RegistrationState
-STAFF={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ACADEMIC_ADMIN}
+STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
 TRANS={ResearchState.PROPOSED:{ResearchState.APPROVED,ResearchState.CANCELLED},ResearchState.APPROVED:{ResearchState.IN_PROGRESS,ResearchState.CANCELLED},ResearchState.IN_PROGRESS:{ResearchState.READY_FOR_DEFENSE,ResearchState.CANCELLED},ResearchState.READY_FOR_DEFENSE:{ResearchState.DEFENDED,ResearchState.IN_PROGRESS}}
 class ResearchService:
- def __init__(self,repo,campus,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
+ def __init__(self,repo,campus:CampusAccess,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
  def _staff(self,a,i):
-  m=self.campus.membership(i,a)
-  if not m or m.state!=MembershipState.ACTIVE or m.role not in STAFF:raise PermissionError('research_academic_officer_required')
+  m=self.campus.active_member(i,a)
+  if not m or m.role not in STAFF:raise PermissionError('research_academic_officer_required')
  def _audit(self,a,act,id):
   if self.audit:self.audit.record(actor_id=a,action=act,target_type='research',target_id=id,metadata={})
  def create(self,a,i,student_id,academic_registration_id,kind,title,supervisor_account_id):
   self._staff(a,i);st=self.students.get(student_id)
   if not st or st.institution_id!=i or st.state!=StudentState.ACTIVE:raise ValueError('research_student_scope_mismatch')
   if not any(r.id==academic_registration_id and r.institution_id==i and r.state==RegistrationState.ENROLLED for r in self.students.registrations(student_id)):raise ValueError('research_active_registration_required')
-  sup=self.campus.membership(i,supervisor_account_id)
-  if not sup or sup.state!=MembershipState.ACTIVE or sup.role==CampusRole.STUDENT:raise ValueError('research_supervisor_invalid')
+  sup=self.campus.active_member(i,supervisor_account_id)
+  if not sup or sup.role==MemberRole.STUDENT:raise ValueError('research_supervisor_invalid')
   title=title.strip()
   if len(title)<5 or len(title)>500:raise ValueError('research_title_invalid')
   n=self.now();x=ResearchProject(uuid4().hex,i,student_id,academic_registration_id,ResearchKind(kind),title,supervisor_account_id,ResearchState.PROPOSED,1,n,n);self.repo.create(x);self._audit(a,'research.created',x.id);return x
@@ -60,8 +61,8 @@ class ResearchService:
   if x.state!=ResearchState.READY_FOR_DEFENSE:raise ValueError('research_not_ready_for_defense')
   if chair_account_id==secretary_account_id:raise ValueError('research_defense_separation_required')
   for who in (chair_account_id,secretary_account_id):
-   m=self.campus.membership(i,who)
-   if not m or m.state!=MembershipState.ACTIVE or m.role==CampusRole.STUDENT:raise ValueError('research_defense_member_invalid')
+   m=self.campus.active_member(i,who)
+   if not m or m.role==MemberRole.STUDENT:raise ValueError('research_defense_member_invalid')
   if self.repo.get_defense(pid):raise ValueError('research_defense_already_scheduled')
   d=Defense(uuid4().hex,pid,scheduled_at,room.strip(),chair_account_id,secretary_account_id,'scheduled',None,None,None,self.now());self.repo.create_defense(d);self._audit(a,'research.defense.scheduled',d.id);return d
  def record_defense(self,a,i,pid,decision,score,minutes_text):

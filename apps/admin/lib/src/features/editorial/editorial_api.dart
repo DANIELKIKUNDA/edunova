@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'studio_session.dart';
 
@@ -14,6 +15,11 @@ class EditorialApi{
   final StudioSessionStore sessionStore;
   String? _accessToken,_refreshToken;
   StudioSession? session;
+  /// Keys of writes whose outcome is still unknown, so a double click or a
+  /// retry after a network failure runs only once.
+  final Map<String,({String key,DateTime at})> _pendingWrites={};
+  static String _newKey(){final random=Random.secure();return List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();}
+
   EditorialApi(this.baseUrl,{StudioSessionStore? sessionStore}):sessionStore=sessionStore??StudioSessionStore();
   factory EditorialApi.fromEnvironment()=>EditorialApi(const String.fromEnvironment('EDUNOVA_API_URL',defaultValue:'http://localhost:8000'));
   bool get isAuthenticated=>_accessToken!=null;
@@ -29,8 +35,15 @@ class EditorialApi{
   Future<dynamic> _request(String method,String path,{Map<String,dynamic>? body,bool retry=true})async{
     final uri=Uri.parse('$baseUrl$path');
     final headers={'Content-Type':'application/json',if(_accessToken!=null)'Authorization':'Bearer $_accessToken'};
+    final fingerprint=method=='GET'?null:'$_accessToken|$method|$path|${jsonEncode(body)}';
+    if(fingerprint!=null){
+      _pendingWrites.removeWhere((_,write)=>DateTime.now().difference(write.at)>const Duration(minutes:10));
+      headers['Idempotency-Key']=(_pendingWrites[fingerprint]??=(key:_newKey(),at:DateTime.now())).key;
+    }
     late http.Response r;
     switch(method){case 'GET':r=await http.get(uri,headers:headers);break;case 'POST':r=await http.post(uri,headers:headers,body:body==null?null:jsonEncode(body));break;case 'PATCH':r=await http.patch(uri,headers:headers,body:jsonEncode(body??{}));break;case 'PUT':r=await http.put(uri,headers:headers,body:jsonEncode(body??{}));break;default:throw ArgumentError('method');}
+    // No answer at all throws above and keeps the key for the next try.
+    if(r.statusCode<500&&r.statusCode!=409)_pendingWrites.remove(fingerprint);
     if(r.statusCode==401&&retry&&await _refresh())return _request(method,path,body:body,retry:false);
     final j=_decode(r);
     if(r.statusCode<200||r.statusCode>=300)throw StudioApiException(r.statusCode,_detail(j));
@@ -92,11 +105,12 @@ extension IngestionStudioApi on EditorialApi{
   Future<Map<String,dynamic>> retryIngestionJob(String id)async=>(await _request('POST','/v1/ingestion/jobs/$id/retry')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> ingestionPreview(String documentId,{int page=1})async=>(await _request('GET','/v1/ingestion/documents/$documentId/preview?page=$page')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> uploadImageBundle(String batchId,String bundleName,List<MapEntry<String,List<int>>> files,{String? idempotencyKey})async{
+    final key=idempotencyKey??'bundle-${EditorialApi._newKey()}';
     Future<http.Response> send() async{
       final uri=Uri.parse('$baseUrl/v1/ingestion/batches/$batchId/image-bundles').replace(queryParameters:{'bundle_name':bundleName});
       final req=http.MultipartRequest('POST',uri);
       if(_accessToken!=null)req.headers['Authorization']='Bearer $_accessToken';
-      req.headers['Idempotency-Key']=idempotencyKey??'bundle-${DateTime.now().microsecondsSinceEpoch}-${files.length}';
+      req.headers['Idempotency-Key']=key;
       for(final f in files){req.files.add(http.MultipartFile.fromBytes('files',f.value,filename:f.key));}
       final streamed=await req.send(); return http.Response.fromStream(streamed);
     }
@@ -104,10 +118,11 @@ extension IngestionStudioApi on EditorialApi{
     final j=_decode(r); if(r.statusCode<200||r.statusCode>=300)throw StudioApiException(r.statusCode,_detail(j)); return j as Map<String,dynamic>;
   }
   Future<Map<String,dynamic>> uploadIngestionFile(String batchId,String filename,List<int> bytes,String contentType,{String? idempotencyKey})async{
+    final key=idempotencyKey??'studio-${EditorialApi._newKey()}';
     Future<http.Response> send() async{
       final req=http.MultipartRequest('POST',Uri.parse('$baseUrl/v1/ingestion/batches/$batchId/files'));
       if(_accessToken!=null)req.headers['Authorization']='Bearer $_accessToken';
-      req.headers['Idempotency-Key']=idempotencyKey??'studio-${DateTime.now().microsecondsSinceEpoch}-$filename-${bytes.length}';
+      req.headers['Idempotency-Key']=key;
       req.files.add(http.MultipartFile.fromBytes('file',bytes,filename:filename));
       final streamed=await req.send(); return http.Response.fromStream(streamed);
     }

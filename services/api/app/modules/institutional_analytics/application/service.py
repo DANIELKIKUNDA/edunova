@@ -5,17 +5,17 @@ import secrets
 import hmac
 from hashlib import sha256
 from math import isfinite
-from sqlalchemy.exc import SQLAlchemyError
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.institutional_analytics.application.ports import CampusAccess
 from app.modules.institutional_analytics.domain.model import *
 
 class InstitutionalAnalyticsService:
-    STAFF={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN,CampusRole.TEACHER,CampusRole.AUDITOR}
-    def __init__(self,repo,campus,teaching,audit=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.audit=audit
+    STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN,MemberRole.TEACHER,MemberRole.AUDITOR}
+    def __init__(self,repo,campus:CampusAccess,teaching,audit=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.audit=audit
     def _authorize(self,actor,i,offering_id=None):
-        m=self.campus.membership(i,actor)
-        if not m or m.state!=MembershipState.ACTIVE or m.role not in self.STAFF:raise PermissionError('institutional_analytics_staff_required')
-        if m.role==CampusRole.TEACHER:
+        m=self.campus.active_member(i,actor)
+        if not m or m.role not in self.STAFF:raise PermissionError('institutional_analytics_staff_required')
+        if m.role==MemberRole.TEACHER:
             if not offering_id:raise PermissionError('institutional_analytics_teacher_scope_required')
             a=self.teaching.assignment(offering_id,actor)
             if not a or not a.active:raise PermissionError('institutional_analytics_teacher_scope_denied')
@@ -26,7 +26,7 @@ class InstitutionalAnalyticsService:
     def _legacy_governed(self,actor,i,*,academic_period_id=None,academic_unit_id=None,
                          cohort_id=None,offering_id=None):
         member=self._authorize(actor,i,offering_id)
-        if member.role==CampusRole.TEACHER:
+        if member.role==MemberRole.TEACHER:
             if academic_unit_id:
                 raise PermissionError('institutional_analytics_teacher_unit_denied')
             # _authorize checks assignment; validate tenant AND bound scope.
@@ -160,7 +160,7 @@ class InstitutionalAnalyticsService:
                     'source_contract':v['source_contract'],
                     'source_lineage_version':v['source_lineage_version']}
                  for k,v in metrics.items()},self._archive_secret())
-        except (RuntimeError, ValueError, SQLAlchemyError):
+        except (RuntimeError, ValueError):
             return False  # missing migration or damaged ledger: no publication
 
     ARCHIVE_CONTRACT_VERSION=5
@@ -181,7 +181,7 @@ class InstitutionalAnalyticsService:
 
     def capture_snapshot(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
         member=self._authorize(actor,i,offering_id)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             # The auditor may inspect governed analytics, never create a new archive.
             raise PermissionError('institutional_analytics_auditor_read_only')
         selected=[('academic_unit',academic_unit_id),('cohort',cohort_id),('offering',offering_id)]
@@ -319,8 +319,8 @@ class InstitutionalAnalyticsService:
     # Phase 15: reuses the Lot-27 institutional projections, never individual answers,
     # Student Success case files, tutors, or jury decisions. This is decision *support*,
     # not an automatic administrative decision.
-    INTELLIGENCE_ROLES={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,
-                        CampusRole.ACADEMIC_ADMIN,CampusRole.FACULTY_ADMIN,CampusRole.AUDITOR}
+    INTELLIGENCE_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,
+                        MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN,MemberRole.AUDITOR}
     MIN_DISCLOSURE_STUDENTS=3
     MIN_PERIOD_COMPARISON_STUDENTS=5
     STUDENT_METRICS=frozenset({'attendance.attendance_rate',
@@ -355,7 +355,7 @@ class InstitutionalAnalyticsService:
             if (academic_period_id and off.academic_period_id!=academic_period_id or
                 cohort_id and off.cohort_id!=cohort_id):
                 raise ValueError('institutional_intelligence_scope_mismatch')
-        if m.role==CampusRole.FACULTY_ADMIN:
+        if m.role==MemberRole.FACULTY_ADMIN:
             if not m.unit_id or not academic_unit_id:
                 raise PermissionError('institutional_intelligence_faculty_unit_required')
             # A unit administrator cannot request its parent or a sibling subtree.

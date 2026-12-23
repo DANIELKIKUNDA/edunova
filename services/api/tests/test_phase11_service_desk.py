@@ -2,6 +2,7 @@ from datetime import UTC,datetime
 from types import SimpleNamespace as O
 from unittest.mock import Mock
 import pytest
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.service_desk.application.service import ServiceDeskService
 from app.modules.service_desk.domain.model import *
 from app.modules.campus.domain.model import CampusRole,MembershipState
@@ -9,7 +10,7 @@ NOW=lambda:datetime(2026,10,9,tzinfo=UTC)
 def fx():
  r=Mock();c=Mock();s=Mock();s.get.return_value=O(id='st',institution_id='u',account_id='student')
  c.membership.side_effect=lambda i,a: O(state=MembershipState.ACTIVE,role=CampusRole.STUDENT if a=='student' else CampusRole.RECTOR)
- return ServiceDeskService(r,c,s,NOW),r,c,s
+ return ServiceDeskService(r,CampusAccessQueries(c),s,NOW),r,c,s
 def req(s,r):
  x=s.create('student','u','st','attestation','Attestation de fréquentation','Pour dossier');r.get.return_value=x;return x
 def test_student_creates_and_reads_own_request():

@@ -4,7 +4,7 @@ import re
 import uuid
 
 from ..domain.model import DocumentSection, ExtractedPage, TextSpan
-from ..infrastructure.pdf import dominant_font_size
+from ..domain.text_metrics import dominant_font_size
 
 _NUMBERED = re.compile(r"^(?:(?:chapitre|chapter|partie|section)\s+)?(?:[IVXLCDM]+|\d+(?:\.\d+){0,3})[\s.\-:]+.+$", re.IGNORECASE)
 _SHORT = 110

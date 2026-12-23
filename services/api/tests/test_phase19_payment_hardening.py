@@ -4,7 +4,7 @@ These tests use isolated fakes and require no database or provider credentials.
 """
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -18,12 +18,14 @@ def service():
     students.get.return_value = SimpleNamespace(
         institution_id="institution-a", account_id="student-a"
     )
-    finance.statement.return_value = {
+    queries = Mock()
+    queries.statement.return_value = {
         "balances_by_currency": {"CDF": 10000}
     }
     gateway = PaymentGatewayService(
         repo=repo,
         finance=finance,
+        finance_queries=queries,
         student_repo=students,
         campus=Mock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
@@ -209,7 +211,7 @@ def test_cross_institution_provider_observation_is_rejected():
 
 
 def test_finance_external_reference_cannot_be_reused_for_another_student():
-    from app.modules.student_finance.application.service import StudentFinanceService
+    from app.modules.student_finance.application.commands import StudentFinanceCommands
 
     repo = Mock()
     repo.receipt_by_external.return_value = SimpleNamespace(
@@ -223,11 +225,12 @@ def test_finance_external_reference_cannot_be_reused_for_another_student():
     student_repo.get.return_value = SimpleNamespace(
         institution_id="institution-a"
     )
-    finance = StudentFinanceService(
+    finance = StudentFinanceCommands(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
+        unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
 
@@ -244,7 +247,7 @@ def test_finance_external_reference_cannot_be_reused_for_another_student():
 
 
 def test_finance_external_reference_replay_returns_matching_receipt():
-    from app.modules.student_finance.application.service import StudentFinanceService
+    from app.modules.student_finance.application.commands import StudentFinanceCommands
 
     repo = Mock()
     receipt = SimpleNamespace(
@@ -259,11 +262,12 @@ def test_finance_external_reference_replay_returns_matching_receipt():
     student_repo.get.return_value = SimpleNamespace(
         institution_id="institution-a"
     )
-    finance = StudentFinanceService(
+    finance = StudentFinanceCommands(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
+        unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
 
@@ -311,7 +315,7 @@ def test_terminal_payment_rejects_new_callback_without_persisting_event(terminal
 
 
 def test_reversed_receipt_cannot_satisfy_provider_replay():
-    from app.modules.student_finance.application.service import StudentFinanceService
+    from app.modules.student_finance.application.commands import StudentFinanceCommands
 
     repo = Mock()
     repo.receipt_by_external.return_value = SimpleNamespace(
@@ -325,11 +329,12 @@ def test_reversed_receipt_cannot_satisfy_provider_replay():
     student_repo.get.return_value = SimpleNamespace(
         institution_id="institution-a"
     )
-    finance = StudentFinanceService(
+    finance = StudentFinanceCommands(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
+        unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
 
@@ -346,7 +351,7 @@ def test_reversed_receipt_cannot_satisfy_provider_replay():
 
 
 def test_fallback_finance_payment_does_not_post_against_voided_charge():
-    from app.modules.student_finance.application.service import StudentFinanceService
+    from app.modules.student_finance.application.commands import StudentFinanceCommands
     from app.modules.student_finance.domain.model import ChargeState
 
     repo = Mock()
@@ -361,11 +366,12 @@ def test_fallback_finance_payment_does_not_post_against_voided_charge():
     student_repo.get.return_value = SimpleNamespace(
         institution_id="institution-a"
     )
-    finance = StudentFinanceService(
+    finance = StudentFinanceCommands(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
+        unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
 

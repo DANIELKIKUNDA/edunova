@@ -142,7 +142,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
     """
     from datetime import datetime, timezone
     from app.modules.commerce.domain.combined_access import resolve_combined_access
-    from app.modules.campus.domain.model import CampusRole, InstitutionState, MembershipState
+    from app.modules.campus.application.contracts import MemberRole
 
     snapshot = runtime.commerce.snapshot(auth.account_id)
     now = datetime.now(timezone.utc)
@@ -151,13 +151,12 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
     licensed_until = None
     seat_available = False
     if institution_id:
-        member = runtime.campus_repo.membership(institution_id, auth.account_id)
-        institution = runtime.campus_repo.institution(institution_id)
-        active_member = bool(member and member.state == MembershipState.ACTIVE and member.role == CampusRole.STUDENT)
-        active_institution = bool(institution and institution.state == InstitutionState.ACTIVE)
+        member = runtime.campus_access.active_member(institution_id, auth.account_id)
+        active_member = bool(member and member.role == MemberRole.STUDENT)
+        active_institution = runtime.campus_access.is_institution_active(institution_id)
         if active_member and active_institution:
             license = runtime.commercial.repo.current_license(institution_id)
-            if license and license.permits(now, runtime.campus_repo.overview(institution_id)['students_active']):
+            if license and license.permits(now, runtime.campus_access.active_student_count(institution_id)):
                 # The current Campus schema uses an implicit seat model: one seat
                 # per active student, bounded by the licensed total.
                 seat_available = True
@@ -257,9 +256,7 @@ def renew_campus_license(institution_id: str, req: CampusRenewalRequest, auth: A
 
 @router.get('/campus/{institution_id}/license')
 def campus_license_status(institution_id:str, auth:AuthContext=Depends(current_auth)) -> dict:
-    from app.modules.campus.domain.model import MembershipState
-    m=runtime.campus_repo.membership(institution_id,auth.account_id)
-    if not m or m.state != MembershipState.ACTIVE:
+    if not runtime.campus_access.active_member(institution_id,auth.account_id):
         raise HTTPException(status_code=403,detail='active_campus_membership_required')
     x=runtime.commercial.license_status(institution_id); lic=x.pop('license')
     return x|({'license':None} if not lic else {'license':{'id':lic.id,'state':lic.state.value,'seats':lic.seats,'ends_at':lic.ends_at,'grace_until':lic.grace_until}})
@@ -279,9 +276,7 @@ def create_share_rule(institution_id:str,req:ShareRuleRequest,auth:AuthContext=D
 @router.get('/campus/{institution_id}/commercial-overview')
 def campus_commercial_overview(institution_id: str, auth: AuthContext = Depends(current_auth)) -> dict:
     """Administrative, read-only commercial snapshot; never exposes student payments."""
-    from app.modules.campus.domain.model import InstitutionState
-    institution = runtime.campus_repo.institution(institution_id)
-    if not institution:
+    if not runtime.campus_access.institution_exists(institution_id):
         raise HTTPException(status_code=404, detail='institution_not_found')
     try:
         runtime.commercial._admin(institution_id, auth.account_id)
@@ -289,14 +284,15 @@ def campus_commercial_overview(institution_id: str, auth: AuthContext = Depends(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     status = runtime.commercial.license_status(institution_id)
     license = status['license']
+    institution_active = runtime.campus_access.is_institution_active(institution_id)
     return {
         'institution_id': institution_id,
-        'institution_active': institution.state == InstitutionState.ACTIVE,
+        'institution_active': institution_active,
         'license_state': status['effective_state'],
         'licensed_seats': license.seats if license else 0,
         'active_students': status['active_students'],
         'seat_overage': status['seat_overage'],
-        'access_permitted': bool(status['permitted'] and institution.state == InstitutionState.ACTIVE),
+        'access_permitted': bool(status['permitted'] and institution_active),
         'license_ends_at': license.ends_at if license else None,
         'grace_until': license.grace_until if license else None,
         'paid_renewal_available': False,
@@ -370,8 +366,5 @@ def campus_paid_order_status(institution_id: str, order_id: str, auth: AuthConte
 @router.get('/campus/public-offers')
 def public_campus_offers() -> list[dict]:
     """Only active paid offers; never expose governance-only draft offers."""
-    from sqlalchemy import select
-    from app.modules.commerce.application.campus_offers import CampusOfferRow
-    with runtime.sessions() as session:
-        offers = session.scalars(select(CampusOfferRow).where(CampusOfferRow.active.is_(True), CampusOfferRow.price_cdf > 0).order_by(CampusOfferRow.price_cdf)).all()
-        return [{'code':o.code,'label':o.label,'price_cdf':o.price_cdf,'seats':o.seats,'duration_days':o.duration_days,'grace_days':o.grace_days} for o in offers]
+    keys = ('code', 'label', 'price_cdf', 'seats', 'duration_days', 'grace_days')
+    return [{key: getattr(offer, key) for key in keys} for offer in runtime.campus_offers.list_public()]
