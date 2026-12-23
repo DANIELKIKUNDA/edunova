@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.modules.document_engine.domain.model import DocumentChunk
+from app.modules.document_engine.application.contracts import DocumentChunk
 from app.modules.pedagogy.domain.model import SourceRef
 from app.shared.domain.errors import ValidationError
 

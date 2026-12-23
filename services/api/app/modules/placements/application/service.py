@@ -4,7 +4,7 @@ from uuid import uuid4
 from app.modules.placements.domain.model import Placement,PlacementLog,PlacementState
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.placements.application.ports import CampusAccess
-from app.modules.student_records.domain.model import StudentState,RegistrationState
+from app.modules.student_records.application.contracts import StudentState, RegistrationState
 
 STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
 TRANSITIONS={PlacementState.PROPOSED:{PlacementState.APPROVED,PlacementState.CANCELLED},PlacementState.APPROVED:{PlacementState.ACTIVE,PlacementState.CANCELLED},PlacementState.ACTIVE:{PlacementState.COMPLETED,PlacementState.CANCELLED}}

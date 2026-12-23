@@ -1,7 +1,7 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
-from app.modules.applications.domain.model import ApplicationState,DocumentState
+from app.modules.applications.application.contracts import ApplicationState, DocumentState
 from app.modules.campus.application.contracts import MemberRole
 WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 DECIDE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}

@@ -79,3 +79,23 @@ def test_rules_detect_the_forbidden_dependencies():
     assert _broken_rule("commerce", "application", "sqlalchemy.orm.Mapped") == "application_depends_on_adapter"
     assert _broken_rule("jury", "application", "app.modules.campus.domain.model.CampusRole") == "context_reaches_inside_another"
     assert _broken_rule("jury", "application", "app.modules.campus.application.service.CampusService") is None
+
+
+def test_contracts_publish_values_never_entities_or_tables():
+    """A contract exposes enums, immutable values and pure functions only."""
+    import dataclasses
+    import enum
+    import importlib
+    import inspect
+
+    wrong = []
+    for path in sorted((APP / "modules").glob("*/application/contracts.py")):
+        module = f"app.modules.{path.parts[-3]}.application.contracts"
+        for name, value in vars(importlib.import_module(module)).items():
+            if name.startswith("_") or not getattr(value, "__module__", "").startswith("app."):
+                continue
+            immutable = dataclasses.is_dataclass(value) and value.__dataclass_params__.frozen
+            enumeration = isinstance(value, type) and issubclass(value, enum.Enum)
+            if not (immutable or enumeration or inspect.isfunction(value)):
+                wrong.append(f"{module}.{name}")
+    assert not wrong, wrong

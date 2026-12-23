@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.assistant.domain.model import SourceChunk
 from app.modules.document_engine.application.search import search_chunks
-from app.modules.document_engine.domain.model import DocumentChunk
+from app.modules.document_engine.application.contracts import DocumentChunk
 from app.shared.infrastructure.database import Base
 
 

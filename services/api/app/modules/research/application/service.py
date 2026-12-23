@@ -4,7 +4,7 @@ from hashlib import sha256
 from app.modules.research.domain.model import *
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.research.application.ports import CampusAccess
-from app.modules.student_records.domain.model import StudentState,RegistrationState
+from app.modules.student_records.application.contracts import StudentState, RegistrationState
 STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
 TRANS={ResearchState.PROPOSED:{ResearchState.APPROVED,ResearchState.CANCELLED},ResearchState.APPROVED:{ResearchState.IN_PROGRESS,ResearchState.CANCELLED},ResearchState.IN_PROGRESS:{ResearchState.READY_FOR_DEFENSE,ResearchState.CANCELLED},ResearchState.READY_FOR_DEFENSE:{ResearchState.DEFENDED,ResearchState.IN_PROGRESS}}
 class ResearchService:

@@ -3,7 +3,7 @@ import hashlib,json,re
 from dataclasses import replace
 from datetime import UTC,datetime,timedelta
 from uuid import uuid4
-from app.modules.editorial.domain.model import EditorialRole
+from app.modules.editorial.application.contracts import EditorialRole
 from ..domain.model import *
 from .quality import audit_assets
 

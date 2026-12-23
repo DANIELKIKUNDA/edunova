@@ -4,7 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.student_records.infrastructure.sqlalchemy_repo import StudentCourseRegistrationRow
-from app.modules.student_records.domain.model import StudentCourseRegistration, CourseRegistrationState
+from app.modules.student_records.application.contracts import StudentCourseRegistration, CourseRegistrationState
 
 class OfferingCurriculumLinkRow(Base):
     __tablename__ = 'academic_delivery_offering_links'

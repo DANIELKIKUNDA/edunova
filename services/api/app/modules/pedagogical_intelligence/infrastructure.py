@@ -3,7 +3,7 @@ from math import isfinite
 from datetime import timezone
 from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import PublishedCourseResultRow, OfferingCurriculumLinkRow
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import AttendanceSessionRow, AttendanceRecordRow
-from app.modules.campus_operations.domain.model import AttendanceStatus
+from app.modules.campus_operations.application.contracts import AttendanceStatus
 
 class SqlPedagogicalEvidenceRepository:
     """Read-only canonical evidence projection. Never derives student diagnoses."""
@@ -103,7 +103,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from app.shared.infrastructure.database import Base
 from app.modules.assessment.infrastructure.sqlalchemy_repo import QuestionRow, BlueprintRow, AttemptRow, ResultRow
-from app.modules.assessment.domain.score_integrity import verified_auto_sum, verified_snapshot_auto_sum
+from app.modules.assessment.application.contracts import verified_auto_sum, verified_snapshot_auto_sum
 
 class PedagogicalObjectiveRow(Base):
     __tablename__='pedagogical_learning_objectives'
@@ -516,7 +516,7 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
         Never return individual marks or identities; suppress groups of <3.
         """
         from app.modules.gradebook.infrastructure.sqlalchemy_repo import GradebookRow, ComponentRow, MarkRow
-        from app.modules.gradebook.domain.model import GradebookState, ComponentKind
+        from app.modules.gradebook.application.contracts import GradebookState, ComponentKind
         base = {'scope': 'published_gradebook_assessment_candidates',
                 'offering_id': offering_id, 'authoritative_source_link': False,
                 'official_grade_modified': False,

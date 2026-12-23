@@ -2,7 +2,7 @@ from __future__ import annotations
 import base64,hashlib,hmac,json,math,os,time,uuid
 from dataclasses import replace
 from datetime import timedelta
-from app.modules.engagement.domain.model import NotificationIntent,EngagementCategory,DeliveryChannel
+from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *

@@ -18,7 +18,7 @@ from app.modules.pedagogy.domain.model import (
     Summary,
     SummaryKind,
 )
-from app.modules.document_engine.domain.model import DocumentChunk
+from app.modules.document_engine.application.contracts import DocumentChunk
 from app.shared.domain.errors import ValidationError
 
 

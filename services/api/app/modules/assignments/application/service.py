@@ -2,7 +2,7 @@ from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.assignments.application.ports import CampusAccess
-from app.modules.teaching.domain.model import CourseState
+from app.modules.teaching.application.contracts import CourseState
 from app.modules.assignments.domain.model import *
 from app.shared.campus_files import content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}

@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 from uuid import uuid4
 
-from app.modules.editorial.domain.model import EditorialRole
+from app.modules.editorial.application.contracts import EditorialRole
 from app.modules.document_engine.application.pipeline import PremiumDocumentPipeline
 
 from .ports import EditorialBridge, IngestionRepository, MalwareScanner, StagingStorage
