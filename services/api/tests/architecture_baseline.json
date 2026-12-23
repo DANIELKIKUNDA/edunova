@@ -1,11 +1,4 @@
 [
- "application_depends_on_adapter | document_engine/application/chunking.py | app.modules.document_engine.infrastructure.text.estimate_tokens",
- "application_depends_on_adapter | document_engine/application/pipeline.py | app.modules.document_engine.infrastructure.ocr.TesseractOcr",
- "application_depends_on_adapter | document_engine/application/pipeline.py | app.modules.document_engine.infrastructure.pdf.PdfTextExtractor",
- "application_depends_on_adapter | document_engine/application/structure.py | app.modules.document_engine.infrastructure.pdf.dominant_font_size",
- "application_depends_on_adapter | institutional_analytics/application/service.py | sqlalchemy.exc.SQLAlchemyError",
- "application_depends_on_adapter | trust_governance/application/service.py | app.modules.trust_governance.infrastructure.mfa.new_totp_secret",
- "application_depends_on_adapter | trust_governance/application/service.py | app.modules.trust_governance.infrastructure.mfa.verify_totp",
  "context_reaches_inside_another | academic_catalog/application/service.py | app.modules.campus.domain.model.CampusRole",
  "context_reaches_inside_another | academic_catalog/application/service.py | app.modules.campus.domain.model.PeriodKind",
  "context_reaches_inside_another | academic_catalog/application/service.py | app.modules.campus.domain.model.UnitKind",

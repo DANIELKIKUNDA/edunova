@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 from sqlalchemy import select, func, String, Integer, Text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.shared.infrastructure.database import Base
 from app.modules.campus.infrastructure.sqlalchemy_repo import EnrollmentRow, CohortRow, UnitRow
 from app.modules.teaching.infrastructure.sqlalchemy_repo import OfferingRow, SessionRow, TopicRow, SyllabusRow
@@ -156,6 +156,13 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
                                        InstitutionalAnalyticsSnapshotRow.id.asc()).limit(1))
 
     def check_or_lock_live_release(self,i,scope,projection,secret):
+        try:
+            return self._check_or_lock_live_release(i,scope,projection,secret)
+        except SQLAlchemyError as exc:
+            # The use case must not know the persistence library.
+            raise RuntimeError('live_release_ledger_unavailable') from exc
+
+    def _check_or_lock_live_release(self,i,scope,projection,secret):
         """Permanent per-scope release: never disclose a second changed projection.
 
         A content/personal-membership keyed commitment avoids storing identities.

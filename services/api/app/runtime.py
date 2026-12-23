@@ -458,7 +458,9 @@ class Runtime:
         ingestion_actor = os.getenv("INGESTION_SYSTEM_ACCOUNT_ID") or None
         if ingestion_actor and self.editorial_repository.get_member(ingestion_actor) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=ingestion_actor, role=EditorialRole.EDITOR, active=True))
+        from app.modules.document_engine.infrastructure.pipeline_factory import build_document_pipeline
         self.ingestion = IngestionService(
+            pipeline_factory=build_document_pipeline,
             repository=self.ingestion_repository, storage=self.ingestion_storage, scanner=self.ingestion_scanner,
             preflight=PreflightValidator(PreflightPolicy(
                 max_file_bytes=int(os.getenv("INGESTION_MAX_FILE_BYTES", str(80 * 1024 * 1024))),

@@ -2,12 +2,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 import hashlib, json
+from app.modules.trust_governance.application.ports import MfaVault
 from app.modules.trust_governance.domain.model import *
 
 PERSONAL_ONLY={'tutor_conversation','private_document','personal_study_activity','personal_note'}
 
 class TrustGovernanceService:
-    def __init__(self, repo, now, mfa_vault=None): self.repo=repo; self.now=now; self.mfa_vault=mfa_vault
+    def __init__(self, repo, now, mfa_vault:MfaVault|None=None): self.repo=repo; self.now=now; self.mfa_vault=mfa_vault
     def record_consent(self, *, account_id:str,purpose:str,policy_version:str,granted:bool,source='user'):
         if not purpose.strip() or not policy_version.strip(): raise ValueError('purpose_and_policy_version_required')
         item=ConsentRecord(str(uuid4()),account_id,purpose.strip(),policy_version.strip(),ConsentState.GRANTED if granted else ConsentState.WITHDRAWN,self.now(),source)
@@ -23,17 +24,14 @@ class TrustGovernanceService:
 
     def begin_mfa_enrollment(self,account_id:str):
         if self.mfa_vault is None: raise ValueError('mfa_not_configured')
-        from app.modules.trust_governance.infrastructure.mfa import new_totp_secret
-        secret=new_totp_secret(); x=MfaCredential(account_id,self.mfa_vault.encrypt(secret),False,self.now(),None); self.repo.save_mfa(x); self._ledger(account_id,'security.mfa.enrollment_started','account',account_id,{}); return secret
+        secret=self.mfa_vault.new_secret(); x=MfaCredential(account_id,self.mfa_vault.encrypt(secret),False,self.now(),None); self.repo.save_mfa(x); self._ledger(account_id,'security.mfa.enrollment_started','account',account_id,{}); return secret
     def confirm_mfa(self,account_id:str,code:str,at:int|None=None):
         from dataclasses import replace
-        from app.modules.trust_governance.infrastructure.mfa import verify_totp
         x=self.repo.get_mfa(account_id)
-        if not x or self.mfa_vault is None or not verify_totp(self.mfa_vault.decrypt(x.encrypted_secret),code,at): raise ValueError('invalid_mfa_code')
+        if not x or self.mfa_vault is None or not self.mfa_vault.verify_code(self.mfa_vault.decrypt(x.encrypted_secret),code,at): raise ValueError('invalid_mfa_code')
         y=replace(x,enabled=True,verified_at=self.now()); self.repo.save_mfa(y); self._ledger(account_id,'security.mfa.enabled','account',account_id,{}); return y
     def verify_mfa(self,account_id:str,code:str,at:int|None=None)->bool:
-        from app.modules.trust_governance.infrastructure.mfa import verify_totp
-        x=self.repo.get_mfa(account_id); return bool(x and x.enabled and self.mfa_vault and verify_totp(self.mfa_vault.decrypt(x.encrypted_secret),code,at))
+        x=self.repo.get_mfa(account_id); return bool(x and x.enabled and self.mfa_vault and self.mfa_vault.verify_code(self.mfa_vault.decrypt(x.encrypted_secret),code,at))
     def mfa_enabled(self,account_id:str)->bool:
         x=self.repo.get_mfa(account_id); return bool(x and x.enabled)
     def set_retention_policy(self, *, actor_id:str,institution_id:str,data_class:str,retention_days:int,policy_version:str):

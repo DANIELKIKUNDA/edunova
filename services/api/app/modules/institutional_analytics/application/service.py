@@ -5,7 +5,6 @@ import secrets
 import hmac
 from hashlib import sha256
 from math import isfinite
-from sqlalchemy.exc import SQLAlchemyError
 from app.modules.campus.domain.model import CampusRole,MembershipState
 from app.modules.institutional_analytics.domain.model import *
 
@@ -160,7 +159,7 @@ class InstitutionalAnalyticsService:
                     'source_contract':v['source_contract'],
                     'source_lineage_version':v['source_lineage_version']}
                  for k,v in metrics.items()},self._archive_secret())
-        except (RuntimeError, ValueError, SQLAlchemyError):
+        except (RuntimeError, ValueError):
             return False  # missing migration or damaged ledger: no publication
 
     ARCHIVE_CONTRACT_VERSION=5
