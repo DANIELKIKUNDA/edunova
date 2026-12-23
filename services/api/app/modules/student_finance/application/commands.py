@@ -6,7 +6,7 @@ from app.modules.campus.application.contracts import UnitType
 from app.modules.student_finance.application.access import FINANCE_WRITE, student_of
 from app.modules.student_finance.application.ports import CampusAccess
 from app.modules.student_finance.domain.model import *
-from app.modules.student_finance.domain.policies import totals_by_currency
+from app.modules.student_finance.domain.policies import allocate_oldest_first, totals_by_currency
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -20,6 +20,13 @@ class StudentFinanceCommands:
   return totals_by_currency(self.repo.ledger(student_id))[2].get(currency,0)
  def _audit(self,a,action,eid,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='student_finance',entity_id=eid,metadata=meta or {})
+ def _apply_credit(self,a,i,student_id,amount_minor,currency,kind,reference,note):
+  # A credit settles charges, so the student can no longer be asked to pay them.
+  entries=[]
+  for charge,part in allocate_oldest_first(self.repo.charges(student_id),amount_minor,currency):
+   self.repo.update_charge_paid(charge.id,charge.paid_minor+part)
+   e=LedgerEntry(uuid4().hex,i,student_id,kind,part,currency,reference,charge.id,a,note,self.now());self.repo.add_ledger(e);entries.append(e)
+  return replace(entries[0],amount_minor=amount_minor,charge_id=entries[0].charge_id if len(entries)==1 else None)
  @transactional
  def create_schedule(self,a,i,program_unit_id,academic_year_id,name,currency='CDF'):
   self._auth(a,i);u=self.structure.unit(i,program_unit_id);y=self.structure.period(i,academic_year_id)
@@ -90,7 +97,8 @@ class StudentFinanceCommands:
   if k not in {TxKind.SCHOLARSHIP,TxKind.DISCOUNT,TxKind.SPONSOR} or amount_minor<=0 or not note or not note.strip():raise ValueError('finance_invalid_credit')
   bal=self._balance(student_id,currency)
   if amount_minor>bal:raise ValueError('finance_credit_exceeds_balance')
-  e=LedgerEntry(uuid4().hex,i,student_id,k,amount_minor,currency,reference,None,a,note,self.now());self.repo.add_ledger(e);self._audit(a,'finance.credit.posted',e.id,{'kind':k.value});return e
+  if any(x.reference==reference and x.kind==k for x in self.repo.ledger(student_id)):raise ValueError('finance_credit_reference_used')
+  e=self._apply_credit(a,i,student_id,amount_minor,currency,k,reference,note);self._audit(a,'finance.credit.posted',e.id,{'kind':k.value});return e
  @transactional
  def refund(self,a,i,receipt_id,reason):
   self._auth(a,i);r=self.repo.receipt(receipt_id)
@@ -132,7 +140,7 @@ class StudentFinanceCommands:
   if not note or not note.strip():raise ValueError('finance_sponsor_reason_required')
   bal=self._balance(student_id,x.currency)
   if amount_minor>bal:raise ValueError('finance_credit_exceeds_balance')
-  e=LedgerEntry(uuid4().hex,i,student_id,TxKind.SPONSOR,amount_minor,x.currency,x.reference,None,a,note,self.now());self.repo.add_ledger(e);self.repo.save_sponsor(replace(x,used_minor=x.used_minor+amount_minor));self._audit(a,'finance.sponsor.applied',e.id);return e
+  e=self._apply_credit(a,i,student_id,amount_minor,x.currency,TxKind.SPONSOR,f'{x.reference}/{uuid4().hex[:8]}',note);self.repo.save_sponsor(replace(x,used_minor=x.used_minor+amount_minor));self._audit(a,'finance.sponsor.applied',e.id);return e
  @transactional
  def create_payment_plan(self,a,i,student_id,registration_id,name,reason,lines):
   self._auth(a,i);self._student(i,student_id)
