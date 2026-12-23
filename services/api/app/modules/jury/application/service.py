@@ -3,16 +3,17 @@ from hashlib import sha256
 import json
 from uuid import uuid4
 from app.modules.jury.domain.model import JurySession,JuryOutcome,JuryState,JuryDecision,JuryMember,JuryMemberRole,JuryVote,JuryVoteChoice,JuryMinutes
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.jury.application.ports import CampusAccess
 from app.modules.student_records.domain.model import CourseRegistrationState,RegistrationState,StudentState
 
-JURY_ROLES={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ACADEMIC_ADMIN}
+JURY_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
 class JuryService:
-    def __init__(self,repo,campus,students,now,audit=None,academic=None):
+    def __init__(self,repo,campus:CampusAccess,students,now,audit=None,academic=None):
         self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit;self.academic=academic
     def _staff(self,actor,institution):
-        member=self.campus.membership(institution,actor)
-        if not member or member.state!=MembershipState.ACTIVE or member.role not in JURY_ROLES:
+        member=self.campus.active_member(institution,actor)
+        if not member or member.role not in JURY_ROLES:
             raise PermissionError('jury_authorized_academic_officer_required')
     def _audit(self,actor,action,target,metadata=None):
         if self.audit:self.audit.record(actor_id=actor,action=action,target_type='jury',target_id=target,metadata=metadata or {})
@@ -63,8 +64,8 @@ class JuryService:
     def add_member(self,actor,institution,session_id,account_id,role='member',voting=True):
         self._staff(actor,institution); x=self._get(institution,session_id)
         if x.state!=JuryState.DRAFT: raise ValueError('jury_session_locked')
-        member=self.campus.membership(institution,account_id)
-        if not member or member.state!=MembershipState.ACTIVE: raise ValueError('jury_member_not_active')
+        member=self.campus.active_member(institution,account_id)
+        if not member: raise ValueError('jury_member_not_active')
         existing={m.account_id for m in self.repo.members(session_id)}
         if account_id in existing: raise ValueError('jury_member_duplicate')
         if role=='president' and any(m.role==JuryMemberRole.PRESIDENT for m in self.repo.members(session_id)): raise ValueError('jury_president_already_exists')

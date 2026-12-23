@@ -2,6 +2,7 @@ from datetime import datetime, UTC
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 import pytest
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.jury.application.service import JuryService
 from app.modules.jury.domain.model import JuryState, JuryDecision, JuryMember, JuryMemberRole, JuryVote, JuryVoteChoice
 from app.modules.campus.domain.model import CampusRole, MembershipState
@@ -21,7 +22,7 @@ def fixture(role=CampusRole.RECTOR, state=CourseRegistrationState.VALIDATED, cre
     repo.outcome.return_value=None
     repo.members.return_value=(JuryMember('m','session','rector',JuryMemberRole.PRESIDENT,True,NOW()),)
     repo.votes.return_value=(JuryVote('v','session','student','rector',JuryVoteChoice.APPROVE,'ok',NOW()),)
-    svc=JuryService(repo,campus,students,NOW,academic=academic)
+    svc=JuryService(repo,CampusAccessQueries(campus),students,NOW,academic=academic)
     return svc,repo,students,academic
 
 def session(svc,repo):

@@ -72,7 +72,7 @@ def setup():
     cr.enrollments_for_student = lambda ii, a: tuple(x for x in cr.e.values() if x.institution_id == ii and x.student_account_id == a)
     cr.enrollments_for_cohort = lambda c: tuple(x for x in cr.e.values() if x.cohort_id == c)
     tr = TeachingRepo()
-    ts = TeachingService(tr, cr, now)
+    ts = TeachingService(tr,CampusAccessQueries(cr), now)
     c = ts.create_course("owner", i.id, code="ALG", title="Algèbre")
     o = ts.create_offering("owner", i.id, course_id=c.id, cohort_id=co.id, academic_period_id=y.id, label="Algèbre L1")
     ts.assign_teacher("owner", i.id, o.id, teacher_account_id="teach")

@@ -23,3 +23,10 @@ class MemberRole(StrEnum):
 class ActiveMember:
     account_id: str
     role: MemberRole
+    unit_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CohortRef:
+    id: str
+    program_unit_id: str

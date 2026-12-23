@@ -2,16 +2,17 @@ from dataclasses import replace
 from datetime import date
 from uuid import uuid4
 from app.modules.placements.domain.model import Placement,PlacementLog,PlacementState
-from app.modules.campus.domain.model import CampusRole,MembershipState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.placements.application.ports import CampusAccess
 from app.modules.student_records.domain.model import StudentState,RegistrationState
 
-STAFF={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ACADEMIC_ADMIN}
+STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
 TRANSITIONS={PlacementState.PROPOSED:{PlacementState.APPROVED,PlacementState.CANCELLED},PlacementState.APPROVED:{PlacementState.ACTIVE,PlacementState.CANCELLED},PlacementState.ACTIVE:{PlacementState.COMPLETED,PlacementState.CANCELLED}}
 class PlacementService:
-    def __init__(self,repo,campus,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
+    def __init__(self,repo,campus:CampusAccess,students,now,audit=None):self.repo=repo;self.campus=campus;self.students=students;self.now=now;self.audit=audit
     def _staff(self,actor,i):
-        m=self.campus.membership(i,actor)
-        if not m or m.state!=MembershipState.ACTIVE or m.role not in STAFF:raise PermissionError('placement_academic_officer_required')
+        m=self.campus.active_member(i,actor)
+        if not m or m.role not in STAFF:raise PermissionError('placement_academic_officer_required')
     def _record(self,actor,action,target):
         if self.audit:self.audit.record(actor_id=actor,action=action,target_type='placement',target_id=target,metadata={})
     def create(self,actor,i,student_id,academic_registration_id,host_name,supervisor_account_id,start_date,end_date):
@@ -20,8 +21,8 @@ class PlacementService:
         if not student or student.institution_id!=i or student.state!=StudentState.ACTIVE:raise ValueError('placement_student_scope_mismatch')
         regs=self.students.registrations(student_id)
         if not any(r.id==academic_registration_id and r.institution_id==i and r.state==RegistrationState.ENROLLED for r in regs):raise ValueError('placement_active_registration_required')
-        supervisor=self.campus.membership(i,supervisor_account_id)
-        if not supervisor or supervisor.state!=MembershipState.ACTIVE or supervisor.role==CampusRole.STUDENT:raise ValueError('placement_supervisor_invalid')
+        supervisor=self.campus.active_member(i,supervisor_account_id)
+        if not supervisor or supervisor.role==MemberRole.STUDENT:raise ValueError('placement_supervisor_invalid')
         if not host_name.strip() or len(host_name)>200:raise ValueError('placement_host_invalid')
         try:a=date.fromisoformat(start_date);b=date.fromisoformat(end_date)
         except ValueError:raise ValueError('placement_dates_invalid')
