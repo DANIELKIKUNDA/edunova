@@ -97,7 +97,8 @@ from app.modules.campus.application.commands import CampusStudentCommands
 from app.modules.academic_catalog.application.access import AcademicCatalogQueries
 from app.modules.admissions_center.application.access import AdmissionQueries
 from app.modules.student_records.infrastructure.sqlalchemy_repo import SqlStudentRecordRepository
-from app.modules.student_finance.application.service import StudentFinanceService
+from app.modules.student_finance.application.commands import StudentFinanceCommands
+from app.modules.student_finance.application.queries import StudentFinanceQueries
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStudentFinanceRepository
 from app.modules.payment_gateway.application.service import PaymentGatewayService
 from app.modules.payment_gateway.infrastructure.sqlalchemy_repo import SqlPaymentGatewayRepository
@@ -461,13 +462,14 @@ class Runtime:
         grading_provider = pick_grading_provider(providers, profiles) if ai_grading_on else None
         self.assignments.ai_grader = LlmGradingAssistant(grading_provider) if grading_provider else None
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
-        self.student_finance = StudentFinanceService(self.student_finance_repo, self.campus, self.campus_access, self.student_record_repo, _now, audit=self.audit)
+        self.student_finance_commands = StudentFinanceCommands(self.student_finance_repo, self.campus, self.campus_access, self.student_record_repo, self.sessions, _now, audit=self.audit)
+        self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus, self.student_record_repo, _now)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.
         gateway_sandbox_secret = payment_gateway_sandbox_secret(self.env, payment_mode, os.getenv("PAYMENT_SANDBOX_SECRET"))
         gateway_secrets = {"sandbox": gateway_sandbox_secret} if gateway_sandbox_secret else {}
-        self.payment_gateway = PaymentGatewayService(self.payment_gateway_repo, self.student_finance, self.student_record_repo, self.campus, _now, audit=self.audit, secrets=gateway_secrets)
+        self.payment_gateway = PaymentGatewayService(self.payment_gateway_repo, self.student_finance_commands, self.student_finance_queries, self.student_record_repo, self.campus, _now, audit=self.audit, secrets=gateway_secrets)
 
         ingestion_actor = os.getenv("INGESTION_SYSTEM_ACCOUNT_ID") or None
         if ingestion_actor and self.editorial_repository.get_member(ingestion_actor) is None:

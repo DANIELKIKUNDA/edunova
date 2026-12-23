@@ -197,3 +197,21 @@ def _post_payment_atomic(self, receipt, note, session=None):
 
 
 SqlStudentFinanceRepository.post_payment_atomic = _post_payment_atomic
+
+
+def _sponsor_for_update(self, agreement_id):
+    """Row lock held until the surrounding transaction ends (PostgreSQL)."""
+    with self.sf() as s:
+        r = s.get(SponsorAgreementRow, agreement_id, with_for_update=True)
+        return _sponsor(r) if r else None
+
+
+def _lock_student_account(self, student_id):
+    """Same rows as payment posting locks, in the same order."""
+    with self.sf() as s:
+        s.scalars(select(StudentChargeRow.id).where(StudentChargeRow.student_id == student_id)
+                  .order_by(StudentChargeRow.id).with_for_update()).all()
+
+
+SqlStudentFinanceRepository.sponsor_for_update = _sponsor_for_update
+SqlStudentFinanceRepository.lock_student_account = _lock_student_account

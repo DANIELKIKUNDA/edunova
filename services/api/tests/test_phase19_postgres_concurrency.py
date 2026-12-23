@@ -86,7 +86,7 @@ def test_callback_racing_stale_terminal_save_cannot_erase_settlement(repositorie
         assert committed.wait(timeout=15)
         return stale
     gateway.get = delayed_get
-    service = PaymentGatewayService(gateway, Mock(), Mock(), Mock(), lambda: now)
+    service = PaymentGatewayService(gateway, Mock(), Mock(), Mock(), Mock(), lambda: now)
     def callback():
         assert read.wait(timeout=15)
         try:
@@ -112,7 +112,7 @@ def test_callback_racing_stale_terminal_save_cannot_erase_settlement(repositorie
 def test_terminal_operation_committed_first_blocks_callback(repositories, terminal):
     sf, gateway, finance, now = repositories
     from app.modules.payment_gateway.application.service import PaymentGatewayService
-    service = PaymentGatewayService(gateway, Mock(), Mock(), Mock(), lambda: now)
+    service = PaymentGatewayService(gateway, Mock(), Mock(), Mock(), Mock(), lambda: now)
     if terminal == 'expired':
         service.expire('intent-1')
     else:

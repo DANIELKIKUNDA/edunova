@@ -6,7 +6,7 @@ the real commit happens once, when the transaction ends.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
 
@@ -34,6 +34,9 @@ class _JoinedSession:
             self._state.session.flush()
             self._state.session.expire_all()
         return False
+
+    def begin(self):
+        return nullcontext(self)  # already inside the outer transaction
 
     def commit(self):
         self._state.session.flush()

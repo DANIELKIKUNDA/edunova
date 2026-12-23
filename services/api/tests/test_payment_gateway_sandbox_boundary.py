@@ -31,7 +31,7 @@ def test_development_and_test_keep_a_working_sandbox():
 
 
 def _service_without_sandbox():
-    return PaymentGatewayService(Mock(), Mock(), Mock(), Mock(), Mock(), secrets={})
+    return PaymentGatewayService(Mock(), Mock(), Mock(), Mock(), Mock(), Mock(), secrets={})
 
 
 def test_unconfigured_sandbox_rejects_forged_callbacks_with_the_public_default_key():
@@ -54,7 +54,7 @@ def test_unconfigured_sandbox_rejects_new_intents():
     repo.by_idempotency.return_value = None
     student_repo = Mock()
     student_repo.get.return_value = student
-    service = PaymentGatewayService(repo, Mock(), student_repo, Mock(), Mock(), secrets={})
+    service = PaymentGatewayService(repo, Mock(), Mock(), student_repo, Mock(), Mock(), secrets={})
     with pytest.raises(PermissionError, match="payment_provider_not_configured"):
         service.initiate("acct-1", "inst-1", "student-1", 1000, "CDF", "sandbox", "+243990000000", "key-1")
     repo.save.assert_not_called()
