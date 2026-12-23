@@ -245,9 +245,10 @@ class Runtime:
         self.commercial_repo = SqlAlchemyCommercialRepository(self.sessions)
         self.commercial = CommercialService(self.commercial_repo, self.campus_repo, _now, audit=self.audit)
         from app.modules.commerce.application.campus_offers import CampusOfferService
-        self.campus_offers = CampusOfferService(self.sessions, self.platform_governance, _now)
+        from app.modules.commerce.infrastructure.campus_sqlalchemy import SqlAlchemyCampusCheckoutUnitOfWork, SqlAlchemyCampusOfferRepository
+        self.campus_offers = CampusOfferService(SqlAlchemyCampusOfferRepository(self.sessions), self.platform_governance, _now)
         from app.modules.commerce.application.campus_paid_checkout import CampusPaidCheckoutService
-        self.campus_paid = CampusPaidCheckoutService(self.sessions, self.commercial, {}, _now)
+        self.campus_paid = CampusPaidCheckoutService(SqlAlchemyCampusCheckoutUnitOfWork(self.sessions), self.commercial, {}, _now)
 
         price = int(os.getenv("PREMIUM_PRICE_CDF", "3000"))
         ai_credits = int(os.getenv("PREMIUM_AI_CREDITS", "25"))

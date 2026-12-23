@@ -3,8 +3,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 import pytest
 from app.shared.infrastructure.database import Base
-from app.modules.commerce.application.campus_paid_checkout import CampusPaidCheckoutService, CampusPaidOrderRow
-from app.modules.commerce.application.campus_offers import CampusOfferRow
+from app.modules.commerce.application.campus_paid_checkout import CampusPaidCheckoutService
+from app.modules.commerce.infrastructure.campus_sqlalchemy import CampusOfferRow, SqlAlchemyCampusCheckoutUnitOfWork
 from app.modules.commerce.infrastructure.sqlalchemy_repo import CampusLicenseRow
 from app.modules.commerce.infrastructure.memory import FakeMobileMoneyProvider
 from app.modules.commerce.domain.model import Money, PaymentState, WebhookEvent
@@ -20,7 +20,7 @@ def flow(tmp_path):
     Base.metadata.create_all(engine)
     sessions=sessionmaker(engine)
     provider=FakeMobileMoneyProvider()
-    service=CampusPaidCheckoutService(sessions, Authorized(), {provider.name:provider}, lambda: NOW)
+    service=CampusPaidCheckoutService(SqlAlchemyCampusCheckoutUnitOfWork(sessions), Authorized(), {provider.name:provider}, lambda: NOW)
     with sessions.begin() as s:
         s.add(CampusOfferRow(code='campus-30d',label='Campus 30 jours',price_cdf=10000,seats=100,duration_days=30,grace_days=5,active=True,revision=1,updated_by='owner',updated_at=NOW))
     return service,sessions,provider

@@ -5,8 +5,7 @@ from app.shared.infrastructure.database import Base
 # Import mapped modules so SQLAlchemy metadata is populated.
 from app.modules.assistant.infrastructure import sqlalchemy_knowledge  # noqa: F401
 from app.modules.commerce.infrastructure import sqlalchemy_repo  # noqa: F401
-from app.modules.commerce.application import campus_paid_checkout  # noqa: F401
-from app.modules.commerce.application import campus_offers  # noqa: F401
+from app.modules.commerce.infrastructure import campus_sqlalchemy  # noqa: F401
 from app.modules.platform_governance.infrastructure import institution_registry, central_operations  # noqa: F401
 from app.modules.campus_services.infrastructure import event_registration_repo  # noqa: F401
 from app.modules.identity.infrastructure import sqlalchemy_repo as identity_sqlalchemy  # noqa: F401

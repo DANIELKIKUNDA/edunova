@@ -370,8 +370,5 @@ def campus_paid_order_status(institution_id: str, order_id: str, auth: AuthConte
 @router.get('/campus/public-offers')
 def public_campus_offers() -> list[dict]:
     """Only active paid offers; never expose governance-only draft offers."""
-    from sqlalchemy import select
-    from app.modules.commerce.application.campus_offers import CampusOfferRow
-    with runtime.sessions() as session:
-        offers = session.scalars(select(CampusOfferRow).where(CampusOfferRow.active.is_(True), CampusOfferRow.price_cdf > 0).order_by(CampusOfferRow.price_cdf)).all()
-        return [{'code':o.code,'label':o.label,'price_cdf':o.price_cdf,'seats':o.seats,'duration_days':o.duration_days,'grace_days':o.grace_days} for o in offers]
+    keys = ('code', 'label', 'price_cdf', 'seats', 'duration_days', 'grace_days')
+    return [{key: getattr(offer, key) for key in keys} for offer in runtime.campus_offers.list_public()]
