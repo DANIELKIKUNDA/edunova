@@ -104,13 +104,16 @@ from app.modules.student_finance.application.queries import StudentFinanceQuerie
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStudentFinanceRepository
 from app.modules.payment_gateway.application.service import PaymentGatewayService
 from app.modules.payment_gateway.infrastructure.sqlalchemy_repo import SqlPaymentGatewayRepository
-from app.modules.placements.application.service import PlacementService
+from app.modules.placements.application.commands import PlacementCommands
+from app.modules.placements.application.queries import PlacementQueries
 from app.modules.placements.infrastructure.sqlalchemy_repo import SqlPlacementRepository
-from app.modules.research.application.service import ResearchService
+from app.modules.research.application.commands import ResearchCommands
+from app.modules.research.application.queries import ResearchQueries
 from app.modules.research.infrastructure.sqlalchemy_repo import SqlResearchRepository
 from app.modules.student_success.application.service import StudentSuccessService
 from app.modules.student_success.infrastructure.sqlalchemy_repo import SqlSuccessRepository
-from app.modules.service_desk.application.service import ServiceDeskService
+from app.modules.service_desk.application.commands import ServiceDeskCommands
+from app.modules.service_desk.application.queries import ServiceDeskQueries
 from app.modules.service_desk.infrastructure.sqlalchemy_repo import SqlServiceDeskRepository
 from app.modules.official_documents.infrastructure.sqlalchemy_repo import SqlOfficialDocumentRepository
 from app.modules.official_documents.application.service import OfficialDocumentService
@@ -426,18 +429,21 @@ class Runtime:
         self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions)
         self.academic_delivery = AcademicDeliveryService(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
         self.placement_repo = SqlPlacementRepository(self.sessions)
-        self.placements = PlacementService(self.placement_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
+        self.placements_queries = PlacementQueries(self.placement_repo,self.campus_access,self.student_record_repo)
+        self.placements_commands = PlacementCommands(self.placement_repo,self.placements_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.research_repo = SqlResearchRepository(self.sessions)
-        self.research = ResearchService(self.research_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
+        self.research_queries = ResearchQueries(self.research_repo,self.campus_access,self.student_record_repo)
+        self.research_commands = ResearchCommands(self.research_repo,self.research_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.student_success_repo = SqlSuccessRepository(self.sessions)
         self.student_success = StudentSuccessService(self.student_success_repo,self.campus_access,self.student_record_repo,_now)
         self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions)
         self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,TeachingAccessQueries(self.teaching_repo,self.teaching))
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
-        self.service_desk = ServiceDeskService(self.service_desk_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
+        self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo)
+        self.service_desk_commands = ServiceDeskCommands(self.service_desk_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)
         self.jury_repo = SqlJuryRepository(self.sessions)
-        self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk,self.campus_access,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo)
         self.jury_queries = JuryQueries(self.jury_repo,self.campus_access)
         self.gradebook_commands.delivery = self.academic_delivery

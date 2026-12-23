@@ -7,11 +7,11 @@ from reportlab.graphics.barcode import qr
 from reportlab.graphics.shapes import Drawing
 from reportlab.graphics import renderPDF
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate,TemplateState
-from app.modules.service_desk.domain.model import RequestState,RequestKind
+from app.modules.service_desk.application.contracts import RequestState, RequestKind
 from app.modules.official_documents.application.ports import CampusAccess
-from app.modules.service_desk.application.service import STAFF
-from app.modules.student_records.domain.model import RegistrationState,CourseRegistrationState,StudentState
-from app.modules.jury.domain.model import JuryState,JuryDecision
+from app.modules.service_desk.application.access import STAFF
+from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
+from app.modules.jury.application.contracts import JuryState, JuryDecision
 
 class OfficialDocumentService:
  def __init__(self,repo,service_desk,campus:CampusAccess,students,now,jury=None,audit=None,academic_delivery_repo=None):self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
@@ -101,7 +101,7 @@ class OfficialDocumentService:
   template_version=template.version
   pdf=self._render(i,st,req.kind.value,title,serial,token,extra,issuer_name,issuer_legal_name,issuer_country_code,template_version);digest=hashlib.sha256(pdf).hexdigest()
   doc=OfficialDocument(doc_id,i,req.student_id,request_id,serial,effective_kind,title,digest,pdf,hashlib.sha256(token.encode()).hexdigest(),DocumentState.ISSUED,a,self.now(),None,None,None,source_hash,source_jury,replaces_document_id,issuer_name,issuer_legal_name,issuer_country_code,template_version)
-  from app.modules.service_desk.domain.model import RequestEvent
+  from app.modules.service_desk.application.contracts import RequestEvent
   fulfilled=replace(req,state=RequestState.FULFILLED,output_document_ref=doc_id,output_sha256=digest,version=req.version+1,updated_at=self.now());event=RequestEvent(uuid4().hex,req.id,a,'fulfilled',None,self.now())
   doc_event=OfficialDocumentEvent(uuid4().hex,i,doc.id,a,'issued',None,self.now())
   if replacement_original:

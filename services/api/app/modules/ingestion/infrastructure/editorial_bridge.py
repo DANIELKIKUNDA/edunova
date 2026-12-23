@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.modules.editorial.domain.model import ContentKind, RiskLevel, RightsStatus
+from app.modules.editorial.application.contracts import ContentKind, RiskLevel, RightsStatus
 
 
 class EditorialIngestionBridge:

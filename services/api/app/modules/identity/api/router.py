@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.application.service import RegisterInput
 from app.runtime import runtime
-from app.modules.commerce.domain.access_policy import AccessPolicy
+from app.modules.commerce.application.contracts import AccessPolicy
 from app.shared.security.rate_limit import RateLimitExceeded
 
 router = APIRouter()

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
 from app.modules.ingestion.domain.model import BatchDefaults
-from app.modules.editorial.domain.model import ContentKind,RiskLevel,RightsStatus
+from app.modules.editorial.application.contracts import ContentKind, RiskLevel, RightsStatus
 from app.runtime import runtime
 from app.shared.security.rate_limit import RateLimitExceeded
 

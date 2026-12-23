@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.modules.delivery.application.ports import DeliveryStoragePort
 from app.modules.delivery.domain.model import ByteSlice, DeliveryGrant
-from app.modules.library.domain.model import LibraryResource
+from app.modules.library.application.contracts import LibraryResource
 
 
 class DeliveryError(ValueError):

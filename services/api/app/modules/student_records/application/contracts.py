@@ -1,6 +1,8 @@
 """Published language of the Student records context."""
 from __future__ import annotations
 
+from app.modules.student_records.domain.model import CourseRegistrationState, RegistrationState, StudentCourseRegistration, StudentState  # noqa: F401 (published)
+
 from enum import StrEnum
 
 

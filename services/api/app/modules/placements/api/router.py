@@ -18,16 +18,16 @@ class LogIn(BaseModel):
     activity_date:str;description:str
 @router.post('/institutions/{iid}/placements')
 def create(iid:str,q:CreateIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.placements.create(auth.account_id,iid,**q.model_dump())))
+    return data(call(lambda:runtime.placements_commands.create(auth.account_id,iid,**q.model_dump())))
 @router.get('/institutions/{iid}/placements/{pid}')
 def get(iid:str,pid:str,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.placements.get(auth.account_id,iid,pid)))
+    return data(call(lambda:runtime.placements_queries.get(auth.account_id,iid,pid)))
 @router.post('/institutions/{iid}/placements/{pid}/transition')
 def transition(iid:str,pid:str,q:TransitionIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.placements.transition(auth.account_id,iid,pid,**q.model_dump())))
+    return data(call(lambda:runtime.placements_commands.transition(auth.account_id,iid,pid,**q.model_dump())))
 @router.post('/institutions/{iid}/placements/{pid}/logs')
 def log(iid:str,pid:str,q:LogIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.placements.log(auth.account_id,iid,pid,**q.model_dump())))
+    return data(call(lambda:runtime.placements_commands.log(auth.account_id,iid,pid,**q.model_dump())))
 @router.get('/institutions/{iid}/placements/{pid}/logs')
 def logs(iid:str,pid:str,auth:AuthContext=Depends(current_auth)):
-    return [data(x) for x in call(lambda:runtime.placements.logs(auth.account_id,iid,pid))]
+    return [data(x) for x in call(lambda:runtime.placements_queries.logs(auth.account_id,iid,pid))]

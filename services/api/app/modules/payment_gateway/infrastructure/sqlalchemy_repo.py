@@ -65,7 +65,7 @@ def _settle_callback_atomic(self, provider, event_id, intent_id, status,
                             finance_repo, now):
     """Commit provider event, attempt, finance posting and intent state together."""
     from uuid import uuid4
-    from app.modules.student_finance.domain.model import FinanceReceipt
+    from app.modules.student_finance.application.contracts import FinanceReceipt
     from sqlalchemy import select
 
     if self.sf is not finance_repo.sf:

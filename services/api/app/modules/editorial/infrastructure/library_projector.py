@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json,re
 from app.modules.editorial.domain.model import ContentKind
-from app.modules.library.domain.model import LibraryCourse,CourseVersion,LibraryResource,PublicationState,ResourceKind
+from app.modules.library.application.contracts import LibraryCourse, CourseVersion, LibraryResource, PublicationState, ResourceKind
 
 def _slug(text:str)->str:
     s=re.sub(r'[^a-z0-9]+','-',text.lower()).strip('-')

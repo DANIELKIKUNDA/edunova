@@ -1,10 +1,10 @@
 from uuid import uuid4
 import hashlib, json
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
-from app.modules.academic_catalog.domain.model import CurriculumState
+from app.modules.academic_catalog.application.contracts import CurriculumState
 from app.modules.campus.application.contracts import MemberRole, PeriodType
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.student_records.domain.model import RegistrationState, CourseRegistrationState, StudentState
+from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
 
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 class AcademicDeliveryService:

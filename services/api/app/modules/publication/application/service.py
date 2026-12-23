@@ -3,7 +3,7 @@ import json,hashlib
 from dataclasses import replace
 from datetime import UTC,datetime
 from uuid import uuid4
-from app.modules.editorial.domain.model import EditorialRole,EditorialState
+from app.modules.editorial.application.contracts import EditorialRole, EditorialState
 from app.modules.publication.domain.model import PublicationRelease,ReleaseState,RolloutMode,CatalogSnapshot
 class PublicationService:
  def __init__(self,repo,editorial_repo,library_repo,audit=None,now=lambda:datetime.now(UTC)): self.repo=repo; self.editorial_repo=editorial_repo; self.library_repo=library_repo; self.audit=audit; self.now=now

@@ -1,6 +1,8 @@
 """Published language of the Academic catalog context."""
 from __future__ import annotations
 
+from app.modules.academic_catalog.domain.model import CurriculumState  # noqa: F401 (published)
+
 from dataclasses import dataclass
 
 

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from app.modules.assistant.domain.model import AssistantAnswer, ModelProfile, ProviderResult, SourceChunk
 from app.modules.document_engine.application.search import search_chunks
-from app.modules.document_engine.domain.model import DocumentChunk
+from app.modules.document_engine.application.contracts import DocumentChunk
 
 
 class InMemoryKnowledgeRetriever:
