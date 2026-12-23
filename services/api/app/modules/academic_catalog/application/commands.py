@@ -1,15 +1,23 @@
+"""Write side of academic catalog: each command is one transaction."""
 from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.academic_catalog.domain.model import *
-from app.modules.campus.application.contracts import MemberRole, PeriodType, UnitType
+from app.modules.campus.application.contracts import PeriodType, UnitType
 from app.modules.academic_catalog.application.ports import CampusAccess
-WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}
-class AcademicCatalogService:
- def __init__(self,repo,campus,structure:CampusAccess,source_catalog,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
+from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries, WRITE
+from app.shared.application.ports.unit_of_work import transactional
+
+
+class AcademicCatalogViewCommands:
+ def __init__(self, queries: AcademicCatalogViewQueries, unit_of_work, repo, campus, structure: CampusAccess, source_catalog, now, audit=None):
+  self.queries = queries
+  self.unit_of_work = unit_of_work
+  self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
  def _auth(self,a,i):return self.campus.membership(a,i,WRITE)
  def _audit(self,a,action,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='academic_curriculum',entity_id=id,metadata=meta or {})
+ @transactional
  def create(self,a,i,*,program_unit_id,effective_academic_year_id,code,title,version=1,source_catalog_id=None):
   self._auth(a,i);p=self.structure.unit(i,program_unit_id);y=self.structure.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
   if not p or p.kind!=UnitType.PROGRAM or not p.active:raise ValueError('academic_catalog_active_program_required')
@@ -18,6 +26,7 @@ class AcademicCatalogService:
   if not code or not title:raise ValueError('academic_catalog_identity_required')
   if any(x.version==version for x in self.repo.list_curricula(i,program_unit_id)):raise ValueError('academic_catalog_version_exists')
   n=self.now();x=CurriculumVersion(uuid4().hex,i,program_unit_id,code,title,version,CurriculumState.DRAFT,effective_academic_year_id,source_catalog_id,1,a,n,None,None);self.repo.save_curriculum(x);self._audit(a,'academic.curriculum.created',x.id);return x
+ @transactional
  def import_medicine(self,a,i,cid):
   self._auth(a,i);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
@@ -28,6 +37,7 @@ class AcademicCatalogService:
    for e in s['entries']:
     ordinal+=1;rows.append(CurriculumCourse(uuid4().hex,cid,s['semester'],e.get('ue') or 'UNSPECIFIED',e.get('code'),e.get('title') or '[SOURCE TITLE MISSING]',e.get('credits'),e.get('total_hours'),ordinal,s.get('cycle'),s.get('level'),e.get('ue_declared_credits'),e.get('cmi'),e.get('tp_td'),e.get('tpe'),e.get('percent')))
   self.repo.add_courses(rows);self._audit(a,'academic.curriculum.medicine_imported',cid,{'rows':len(rows),'source_catalog_id':cat['catalog_id']});return rows
+ @transactional
  def clone_version(self,a,i,cid,*,effective_academic_year_id,version=None,code=None,title=None):
   self._auth(a,i);src=self.repo.curriculum(i,cid)
   if not src or src.state not in {CurriculumState.PUBLISHED,CurriculumState.RETIRED}:raise ValueError('academic_catalog_clone_source_required')
@@ -39,6 +49,7 @@ class AcademicCatalogService:
   self.repo.add_courses(rows)
   for p in self.repo.prerequisites(cid):self.repo.add_prerequisite(Prerequisite(uuid4().hex,dst.id,mapping[p.course_id],mapping[p.required_course_id],p.minimum_status))
   self._audit(a,'academic.curriculum.cloned',dst.id,{'source_curriculum_id':cid,'version':nextv});return dst
+ @transactional
  def add_prerequisite(self,a,i,cid,*,course_id,required_course_id,minimum_status='passed'):
   self._auth(a,i);x=self.repo.curriculum(i,cid);minimum_status=minimum_status.strip().lower()
   if not x or x.state!=CurriculumState.DRAFT:raise ValueError('academic_catalog_not_editable')
@@ -56,44 +67,26 @@ class AcademicCatalogService:
    seen.add(start);return any(reaches(n,target,seen) for n in graph.get(start,set()))
   if reaches(required_course_id,course_id):raise ValueError('academic_catalog_prerequisite_cycle')
   p=Prerequisite(uuid4().hex,cid,course_id,required_course_id,minimum_status);self.repo.add_prerequisite(p);self._audit(a,'academic.prerequisite.added',cid,{'course_id':course_id,'required_course_id':required_course_id});return p
- def validate(self,a,i,cid):
-  self.campus.membership(a,i);x=self.repo.curriculum(i,cid)
-  if not x:raise ValueError('academic_catalog_not_found')
-  courses=self.repo.courses(cid);issues=[]
-  if not courses:issues.append({'severity':'blocking','kind':'empty_curriculum'})
-  seen=set()
-  for c in courses:
-   if c.semester<1:issues.append({'severity':'blocking','kind':'invalid_semester','course_id':c.id})
-   if c.credits is not None and c.credits<0:issues.append({'severity':'blocking','kind':'negative_credits','course_id':c.id})
-   if c.total_hours is not None and c.total_hours<0:issues.append({'severity':'blocking','kind':'negative_hours','course_id':c.id})
-   if c.code:
-    key=(c.semester,c.code.strip().upper())
-    if key in seen:issues.append({'severity':'blocking','kind':'duplicate_course_code_in_semester','code':c.code,'semester':c.semester})
-    seen.add(key)
-   parts=[c.cmi,c.tp_td,c.tpe]
-   if c.total_hours is not None and all(v is not None for v in parts) and sum(parts)!=c.total_hours:issues.append({'severity':'source_review','kind':'hour_components_mismatch','course_id':c.id,'computed':sum(parts),'declared':c.total_hours})
-  return {'curriculum_id':cid,'course_count':len(courses),'blocking_count':sum(z['severity']=='blocking' for z in issues),'issues':issues,'publishable':not any(z['severity']=='blocking' for z in issues)}
+ @transactional
  def publish(self,a,i,cid,expected_version):
   self._auth(a,i);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   if x.row_version!=expected_version:raise ValueError('academic_catalog_concurrent_modification')
   if x.state!=CurriculumState.DRAFT:raise ValueError('academic_catalog_not_draft')
-  report=self.validate(a,i,cid)
+  report=self.queries.validate(a,i,cid)
   if not report['publishable']:raise ValueError('academic_catalog_validation_failed')
   y=replace(x,state=CurriculumState.PUBLISHED,row_version=x.row_version+1,published_at=self.now());self.repo.save_curriculum(y,x.row_version);self._audit(a,'academic.curriculum.published',cid,{'version':x.version,'courses':report['course_count']});return y
+ @transactional
  def retire(self,a,i,cid,expected_version):
   self._auth(a,i);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   if x.row_version!=expected_version:raise ValueError('academic_catalog_concurrent_modification')
   if x.state!=CurriculumState.PUBLISHED:raise ValueError('academic_catalog_not_published')
   y=replace(x,state=CurriculumState.RETIRED,row_version=x.row_version+1,retired_at=self.now());self.repo.save_curriculum(y,x.row_version);self._audit(a,'academic.curriculum.retired',cid);return y
+ @transactional
  def bind_cohort(self,a,i,cid,cohort_id):
   self._auth(a,i);x=self.repo.curriculum(i,cid);co=self.structure.cohort(i,cohort_id)
   if not x or x.state!=CurriculumState.PUBLISHED:raise ValueError('academic_catalog_published_required')
   if not co or not co.active or co.program_unit_id!=x.program_unit_id:raise ValueError('academic_catalog_compatible_cohort_required')
   if self.repo.binding_for_cohort(i,cohort_id):raise ValueError('academic_catalog_cohort_already_bound')
   b=CurriculumCohortBinding(uuid4().hex,cid,cohort_id,a,self.now());self.repo.add_binding(b);self._audit(a,'academic.curriculum.cohort_bound',cid,{'cohort_id':cohort_id});return b
- def detail(self,a,i,cid):
-  self.campus.membership(a,i);x=self.repo.curriculum(i,cid)
-  if not x:raise ValueError('academic_catalog_not_found')
-  return x,self.repo.courses(cid),self.repo.prerequisites(cid)

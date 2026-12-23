@@ -31,7 +31,7 @@ def catalog(
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
 ):
     try:
-        page = runtime.library.catalog_page(
+        page = runtime.library_queries.catalog_page(
             faculty_domain=faculty_domain, program=program, level=level, semester=semester, query=q, cursor=cursor, limit=limit,
         )
     except ValueError as exc:
@@ -47,7 +47,7 @@ def catalog(
 @router.get("/courses/{course_id}")
 def course(course_id: str) -> dict:
     try:
-        c = runtime.library.get_course(course_id)
+        c = runtime.library_queries.get_course(course_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _course(c)
@@ -56,7 +56,7 @@ def course(course_id: str) -> dict:
 @router.get("/courses/{course_id}/manifest")
 def manifest(course_id: str, authorization: str | None = Header(default=None)) -> dict:
     try:
-        data = runtime.library.manifest(account_id=_optional_account_id(authorization), course_id=course_id)
+        data = runtime.library_commands.manifest(account_id=_optional_account_id(authorization), course_id=course_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     c = data["course"]; v = data["version"]

@@ -12,7 +12,7 @@ def test_registration_lifecycle_requires_reason_and_blocks_premature_reenrollmen
  from datetime import date
  from app.modules.campus.domain.model import PeriodKind
  admin,inst,app,r,co,s=admitted_student('regdeep');reg=runtime.student_record_repo.registrations(s.id)[0]
- campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);y2=runtime.campus.add_period(admin,inst.id,kind=PeriodKind.ACADEMIC_YEAR,name='2028-2029',starts_on=date(2028,9,1),ends_on=date(2029,7,31));co2=runtime.campus.create_cohort(admin,inst.id,program_unit_id=campaign.program_unit_id,academic_period_id=y2.id,name='Next',level='BAC2');runtime.academic_catalog.bind_cohort(admin,inst.id,campaign.curriculum_id,co2.id)
+ campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);y2=runtime.campus.add_period(admin,inst.id,kind=PeriodKind.ACADEMIC_YEAR,name='2028-2029',starts_on=date(2028,9,1),ends_on=date(2029,7,31));co2=runtime.campus.create_cohort(admin,inst.id,program_unit_id=campaign.program_unit_id,academic_period_id=y2.id,name='Next',level='BAC2');runtime.academic_catalog_commands.bind_cohort(admin,inst.id,campaign.curriculum_id,co2.id)
  with pytest.raises(ValueError,match='previous_registration_must_be_closed'):runtime.student_record_commands.register_academic_year(admin,inst.id,s.id,co2.id)
  with pytest.raises(ValueError,match='reason_required'):runtime.student_record_commands.change_registration_state(admin,inst.id,s.id,reg.id,reg.row_version,'completed','')
  closed=runtime.student_record_commands.change_registration_state(admin,inst.id,s.id,reg.id,reg.row_version,'completed','Annual jury validated progression');assert closed.state.value=='completed'

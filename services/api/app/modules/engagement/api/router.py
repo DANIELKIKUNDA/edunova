@@ -21,28 +21,28 @@ class ActivityBody(BaseModel): day_key:str=Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 @router.get('/preferences')
 def get_preferences(account=Depends(auth)):
-    return runtime.engagement.preferences(account.account_id).__dict__
+    return runtime.engagement_queries.preferences(account.account_id).__dict__
 
 @router.put('/preferences')
 def put_preferences(body:PreferencesBody, account=Depends(auth)):
     try: p=NotificationPreferences(**body.model_dump())
     except ValueError as e: raise HTTPException(422,str(e))
-    return runtime.engagement.update_preferences(account.account_id,p).__dict__
+    return runtime.engagement_commands.update_preferences(account.account_id,p).__dict__
 
 @router.post('/push-devices',status_code=204)
 def register_push(body:PushBody,account=Depends(auth)):
-    try: runtime.engagement.register_push(account.account_id,body.device_id,body.platform,body.token)
+    try: runtime.engagement_commands.register_push(account.account_id,body.device_id,body.platform,body.token)
     except ValueError as e: raise HTTPException(422,str(e))
 
 @router.delete('/push-devices/{device_id}',status_code=204)
 def revoke_push(device_id:str,account=Depends(auth)):
-    runtime.engagement.revoke_push(account.account_id,device_id)
+    runtime.engagement_commands.revoke_push(account.account_id,device_id)
 
 @router.post('/activity')
 def activity(body:ActivityBody,account=Depends(auth)):
-    s=runtime.engagement.record_activity(account.account_id,EngagementDay(**body.model_dump()))
+    s=runtime.engagement_commands.record_activity(account.account_id,EngagementDay(**body.model_dump()))
     return s.__dict__
 
 @router.get('/streak')
 def streak(account=Depends(auth)):
-    return runtime.engagement.streak(account.account_id).__dict__
+    return runtime.engagement_queries.streak(account.account_id).__dict__

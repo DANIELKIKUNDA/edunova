@@ -53,7 +53,7 @@ def _record(r):
 @router.post("/devices", status_code=201)
 def register_device(req: RegisterDeviceRequest, auth: AuthContext = Depends(current_auth)) -> dict:
     try:
-        runtime.sync.register_device(account_id=auth.account_id, registration=DeviceRegistration(**req.model_dump()))
+        runtime.sync_commands.register_device(account_id=auth.account_id, registration=DeviceRegistration(**req.model_dump()))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     runtime.audit.write(actor_id=auth.account_id, action="sync.device.registered", entity_type="sync_device", entity_id=req.device_id, metadata={"platform": req.platform, "app_version": req.app_version})
@@ -72,7 +72,7 @@ def push(req: PushRequest, auth: AuthContext = Depends(current_auth)) -> dict:
         client_modified_at=m.client_modified_at,
     ) for m in req.mutations)
     try:
-        outcomes = runtime.sync.push(account_id=auth.account_id, device_id=req.device_id, mutations=mutations)
+        outcomes = runtime.sync_commands.push(account_id=auth.account_id, device_id=req.device_id, mutations=mutations)
     except ValueError as exc:
         code = str(exc)
         status = 403 if code in {"local_only_entity_cannot_sync", "server_authoritative_entity_cannot_push"} else 422
@@ -95,7 +95,7 @@ def bootstrap(device_id: str = Query(min_length=8, max_length=128), auth: AuthCo
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="sync_rate_limit") from exc
     try:
-        page = runtime.sync.bootstrap(account_id=auth.account_id, device_id=device_id)
+        page = runtime.sync_queries.bootstrap(account_id=auth.account_id, device_id=device_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"changes": [_record(x) for x in page.changes], "next_cursor": page.next_cursor, "has_more": False, "retained_floor": page.retained_floor, "reset_required": False}
@@ -107,7 +107,7 @@ def pull(device_id: str = Query(min_length=8, max_length=128), cursor: int = Que
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="sync_rate_limit") from exc
     try:
-        page = runtime.sync.pull(account_id=auth.account_id, device_id=device_id, cursor=cursor, limit=limit)
+        page = runtime.sync_queries.pull(account_id=auth.account_id, device_id=device_id, cursor=cursor, limit=limit)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
@@ -121,7 +121,7 @@ def pull(device_id: str = Query(min_length=8, max_length=128), cursor: int = Que
 
 @router.get("/devices")
 def devices(auth: AuthContext = Depends(current_auth)) -> dict:
-    rows = runtime.sync.list_devices(account_id=auth.account_id)
+    rows = runtime.sync_queries.list_devices(account_id=auth.account_id)
     return {"devices": [{
         "device_id": d.device_id, "name": d.name, "platform": d.platform, "app_version": d.app_version,
         "acked_cursor": d.acked_cursor, "created_at": d.created_at, "last_seen_at": d.last_seen_at,
@@ -132,7 +132,7 @@ def devices(auth: AuthContext = Depends(current_auth)) -> dict:
 @router.delete("/devices/{device_id}")
 def revoke_device(device_id: str, auth: AuthContext = Depends(current_auth)) -> dict:
     try:
-        runtime.sync.revoke_device(account_id=auth.account_id, device_id=device_id)
+        runtime.sync_commands.revoke_device(account_id=auth.account_id, device_id=device_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     runtime.audit.write(actor_id=auth.account_id, action="sync.device.revoked", entity_type="sync_device", entity_id=device_id)
@@ -142,7 +142,7 @@ def revoke_device(device_id: str, auth: AuthContext = Depends(current_auth)) -> 
 @router.post("/ack")
 def acknowledge(req: AckRequest, auth: AuthContext = Depends(current_auth)) -> dict:
     try:
-        cursor = runtime.sync.acknowledge(account_id=auth.account_id, device_id=req.device_id, cursor=req.cursor)
+        cursor = runtime.sync_commands.acknowledge(account_id=auth.account_id, device_id=req.device_id, cursor=req.cursor)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"acked_cursor": cursor}
@@ -152,7 +152,7 @@ def acknowledge(req: AckRequest, auth: AuthContext = Depends(current_auth)) -> d
 def compact(auth: AuthContext = Depends(current_auth)) -> dict:
     # This endpoint is authenticated and intentionally account-scoped. In production a scheduler
     # can invoke repository maintenance directly for all accounts.
-    return runtime.sync.compact(account_id=auth.account_id)
+    return runtime.sync_commands.compact(account_id=auth.account_id)
 
 
 @router.get("/policy")

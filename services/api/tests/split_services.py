@@ -11,6 +11,22 @@ from app.modules.placements.application.commands import PlacementCommands
 from app.modules.placements.application.queries import PlacementQueries
 from app.modules.research.application.commands import ResearchCommands
 from app.modules.research.application.queries import ResearchQueries
+from app.modules.academic_catalog.application.commands import AcademicCatalogViewCommands
+from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries
+from app.modules.academic_delivery.application.commands import AcademicDeliveryCommands
+from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries
+from app.modules.engagement.application.commands import EngagementCommands
+from app.modules.engagement.application.queries import EngagementQueries
+from app.modules.library.application.commands import LibraryCommands
+from app.modules.library.application.queries import LibraryQueries
+from app.modules.official_documents.application.commands import OfficialDocumentCommands
+from app.modules.official_documents.application.queries import OfficialDocumentQueries
+from app.modules.student_success.application.commands import StudentSuccessCommands
+from app.modules.student_success.application.queries import StudentSuccessQueries
+from app.modules.sync.application.commands import SyncCommands
+from app.modules.sync.application.queries import SyncQueries
+from app.modules.platform_governance.application.commands import PlatformGovernanceCommands
+from app.modules.platform_governance.application.queries import PlatformGovernanceQueries
 
 
 class NoTransaction:
@@ -62,3 +78,43 @@ def research_service(repo, campus, students, now, **kwargs):
     queries = ResearchQueries(repo, campus, students)
     commands = ResearchCommands(repo, queries, campus, students, NoTransaction(), now, **kwargs)
     return _Both(commands, queries)
+
+
+def academic_catalog_service(*args, **kwargs):
+    queries = AcademicCatalogViewQueries(*args, **kwargs)
+    return _Both(AcademicCatalogViewCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def academic_delivery_service(*args, **kwargs):
+    queries = AcademicDeliveryQueries(*args, **kwargs)
+    return _Both(AcademicDeliveryCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def engagement_service(*args, **kwargs):
+    queries = EngagementQueries(*args, **kwargs)
+    return _Both(EngagementCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def library_service(*args, **kwargs):
+    queries = LibraryQueries(*args, **kwargs)
+    return _Both(LibraryCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def official_documents_service(*args, **kwargs):
+    queries = OfficialDocumentQueries(*args, **kwargs)
+    return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def student_success_service(*args, **kwargs):
+    queries = StudentSuccessQueries(*args, **kwargs)
+    return _Both(StudentSuccessCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def sync_service(*args, **kwargs):
+    queries = SyncQueries(*args, **kwargs)
+    return _Both(SyncCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def platform_governance_service(*args, **kwargs):
+    queries = PlatformGovernanceQueries(*args, **kwargs)
+    return _Both(PlatformGovernanceCommands(queries, NoTransaction(), *args, **kwargs), queries)
