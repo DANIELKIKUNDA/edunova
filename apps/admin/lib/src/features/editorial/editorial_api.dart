@@ -105,7 +105,7 @@ extension IngestionStudioApi on EditorialApi{
   Future<Map<String,dynamic>> retryIngestionJob(String id)async=>(await _request('POST','/v1/ingestion/jobs/$id/retry')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> ingestionPreview(String documentId,{int page=1})async=>(await _request('GET','/v1/ingestion/documents/$documentId/preview?page=$page')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> uploadImageBundle(String batchId,String bundleName,List<MapEntry<String,List<int>>> files,{String? idempotencyKey})async{
-    final key=idempotencyKey??'bundle-${_newKey()}';
+    final key=idempotencyKey??'bundle-${EditorialApi._newKey()}';
     Future<http.Response> send() async{
       final uri=Uri.parse('$baseUrl/v1/ingestion/batches/$batchId/image-bundles').replace(queryParameters:{'bundle_name':bundleName});
       final req=http.MultipartRequest('POST',uri);
@@ -118,7 +118,7 @@ extension IngestionStudioApi on EditorialApi{
     final j=_decode(r); if(r.statusCode<200||r.statusCode>=300)throw StudioApiException(r.statusCode,_detail(j)); return j as Map<String,dynamic>;
   }
   Future<Map<String,dynamic>> uploadIngestionFile(String batchId,String filename,List<int> bytes,String contentType,{String? idempotencyKey})async{
-    final key=idempotencyKey??'studio-${_newKey()}';
+    final key=idempotencyKey??'studio-${EditorialApi._newKey()}';
     Future<http.Response> send() async{
       final req=http.MultipartRequest('POST',Uri.parse('$baseUrl/v1/ingestion/batches/$batchId/files'));
       if(_accessToken!=null)req.headers['Authorization']='Bearer $_accessToken';
