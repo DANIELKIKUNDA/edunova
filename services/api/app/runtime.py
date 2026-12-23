@@ -181,11 +181,11 @@ class Runtime:
         self.gradebook_repo = SqlAlchemyGradebookRepository(self.sessions)
         self.gradebook = GradebookService(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, _now, audit=self.audit)
         self.campus_services_repo = SqlCampusServicesRepository(self.sessions)
-        self.campus_services = CampusServicesService(self.campus_services_repo, self.campus_repo, _now, audit=self.audit)
+        self.campus_services = CampusServicesService(self.campus_services_repo, self.campus_access, _now, audit=self.audit)
         self.campus_alumni = CampusAlumniService(
-            SqlCampusAlumniRepository(self.sessions), self.campus_repo, _now, audit=self.audit)
+            SqlCampusAlumniRepository(self.sessions), self.campus_access, _now, audit=self.audit)
         self.physical_library_repo = SqlPhysicalLibraryRepository(self.sessions)
-        self.physical_library = PhysicalLibraryService(self.physical_library_repo, self.campus_repo, _now, audit=self.audit)
+        self.physical_library = PhysicalLibraryService(self.physical_library_repo, self.campus_access, _now, audit=self.audit)
         self.campus_operations_repo = SqlAlchemyCampusOperationsRepository(self.sessions)
         attendance_secret = os.getenv('ATTENDANCE_QR_SECRET')
         if self.production_like and not attendance_secret:
@@ -245,7 +245,7 @@ class Runtime:
         self.webhook_inbox = SqlAlchemyWebhookInbox(self.sessions)
         self.commerce_settlement = SqlAlchemyCommerceSettlement(self.sessions)
         self.commercial_repo = SqlAlchemyCommercialRepository(self.sessions)
-        self.commercial = CommercialService(self.commercial_repo, self.campus_repo, _now, audit=self.audit)
+        self.commercial = CommercialService(self.commercial_repo, self.campus_access, _now, audit=self.audit)
         from app.modules.commerce.application.campus_offers import CampusOfferService
         from app.modules.commerce.infrastructure.campus_sqlalchemy import SqlAlchemyCampusCheckoutUnitOfWork, SqlAlchemyCampusOfferRepository
         self.campus_offers = CampusOfferService(SqlAlchemyCampusOfferRepository(self.sessions), self.platform_governance, _now)
@@ -415,9 +415,9 @@ class Runtime:
         self.research_repo = SqlResearchRepository(self.sessions)
         self.research = ResearchService(self.research_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
         self.student_success_repo = SqlSuccessRepository(self.sessions)
-        self.student_success = StudentSuccessService(self.student_success_repo,self.campus_repo,self.student_record_repo,_now)
+        self.student_success = StudentSuccessService(self.student_success_repo,self.campus_access,self.student_record_repo,_now)
         self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions)
-        self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_repo,self.teaching_repo)
+        self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,self.teaching_repo)
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
         self.service_desk = ServiceDeskService(self.service_desk_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)

@@ -1,7 +1,7 @@
 """Read-only queries that Campus offers to the other contexts."""
 from __future__ import annotations
 
-from app.modules.campus.application.contracts import ActiveMember, CohortRef, MemberRole
+from app.modules.campus.application.contracts import ActiveMember, CohortRef, MemberRole, MemberStatus
 from app.modules.campus.domain.model import InstitutionState, MembershipState
 
 
@@ -19,13 +19,33 @@ class CampusAccessQueries:
         enrollments = self.repository.enrollments_for_student(institution_id, student_id)
         return frozenset(e.cohort_id for e in enrollments if e.active)
 
-    def cohort_student_ids(self, cohort_id: str) -> tuple[str, ...]:
+    def cohort_student_ids(self, cohort_id: str, *, institution_id: str | None = None) -> tuple[str, ...]:
+        """Pass institution_id to keep only the enrollments of that tenant."""
         enrollments = self.repository.enrollments_for_cohort(cohort_id)
-        return tuple(e.student_account_id for e in enrollments if e.active)
+        return tuple(
+            e.student_account_id for e in enrollments
+            if e.active and (institution_id is None or e.institution_id == institution_id)
+        )
 
     def is_institution_active(self, institution_id: str) -> bool:
         institution = self.repository.institution(institution_id)
-        return bool(institution) and institution.state.value == InstitutionState.ACTIVE.value
+        if not institution:
+            return False
+        return getattr(institution.state, "value", institution.state) == InstitutionState.ACTIVE.value
+
+    def institution_exists(self, institution_id: str) -> bool:
+        return bool(self.repository.institution(institution_id))
+
+    def institution_name(self, institution_id: str) -> str | None:
+        institution = self.repository.institution(institution_id)
+        return institution.name if institution else None
+
+    def member_status(self, institution_id: str, account_id: str) -> MemberStatus | None:
+        membership = self.repository.membership(institution_id, account_id)
+        return MemberStatus(membership.state.value) if membership else None
+
+    def active_student_count(self, institution_id: str) -> int:
+        return self.repository.overview(institution_id)["students_active"]
 
     def cohort(self, institution_id: str, cohort_id: str) -> CohortRef | None:
         cohort = self.repository.cohort(institution_id, cohort_id)

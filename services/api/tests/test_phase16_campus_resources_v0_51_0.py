@@ -1,4 +1,5 @@
 """Phase 16 foundation: actual SQL repository, HTTP contract, adversarial RBAC."""
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import pytest
@@ -40,7 +41,7 @@ def setup_phase16():
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     repo = SqlCampusServicesRepository(sessionmaker(bind=engine, expire_on_commit=False))
-    service = CampusServicesService(repo, Memberships(), lambda: NOW)
+    service = CampusServicesService(repo, CampusAccessQueries(Memberships()), lambda: NOW)
     yield service
     engine.dispose()
 
@@ -168,11 +169,11 @@ def test_api_end_to_end_identity_bound(setup_phase16):
 def test_revoked_membership_and_suspended_institution_deny_access(setup_phase16):
     svc = setup_phase16
     r = add(svc)
-    svc.campus.members.pop(('uni-a', 'student'))
+    svc.campus.repository.members.pop(('uni-a', 'student'))
     with pytest.raises(PermissionError, match='membership'):
         book(svc, r)
-    svc.campus.members[('uni-a','student')] = CampusRole.STUDENT
-    svc.campus.institution = lambda i: SimpleNamespace(state=InstitutionState.SUSPENDED)
+    svc.campus.repository.members[('uni-a','student')] = CampusRole.STUDENT
+    svc.campus.repository.institution = lambda i: SimpleNamespace(state=InstitutionState.SUSPENDED)
     with pytest.raises(PermissionError, match='not_active'):
         svc.list_resources('student','uni-a')
     with pytest.raises(PermissionError, match='not_active'):

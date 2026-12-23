@@ -1,3 +1,4 @@
+from app.modules.campus.application.access import CampusAccessQueries
 import pytest
 from app.modules.pedagogical_intelligence.application.service import PedagogicalIntelligenceService
 from app.modules.pedagogical_intelligence.domain.model import LearningSignal
@@ -31,13 +32,13 @@ class Teaching:
  def assignment(self,o,a):return Obj(active=True) if a=='teacher' else None
 
 def test_canonical_report_is_course_scoped_and_explainable():
- s=CanonicalPedagogicalIntelligenceService(Repo(),Campus(),Teaching())
+ s=CanonicalPedagogicalIntelligenceService(Repo(),CampusAccessQueries(Campus()),Teaching())
  r=s.offering_report('teacher','i1','o1')
  assert r['scope']=='curriculum_course' and r['insight']['action']=='reteach_and_check'
  assert r['predictive_model'] is False and 'objective-level' in r['limitations'][0]
 
 def test_canonical_report_rejects_student_access():
- s=CanonicalPedagogicalIntelligenceService(Repo(),Campus('student'),Teaching())
+ s=CanonicalPedagogicalIntelligenceService(Repo(),CampusAccessQueries(Campus('student')),Teaching())
  with pytest.raises(PermissionError):s.offering_report('student','i1','o1')
 
 class ObjectiveRepo(Repo):
@@ -47,16 +48,16 @@ class ObjectiveRepo(Repo):
  def bind_blueprint(self,*a):self.bound=a
 
 def test_objective_report_uses_explicit_question_evidence_only():
- s=CanonicalPedagogicalIntelligenceService(ObjectiveRepo(),Campus(),Teaching());r=s.objective_report('teacher','i1','o1')
+ s=CanonicalPedagogicalIntelligenceService(ObjectiveRepo(),CampusAccessQueries(Campus()),Teaching());r=s.objective_report('teacher','i1','o1')
  assert r['scope']=='learning_objective' and r['objectives'][0]['objective_id']=='lo1'
  assert r['objectives'][0]['insight']['action']=='reteach_and_check' and r['predictive_model'] is False
 
 def test_objective_mapping_management_is_staff_guarded():
- repo=ObjectiveRepo();s=CanonicalPedagogicalIntelligenceService(repo,Campus(),Teaching())
+ repo=ObjectiveRepo();s=CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(Campus()),Teaching())
  assert s.register_objective('teacher','i1','o1','lo1','Objectif')['objective_id']=='lo1'
  assert s.map_question('teacher','i1','o1','lo1','q1')['mapped'] is True
  assert s.bind_blueprint('teacher','i1','o1','b1')['bound'] is True
- with pytest.raises(PermissionError):CanonicalPedagogicalIntelligenceService(repo,Campus('student'),Teaching()).register_objective('student','i1','o1','x','X')
+ with pytest.raises(PermissionError):CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(Campus('student')),Teaching()).register_objective('student','i1','o1','x','X')
 
 
 class TrendRepo(ObjectiveRepo):
@@ -64,13 +65,13 @@ class TrendRepo(ObjectiveRepo):
   return {'timeline':({'blueprint_id':'b1','objective_id':'lo1','objective_title':'Résoudre une équation','assessed_count':10,'mean_score':45.0,'failure_count':7},{'blueprint_id':'b2','objective_id':'lo1','objective_title':'Résoudre une équation','assessed_count':10,'mean_score':68.0,'failure_count':3}), 'recurrent_errors':({'objective_id':'lo1','objective_title':'Résoudre une équation','question_id':'q7','affected_learner_count':5,'interpretation':'recurrent_incorrect_response','diagnosis':False},)}
 
 def test_teacher_dashboard_exposes_descriptive_trends_without_diagnosis():
- r=CanonicalPedagogicalIntelligenceService(TrendRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+ r=CanonicalPedagogicalIntelligenceService(TrendRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
  assert r['scope']=='teacher_dashboard' and r['predictive_model'] is False
  assert len(r['assessment_timeline'])==2 and r['recurrent_errors'][0]['diagnosis'] is False
  assert any('psychometrically' in x for x in r['guardrails'])
 
 def test_teacher_dashboard_is_staff_guarded():
- with pytest.raises(PermissionError):CanonicalPedagogicalIntelligenceService(TrendRepo(),Campus('student'),Teaching()).teaching_dashboard('student','i1','o1')
+ with pytest.raises(PermissionError):CanonicalPedagogicalIntelligenceService(TrendRepo(),CampusAccessQueries(Campus('student')),Teaching()).teaching_dashboard('student','i1','o1')
 
 
 class DashboardRepo(TrendRepo):
@@ -81,14 +82,14 @@ class DashboardRepo(TrendRepo):
   )
 
 def test_teacher_dashboard_prioritizes_explainable_actions():
- r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+ r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
  assert r['summary']['objective_count']==2 and r['summary']['high_priority_count']==1
  assert r['objectives'][0]['objective_id']=='lo-high' and r['objectives'][0]['priority']=='high'
  assert r['priority_actions'][0]['action']=='reteach_and_check'
  assert r['priority_actions'][0]['confidence']=='high'
 
 def test_teacher_dashboard_does_not_turn_normal_objectives_into_actions():
- r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+ r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
  assert all(x['objective_id']!='lo-ok' for x in r['priority_actions'])
  assert r['predictive_model'] is False
 
@@ -101,16 +102,16 @@ class FilteringRepo(DashboardRepo):
   self.allowed_trends=set(allowed_accounts or ());return super().objective_trends(i,o,allowed_accounts)
 
 def test_dashboard_scopes_evidence_to_active_offering_enrollment():
- repo=FilteringRepo();CanonicalPedagogicalIntelligenceService(repo,Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+ repo=FilteringRepo();CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
  assert repo.allowed_signals=={'student1'} and repo.allowed_trends=={'student1'}
 
 def test_teacher_from_other_institution_is_rejected_even_if_assignment_id_collides():
  class WrongTenantTeaching(Teaching):
   def offering(self,i,o):return None
- with pytest.raises(ValueError):CanonicalPedagogicalIntelligenceService(DashboardRepo(),Campus(),WrongTenantTeaching()).teaching_dashboard('teacher','i2','o1')
+ with pytest.raises(ValueError):CanonicalPedagogicalIntelligenceService(DashboardRepo(),CampusAccessQueries(Campus()),WrongTenantTeaching()).teaching_dashboard('teacher','i2','o1')
 
 def test_dashboard_never_exposes_per_learner_identity_fields():
- r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+ r=CanonicalPedagogicalIntelligenceService(DashboardRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
  payload=str(r).lower()
  assert 'student_account_id' not in payload and 'account_id' not in payload and 'attempt_id' not in payload
 
@@ -273,7 +274,7 @@ def test_teacher_dashboard_distinguishes_unassessed_from_watch():
     class MissingEvidenceRepo(DashboardRepo):
         def objective_signals(self,*args,**kw):
             return ({'objective_id':'lo-missing','objective_title':'Not evaluated','learner_count':10,'assessed_count':0,'mean_score':None,'failure_count':0,'attendance_rate':None},)
-    dashboard=CanonicalPedagogicalIntelligenceService(MissingEvidenceRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+    dashboard=CanonicalPedagogicalIntelligenceService(MissingEvidenceRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
     assert dashboard['summary']['watch_count']==0
     assert dashboard['summary']['unassessed_count']==1
     assert dashboard['objectives'][0]['priority']=='unassessed'
@@ -329,7 +330,7 @@ def test_course_report_suppresses_small_cohort_results():
     class SmallCourseRepo(Repo):
         def offering_signal(self,i,o,allowed_accounts=None):
             return {**super().offering_signal(i,o,allowed_accounts),'learner_count':1,'assessed_count':1,'mean_score':20.0,'failure_count':1,'attendance_rate':25.0}
-    report=CanonicalPedagogicalIntelligenceService(SmallCourseRepo(),Campus(),Teaching()).offering_report('teacher','i1','o1')
+    report=CanonicalPedagogicalIntelligenceService(SmallCourseRepo(),CampusAccessQueries(Campus()),Teaching()).offering_report('teacher','i1','o1')
     assert report['signal']['aggregate_suppressed'] is True
     assert report['signal']['mean_score'] is None and report['signal']['attendance_rate'] is None
     assert report['insight']['action']=='collect_more_evidence'
@@ -340,7 +341,7 @@ def test_empty_cohort_dashboard_exposes_no_null_action():
     class EmptyRepo(TrendRepo):
         def objective_signals(self,*args,**kw):
             return ({'objective_id':'lo0','objective_title':'No active students','learner_count':0,'assessed_count':0,'mean_score':None,'failure_count':0,'attendance_rate':None},)
-    report=CanonicalPedagogicalIntelligenceService(EmptyRepo(),Campus(),Teaching()).teaching_dashboard('teacher','i1','o1')
+    report=CanonicalPedagogicalIntelligenceService(EmptyRepo(),CampusAccessQueries(Campus()),Teaching()).teaching_dashboard('teacher','i1','o1')
     assert report['summary']['unassessed_count']==1
     assert report['priority_actions']==()
 
@@ -460,7 +461,7 @@ def test_course_report_roster_is_forwarded_and_empty_roster_is_safe(sql_evidence
     class EmptyCampus(Campus):
         def enrollments_for_cohort(self,c): return ()
     repo=SqlObjectiveEvidenceRepository(sql_evidence)
-    service=CanonicalPedagogicalIntelligenceService(repo,EmptyCampus(),Teaching())
+    service=CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(EmptyCampus()),Teaching())
     report=service.offering_report('teacher','i1','o1')
     assert report['signal']['learner_count']==0 and report['signal']['assessed_count']==0
     assert report['signal']['aggregate_suppressed'] is True
@@ -497,7 +498,7 @@ def test_course_report_filters_active_enrollment_even_with_foreign_records(sql_e
             _published_result('r4','withdrawn',100),
         ]);s.commit()
     report=CanonicalPedagogicalIntelligenceService(
-        SqlObjectiveEvidenceRepository(sql_evidence),TwoEnrollments(),Teaching()
+        SqlObjectiveEvidenceRepository(sql_evidence),CampusAccessQueries(TwoEnrollments()),Teaching()
     ).offering_report('teacher','i1','o1')
     assert report['signal']['learner_count']==3
     assert report['signal']['mean_score']==50
@@ -819,7 +820,7 @@ def test_mapping_confidence_is_not_high_for_retrospective_associations():
                      'mean_score':30,'failure_count':9,'attendance_rate':None,
                      'evidence_integrity':'verified_snapshot_v2',
                      'mapping_provenance':'contains_retrospective_mapping'},)
-    result=CanonicalPedagogicalIntelligenceService(RetroMappingRepo(),Campus(),Teaching()).objective_report('teacher','i1','o1')
+    result=CanonicalPedagogicalIntelligenceService(RetroMappingRepo(),CampusAccessQueries(Campus()),Teaching()).objective_report('teacher','i1','o1')
     assert result['objectives'][0]['insight']['confidence']=='low'
     assert 'cartographie' in result['objectives'][0]['insight']['reason']
 
@@ -922,7 +923,7 @@ def test_reconciliation_requires_staff_auth_before_repo_query():
     class StaffRepo(Repo):
         def gradebook_assessment_reconciliation(self,*a):
             raise AssertionError('must not query sensitive marks for student')
-    obj=CanonicalPedagogicalIntelligenceService(StaffRepo(),Campus('student'),Teaching())
+    obj=CanonicalPedagogicalIntelligenceService(StaffRepo(),CampusAccessQueries(Campus('student')),Teaching())
     with pytest.raises(PermissionError,match='pedintel_teaching_staff_required'):
         obj.gradebook_assessment_reconciliation('student','i1','o1')
 
@@ -932,7 +933,7 @@ def test_reconciliation_staff_endpoint_uses_enrolled_roster():
         def gradebook_assessment_reconciliation(self,i,o,allowed_accounts):
             assert (i,o,allowed_accounts)==('i1','o1',{'student1'})
             return {'status':'suppressed'}
-    out=CanonicalPedagogicalIntelligenceService(SpyRepo(),Campus(),Teaching()).gradebook_assessment_reconciliation('teacher','i1','o1')
+    out=CanonicalPedagogicalIntelligenceService(SpyRepo(),CampusAccessQueries(Campus()),Teaching()).gradebook_assessment_reconciliation('teacher','i1','o1')
     assert out['status']=='suppressed'
 
 

@@ -19,6 +19,13 @@ class MemberRole(StrEnum):
     AUDITOR = "auditor"
 
 
+class MemberStatus(StrEnum):
+    INVITED = "invited"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    REVOKED = "revoked"
+
+
 @dataclass(frozen=True, slots=True)
 class ActiveMember:
     account_id: str

@@ -4,7 +4,7 @@ No parallel calendar or autonomous invitation subsystem is introduced.
 """
 from __future__ import annotations
 import uuid
-from app.modules.campus.domain.model import CampusRole
+from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.service import CampusServicesService
 
 class CampusEventRegistrationService:
@@ -54,7 +54,7 @@ class CampusEventRegistrationService:
 
     def register(self, account, institution, event_id):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_event_auditor_read_only')
         self._visible(account, institution, event_id)
         result = self.repo.join(institution, event_id, account, self.now(),
@@ -64,7 +64,7 @@ class CampusEventRegistrationService:
 
     def cancel(self, account, institution, event_id, expected_version):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_event_auditor_read_only')
         if type(expected_version) is not int or expected_version < 1:
             raise ValueError('campus_event_version_invalid')

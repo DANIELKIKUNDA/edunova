@@ -1,5 +1,8 @@
 from math import isfinite
 from app.modules.pedagogical_intelligence.domain.model import LearningSignal,TeachingInsight,PedagogicalReport
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.pedagogical_intelligence.application.ports import CampusAccess
+
 
 class PedagogicalIntelligenceService:
     """Explainable teaching-support rules. Never diagnoses learners or automates grading."""
@@ -33,26 +36,25 @@ class PedagogicalIntelligenceService:
 
 class CanonicalPedagogicalIntelligenceService:
     """Teacher-facing analysis over canonical published results and closed attendance only."""
-    def __init__(self, repo, campus, teaching): self.repo=repo;self.campus=campus;self.teaching=teaching;self.rules=PedagogicalIntelligenceService()
+    def __init__(self, repo, campus: CampusAccess, teaching): self.repo=repo;self.campus=campus;self.teaching=teaching;self.rules=PedagogicalIntelligenceService()
     def _staff(self, actor, institution_id, offering_id):
-        from app.modules.campus.domain.model import CampusRole,MembershipState
-        m=self.campus.membership(institution_id,actor)
-        if not m or m.state!=MembershipState.ACTIVE: raise PermissionError('pedintel_active_membership_required')
-        if m.role in {CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}: return
-        if m.role == CampusRole.FACULTY_ADMIN:
+        m=self.campus.active_member(institution_id,actor)
+        if not m: raise PermissionError('pedintel_active_membership_required')
+        if m.role in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}: return
+        if m.role == MemberRole.FACULTY_ADMIN:
             # Faculty staff must not open another faculty's pedagogical evidence.
             # Reuse TeachingService's canonical descendant-unit filtering.
             if offering_id not in {off.id for off in self.teaching.my_offerings(actor,institution_id)}:
                 raise PermissionError('pedintel_faculty_scope_forbidden')
             return
         a=self.teaching.assignment(offering_id,actor)
-        if m.role==CampusRole.TEACHER and a and a.active: return
+        if m.role==MemberRole.TEACHER and a and a.active: return
         raise PermissionError('pedintel_teaching_staff_required')
     def offering_report(self, actor, institution_id, offering_id):
         off=self.teaching.offering(institution_id,offering_id)
         if not off: raise ValueError('pedintel_offering_not_found')
         self._staff(actor,institution_id,offering_id)
-        enrolled={e.student_account_id for e in self.campus.enrollments_for_cohort(off.cohort_id) if e.active and e.institution_id==institution_id}
+        enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         x=self.repo.offering_signal(institution_id,offering_id,allowed_accounts=enrolled)
         # Course-level results also require a minimum aggregate cell size.
         if x['learner_count']<3 or x['assessed_count']<3:
@@ -76,7 +78,7 @@ class CanonicalPedagogicalIntelligenceService:
         off=self.teaching.offering(institution_id,offering_id)
         if not off: raise ValueError('pedintel_offering_not_found')
         self._staff(actor,institution_id,offering_id)
-        enrolled={e.student_account_id for e in self.campus.enrollments_for_cohort(off.cohort_id) if e.active and e.institution_id==institution_id}
+        enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         rows=self.repo.objective_signals(institution_id,offering_id,enrolled)
         signals=[]
         for x in rows:
@@ -115,8 +117,7 @@ class CanonicalPedagogicalIntelligenceService:
         off=self.teaching.offering(institution_id,offering_id)
         if not off: raise ValueError('pedintel_offering_not_found')
         self._staff(actor,institution_id,offering_id)
-        enrolled={e.student_account_id for e in self.campus.enrollments_for_cohort(off.cohort_id)
-                  if e.active and e.institution_id==institution_id}
+        enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         return self.repo.gradebook_assessment_reconciliation(institution_id,offering_id,enrolled)
 
     def teaching_dashboard(self, actor, institution_id, offering_id):
@@ -124,7 +125,7 @@ class CanonicalPedagogicalIntelligenceService:
         if not off: raise ValueError('pedintel_offering_not_found')
         self._staff(actor,institution_id,offering_id)
         objective=self.objective_report(actor,institution_id,offering_id)
-        enrolled={e.student_account_id for e in self.campus.enrollments_for_cohort(off.cohort_id) if e.active and e.institution_id==institution_id}
+        enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         trends=self.repo.objective_trends(institution_id,offering_id,enrolled)
         # Trends are descriptive. Different blueprints are not asserted to be psychometrically equivalent.
         objectives=[]

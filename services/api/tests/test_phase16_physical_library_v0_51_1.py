@@ -1,4 +1,5 @@
 """Physical books and lending: positive paths, adversarial tenant/role/version tests."""
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import pytest
@@ -36,7 +37,7 @@ def library():
     engine = create_engine('sqlite://', connect_args={'check_same_thread':False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     repo = SqlPhysicalLibraryRepository(sessionmaker(bind=engine, expire_on_commit=False))
-    service = PhysicalLibraryService(repo, Campus(), lambda: NOW)
+    service = PhysicalLibraryService(repo, CampusAccessQueries(Campus()), lambda: NOW)
     yield service
     engine.dispose()
 
@@ -112,10 +113,10 @@ def test_version_cas_prevents_double_return(library):
 
 def test_membership_revoked_suspended_institution(library):
     _,copy=provision(library)
-    library.campus.members.pop(('a','alice'))
+    library.campus.repository.members.pop(('a','alice'))
     with pytest.raises(PermissionError,match='membership'):
         library.borrow('alice','a',copy_id=copy.id)
-    library.campus.institution=lambda i:SimpleNamespace(state=InstitutionState.SUSPENDED)
+    library.campus.repository.institution=lambda i:SimpleNamespace(state=InstitutionState.SUSPENDED)
     with pytest.raises(PermissionError,match='not_active'):
         library.books('admin','a')
 

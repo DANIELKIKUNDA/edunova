@@ -1,11 +1,12 @@
 """Phase 16: circulation d'ouvrages physiques, RBAC et séparation des tenants."""
 from datetime import timedelta
 from uuid import uuid4
-from app.modules.campus.domain.model import CampusRole, MembershipState, InstitutionState
+from app.modules.campus.application.contracts import MemberRole
+from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.physical_library import PhysicalBook, PhysicalCopy, PhysicalLoan
 
-_ADMINS = frozenset({CampusRole.OWNER, CampusRole.RECTOR, CampusRole.ADMIN, CampusRole.ACADEMIC_ADMIN})
-_READ_ALL = _ADMINS | {CampusRole.AUDITOR}
+_ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
+_READ_ALL = _ADMINS | {MemberRole.AUDITOR}
 # Fixed v1.0 library circulation policy. Tenant-customisable policies remain future work.
 LOAN_DAYS = 21
 MAX_OPEN_LOANS = 3
@@ -14,15 +15,14 @@ RENEWAL_DAYS = 14
 
 
 class PhysicalLibraryService:
-    def __init__(self, repo, campus, now, audit=None):
+    def __init__(self, repo, campus: CampusAccess, now, audit=None):
         self.repo, self.campus, self.now, self.audit = repo, campus, now, audit
 
     def _member(self, account, institution):
-        member = self.campus.membership(institution, account)
-        if member is None or member.state != MembershipState.ACTIVE:
+        member = self.campus.active_member(institution, account)
+        if member is None:
             raise PermissionError('campus_library_active_membership_required')
-        uni = self.campus.institution(institution)
-        if uni is None or uni.state != InstitutionState.ACTIVE:
+        if not self.campus.is_institution_active(institution):
             raise PermissionError('campus_library_institution_not_active')
         return member
 
@@ -90,7 +90,7 @@ class PhysicalLibraryService:
 
     def borrow(self, account, institution, *, copy_id):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_library_auditor_read_only')
         now = self.now()
         loan = PhysicalLoan('libl_' + uuid4().hex, institution, copy_id, account,
@@ -108,13 +108,13 @@ class PhysicalLibraryService:
 
     def eligible_renewal_ids(self, account, institution):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             return frozenset()
         return self.repo.eligible_renewal_ids(institution, account, self.now())
 
     def renew_loan(self, account, institution, *, loan_id, expected_version):
         member = self._member(account, institution)
-        if member.role == CampusRole.AUDITOR:
+        if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_library_auditor_read_only')
         if type(expected_version) is not int or expected_version < 1:
             raise ValueError('campus_library_version_invalid')

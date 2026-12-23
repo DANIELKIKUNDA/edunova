@@ -1,4 +1,5 @@
 """Phase 14 v0.49.11: versioned grade provenance, full-detail reconciliation."""
+from app.modules.campus.application.access import CampusAccessQueries
 from dataclasses import replace
 from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
@@ -190,7 +191,7 @@ class _Teaching:
 
 
 def test_teacher_api_quality_labels_follow_rbac_and_tenant(scoring_database):
-    service=CanonicalPedagogicalIntelligenceService(SqlObjectiveEvidenceRepository(scoring_database),_Campus(),_Teaching())
+    service=CanonicalPedagogicalIntelligenceService(SqlObjectiveEvidenceRepository(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
     report=service.objective_report('teacher','i1','off1')
     assert report['objectives'][0]['evidence_integrity']=='verified_auto_sum'
     dashboard=service.teaching_dashboard('teacher','i1','off1')
@@ -241,7 +242,7 @@ def test_legacy_quality_prevents_false_high_confidence_even_for_large_cohort(sco
         s.commit()
     # Injectable active-roster extension: describe the real 3 learners, not
     # fabricated extra grade rows. A report must visibly warn the teacher.
-    service=CanonicalPedagogicalIntelligenceService(repo,_Campus(),_Teaching())
+    service=CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(_Campus()),_Teaching())
     signal=service.objective_report('teacher','i1','off1')['objectives'][0]
     assert signal['evidence_integrity']=='legacy_unverified'
     assert signal['insight']['confidence']=='low'
@@ -419,7 +420,7 @@ def test_v2_recomputed_digest_cannot_authorize_cross_course_or_bad_points(scorin
 def test_v2_cross_tenant_teacher_and_small_cohort_guardrails(scoring_database):
     _replace_three_v2_results(scoring_database)
     service=CanonicalPedagogicalIntelligenceService(
-        SqlObjectiveEvidenceRepository(scoring_database),_Campus(),_Teaching())
+        SqlObjectiveEvidenceRepository(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
     report=service.objective_report('teacher','i1','off1')
     assert report['objectives'][0]['evidence_integrity']=='verified_snapshot_v2'
     assert 'attempt-' not in str(report) and 'student' not in str(report)
