@@ -1,7 +1,10 @@
 """Read-only queries that Campus offers to the other contexts."""
 from __future__ import annotations
 
-from app.modules.campus.application.contracts import ActiveMember, CohortRef, MemberRole, MemberStatus
+from app.modules.campus.application.contracts import (
+    ActiveMember, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
+    PeriodRef, PeriodType, UnitRef, UnitType,
+)
 from app.modules.campus.domain.model import InstitutionState, MembershipState
 
 
@@ -49,7 +52,10 @@ class CampusAccessQueries:
 
     def cohort(self, institution_id: str, cohort_id: str) -> CohortRef | None:
         cohort = self.repository.cohort(institution_id, cohort_id)
-        return CohortRef(cohort_id, cohort.program_unit_id) if cohort else None
+        if not cohort:
+            return None
+        return CohortRef(cohort_id, cohort.program_unit_id,
+                         getattr(cohort, "academic_period_id", None), getattr(cohort, "active", None))
 
     def period_exists(self, institution_id: str, period_id: str) -> bool:
         return bool(self.repository.period(institution_id, period_id))
@@ -68,3 +74,31 @@ class CampusAccessQueries:
                     seen.add(child)
                     stack.append(child)
         return frozenset(seen)
+
+    def unit(self, institution_id: str, unit_id: str) -> UnitRef | None:
+        unit = self.repository.unit(institution_id, unit_id)
+        if not unit:
+            return None
+        return UnitRef(unit_id, UnitType(unit.kind.value), getattr(unit, "active", True),
+                       getattr(unit, "parent_id", None))
+
+    def period(self, institution_id: str, period_id: str) -> PeriodRef | None:
+        period = self.repository.period(institution_id, period_id)
+        if not period:
+            return None
+        return PeriodRef(getattr(period, "id", period_id), PeriodType(period.kind.value),
+                         getattr(period, "active", True), getattr(period, "parent_id", None),
+                         getattr(period, "starts_on", None), getattr(period, "ends_on", None))
+
+    def institution_profile(self, institution_id: str) -> InstitutionProfile | None:
+        institution = self.repository.institution(institution_id)
+        if not institution:
+            return None
+        return InstitutionProfile(institution.name, institution.legal_name, institution.country_code)
+
+    def active_members(self, institution_id: str) -> tuple[ActiveMember, ...]:
+        return tuple(
+            ActiveMember(m.account_id, MemberRole(m.role.value), getattr(m, "unit_id", None))
+            for m in self.repository.list_members(institution_id)
+            if m.state == MembershipState.ACTIVE
+        )

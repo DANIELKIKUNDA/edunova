@@ -38,7 +38,7 @@ def setup():
  for a,r in [('teach',CampusRole.TEACHER),('stu',CampusRole.STUDENT),('stu2',CampusRole.STUDENT)]:cs.invite_member('owner',i.id,account_id=a,role=r);cs.accept_invitation(a,i.id)
  cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu');cr.enrollments_for_cohort=lambda c:tuple(x for x in cr.e.values() if x.cohort_id==c);cr.enrollments_for_student=lambda i,a:tuple(x for x in cr.e.values() if x.institution_id==i and x.student_account_id==a)
  tr=TeachingRepo();ts=TeachingService(tr,CampusAccessQueries(cr),now);c=ts.create_course('owner',i.id,code='CAR',title='Cardio');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='CAR');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');o=ts.publish_offering('teach',i.id,o.id,1);sess=ts.add_session('teach',i.id,o.id,title='IC',starts_at=clock[0],ends_at=clock[0]+timedelta(hours=2))
- return CampusOperationsService(Repo(),cr,tr,now,secret='test-secret'),i,sess,clock
+ return CampusOperationsService(Repo(),CampusAccessQueries(cr),tr,now,secret='test-secret'),i,sess,clock
 def test_rotating_qr_device_binding_and_replay_control():
  s,i,ts,clock=setup();a=s.create_attendance('teach',i.id,ts.id);a=s.open('teach',i.id,a.id,1);s.bind_device('stu',i.id,'device-12345');token=s.qr_token('teach',i.id,a.id);r=s.scan('stu',i.id,a.id,token,device_id='device-12345');assert r.review==AttendanceReview.CLEAR and r.status==AttendanceStatus.PRESENT
  with pytest.raises(ValueError,match='already'):s.scan('stu',i.id,a.id,token,device_id='device-12345')

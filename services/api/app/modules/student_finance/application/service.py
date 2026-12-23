@@ -1,11 +1,12 @@
 from dataclasses import replace
 from uuid import uuid4
-from app.modules.campus.domain.model import CampusRole,UnitKind
+from app.modules.campus.application.contracts import MemberRole, UnitType
+from app.modules.student_finance.application.ports import CampusAccess
 from app.modules.student_finance.domain.model import *
-FINANCE_WRITE={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN}
-FINANCE_READ=FINANCE_WRITE|{CampusRole.ACADEMIC_ADMIN,CampusRole.AUDITOR}
+FINANCE_WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN}
+FINANCE_READ=FINANCE_WRITE|{MemberRole.ACADEMIC_ADMIN,MemberRole.AUDITOR}
 class StudentFinanceService:
- def __init__(self,repo,campus,campus_repo,student_repo,now,audit=None):self.repo=repo;self.campus=campus;self.campus_repo=campus_repo;self.student_repo=student_repo;self.now=now;self.audit=audit
+ def __init__(self,repo,campus,structure:CampusAccess,student_repo,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.now=now;self.audit=audit
  def _auth(self,a,i,write=True):return self.campus.membership(a,i,FINANCE_WRITE if write else FINANCE_READ)
  def _student(self,i,sid):
   x=self.student_repo.get(sid)
@@ -14,8 +15,8 @@ class StudentFinanceService:
  def _audit(self,a,action,eid,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='student_finance',entity_id=eid,metadata=meta or {})
  def create_schedule(self,a,i,program_unit_id,academic_year_id,name,currency='CDF'):
-  self._auth(a,i);u=self.campus_repo.unit(i,program_unit_id);y=self.campus_repo.period(i,academic_year_id)
-  if not u or u.kind!=UnitKind.PROGRAM or not y or not y.active:raise ValueError('finance_program_year_required')
+  self._auth(a,i);u=self.structure.unit(i,program_unit_id);y=self.structure.period(i,academic_year_id)
+  if not u or u.kind!=UnitType.PROGRAM or not y or not y.active:raise ValueError('finance_program_year_required')
   if currency not in {'CDF','USD'}:raise ValueError('finance_currency_unsupported')
   x=FeeSchedule(uuid4().hex,i,program_unit_id,academic_year_id,name.strip(),currency,ScheduleState.DRAFT,1,a,self.now(),None);self.repo.save_schedule(x);return x
  def add_fee(self,a,i,schedule_id,code,label,amount_minor,due_on=None,mandatory=True,installment_no=1):
@@ -41,7 +42,7 @@ class StudentFinanceService:
    c=StudentCharge(uuid4().hex,i,student_id,registration_id,f.id,f.code,f.label,f.amount_minor,0,s.currency,f.due_on,ChargeState.OPEN,self.now());self.repo.add_charge(c);self.repo.add_ledger(LedgerEntry(uuid4().hex,i,student_id,TxKind.CHARGE,f.amount_minor,s.currency,'CHG-'+c.id,c.id,a,f.label,self.now()));out.append(c)
   return tuple(out)
  def statement(self,a,i,student_id):
-  st=self._student(i,student_id);m=self.campus_repo.membership(i,a)
+  st=self._student(i,student_id)
   if a!=st.account_id:self._auth(a,i,False)
   charges=self.repo.charges(student_id);ledger=self.repo.ledger(student_id);currencies=sorted({x.currency for x in ledger});balances={};debits_by={};credits_by={}
   for cur in currencies:

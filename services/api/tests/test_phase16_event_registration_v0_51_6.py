@@ -55,7 +55,7 @@ def campus_events():
     sf = sessionmaker(bind=engine, expire_on_commit=False)
     campus = TenantCampus()
     ops_repo = SqlAlchemyCampusOperationsRepository(sf)
-    calendar = CampusOperationsService(ops_repo, campus, SimpleNamespace(), lambda: NOW)
+    calendar = CampusOperationsService(ops_repo, CampusAccessQueries(campus), SimpleNamespace(), lambda: NOW)
     campus_services = CampusServicesService(SqlCampusServicesRepository(sf), CampusAccessQueries(campus), lambda: NOW)
     repo = SqlCampusEventRegistrationRepository(sf)
     svc = CampusEventRegistrationService(repo, campus_services, calendar, lambda: NOW)

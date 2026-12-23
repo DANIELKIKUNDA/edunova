@@ -2,17 +2,18 @@ from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.academic_catalog.domain.model import *
-from app.modules.campus.domain.model import UnitKind,PeriodKind,CampusRole
-WRITE={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}
+from app.modules.campus.application.contracts import MemberRole, PeriodType, UnitType
+from app.modules.academic_catalog.application.ports import CampusAccess
+WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}
 class AcademicCatalogService:
- def __init__(self,repo,campus,campus_repo,source_catalog,now,audit=None):self.repo=repo;self.campus=campus;self.campus_repo=campus_repo;self.source=source_catalog;self.now=now;self.audit=audit
+ def __init__(self,repo,campus,structure:CampusAccess,source_catalog,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
  def _auth(self,a,i):return self.campus.membership(a,i,WRITE)
  def _audit(self,a,action,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='academic_curriculum',entity_id=id,metadata=meta or {})
  def create(self,a,i,*,program_unit_id,effective_academic_year_id,code,title,version=1,source_catalog_id=None):
-  self._auth(a,i);p=self.campus_repo.unit(i,program_unit_id);y=self.campus_repo.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
-  if not p or p.kind!=UnitKind.PROGRAM or not p.active:raise ValueError('academic_catalog_active_program_required')
-  if not y or y.kind!=PeriodKind.ACADEMIC_YEAR or not y.active:raise ValueError('academic_catalog_active_year_required')
+  self._auth(a,i);p=self.structure.unit(i,program_unit_id);y=self.structure.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
+  if not p or p.kind!=UnitType.PROGRAM or not p.active:raise ValueError('academic_catalog_active_program_required')
+  if not y or y.kind!=PeriodType.ACADEMIC_YEAR or not y.active:raise ValueError('academic_catalog_active_year_required')
   if version<1:raise ValueError('academic_catalog_invalid_version')
   if not code or not title:raise ValueError('academic_catalog_identity_required')
   if any(x.version==version for x in self.repo.list_curricula(i,program_unit_id)):raise ValueError('academic_catalog_version_exists')
@@ -87,7 +88,7 @@ class AcademicCatalogService:
   if x.state!=CurriculumState.PUBLISHED:raise ValueError('academic_catalog_not_published')
   y=replace(x,state=CurriculumState.RETIRED,row_version=x.row_version+1,retired_at=self.now());self.repo.save_curriculum(y,x.row_version);self._audit(a,'academic.curriculum.retired',cid);return y
  def bind_cohort(self,a,i,cid,cohort_id):
-  self._auth(a,i);x=self.repo.curriculum(i,cid);co=self.campus_repo.cohort(i,cohort_id)
+  self._auth(a,i);x=self.repo.curriculum(i,cid);co=self.structure.cohort(i,cohort_id)
   if not x or x.state!=CurriculumState.PUBLISHED:raise ValueError('academic_catalog_published_required')
   if not co or not co.active or co.program_unit_id!=x.program_unit_id:raise ValueError('academic_catalog_compatible_cohort_required')
   if self.repo.binding_for_cohort(i,cohort_id):raise ValueError('academic_catalog_cohort_already_bound')

@@ -226,7 +226,7 @@ def test_finance_external_reference_cannot_be_reused_for_another_student():
     finance = StudentFinanceService(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
@@ -262,7 +262,7 @@ def test_finance_external_reference_replay_returns_matching_receipt():
     finance = StudentFinanceService(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
@@ -328,7 +328,7 @@ def test_reversed_receipt_cannot_satisfy_provider_replay():
     finance = StudentFinanceService(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )
@@ -364,7 +364,7 @@ def test_fallback_finance_payment_does_not_post_against_voided_charge():
     finance = StudentFinanceService(
         repo=repo,
         campus=Mock(),
-        campus_repo=Mock(),
+        structure=Mock(),
         student_repo=student_repo,
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
     )

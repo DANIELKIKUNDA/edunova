@@ -1,3 +1,4 @@
+from app.modules.campus.application.access import CampusAccessQueries
 from datetime import UTC,datetime,date
 from types import SimpleNamespace
 import pytest
@@ -29,7 +30,7 @@ class Students:
  def by_account(self,i,a):return self.student if a=='student' and i=='inst' else None
  def registrations(self,s):return (AcademicRegistration('reg','stu','inst','year','cohort','cur',RegistrationState.ENROLLED,'admin',NOW,1),)
 def service():
- r=Repo();st=Students();return AcademicDeliveryService(r,Campus(),Teaching(),Academic(),st,lambda:NOW),r
+ r=Repo();st=Students();return AcademicDeliveryService(r,CampusAccessQueries(Campus()),Teaching(),Academic(),st,lambda:NOW),r
 
 def test_offering_is_bound_to_published_cohort_curriculum_course():
  s,r=service();x=s.bind_offering('admin','inst','off','cc');assert x.curriculum_id=='cur' and x.curriculum_course_id=='cc';assert s.bind_offering('admin','inst','off','cc').id==x.id

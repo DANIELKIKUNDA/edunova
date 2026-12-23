@@ -171,7 +171,7 @@ class Runtime:
         from app.modules.campus.application.access import CampusAccessQueries
         self.campus_access = CampusAccessQueries(self.campus_repo)
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
-        self.academic_catalog = AcademicCatalogService(self.academic_catalog_repo, self.campus, self.campus_repo, CurriculumCatalogService(), _now, audit=self.audit)
+        self.academic_catalog = AcademicCatalogService(self.academic_catalog_repo, self.campus, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
         self.admissions_catalog_repo = SqlAdmissionsCatalogRepository(self.sessions)
         self.admissions_catalog = AdmissionsCatalogService(self.admissions_catalog_repo, self.campus, self.campus_repo, self.academic_catalog_repo, _now, audit=self.audit)
         self.teaching_repo = SqlAlchemyTeachingRepository(self.sessions)
@@ -193,7 +193,7 @@ class Runtime:
         proximity_secret = os.getenv('ATTENDANCE_PROXIMITY_SECRET')
         if self.production_like and not proximity_secret:
             raise RuntimeError('ATTENDANCE_PROXIMITY_SECRET is mandatory in production')
-        self.campus_operations = CampusOperationsService(self.campus_operations_repo, self.campus_repo, self.teaching_repo, _now, audit=self.audit, secret=attendance_secret, proximity_secret=proximity_secret)
+        self.campus_operations = CampusOperationsService(self.campus_operations_repo, self.campus_access, self.teaching_repo, _now, audit=self.audit, secret=attendance_secret, proximity_secret=proximity_secret)
         self.campus_event_registration_repo = SqlCampusEventRegistrationRepository(self.sessions)
         self.campus_events = CampusEventRegistrationService(
             self.campus_event_registration_repo, self.campus_services,
@@ -201,7 +201,7 @@ class Runtime:
         self.campus_alerts = CampusAlertsService(
             SqlCampusAlertsRepository(self.sessions), self.campus_services, _now)
         self.institutional_analytics_repo = SqlAlchemyInstitutionalAnalyticsRepository(self.sessions)
-        self.institutional_analytics = InstitutionalAnalyticsService(self.institutional_analytics_repo, self.campus_repo, self.teaching_repo, audit=self.audit)
+        self.institutional_analytics = InstitutionalAnalyticsService(self.institutional_analytics_repo, self.campus_access, self.teaching_repo, audit=self.audit)
         self.trust_governance_repo = SqlTrustGovernanceRepository(self.sessions)
         mfa_key = os.getenv('MFA_ENCRYPTION_KEY')
         if self.production_like and not mfa_key:
@@ -409,7 +409,7 @@ class Runtime:
         self.admission_center.catalog = self.admissions_catalog_repo
         self.student_record_repo = SqlStudentRecordRepository(self.sessions)
         self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions)
-        self.academic_delivery = AcademicDeliveryService(self.academic_delivery_repo, self.campus_repo, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
+        self.academic_delivery = AcademicDeliveryService(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
         self.placement_repo = SqlPlacementRepository(self.sessions)
         self.placements = PlacementService(self.placement_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
         self.research_repo = SqlResearchRepository(self.sessions)
@@ -422,7 +422,7 @@ class Runtime:
         self.service_desk = ServiceDeskService(self.service_desk_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)
         self.jury_repo = SqlJuryRepository(self.sessions)
-        self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk,self.campus_repo,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk,self.campus_access,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
         self.jury = JuryService(self.jury_repo,self.campus_access,self.student_record_repo,_now,audit=self.audit,academic=self.academic_catalog_repo)
         self.gradebook.delivery = self.academic_delivery
         self.campus_operations.delivery = self.academic_delivery
@@ -449,7 +449,7 @@ class Runtime:
         grading_provider = pick_grading_provider(providers, profiles) if ai_grading_on else None
         self.assignments.ai_grader = LlmGradingAssistant(grading_provider) if grading_provider else None
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
-        self.student_finance = StudentFinanceService(self.student_finance_repo, self.campus, self.campus_repo, self.student_record_repo, _now, audit=self.audit)
+        self.student_finance = StudentFinanceService(self.student_finance_repo, self.campus, self.campus_access, self.student_record_repo, _now, audit=self.audit)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.
