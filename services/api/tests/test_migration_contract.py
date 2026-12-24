@@ -52,6 +52,7 @@ from app.shared.infrastructure import idempotency as request_idempotency  # noqa
 from app.modules.payment_gateway.infrastructure import sqlalchemy_repo as payment_gateway_sqlalchemy  # noqa: F401
 from app.modules.pedagogical_intelligence import infrastructure as pedagogical_intelligence_sqlalchemy  # noqa: F401
 from app.shared.infrastructure import audit as audit_sqlalchemy  # noqa: F401
+from app.modules.contributions.infrastructure import sqlalchemy_repo as contributions_sqlalchemy  # noqa: F401
 
 
 CREATE_TABLE = re.compile(r"CREATE TABLE(?: IF NOT EXISTS)?\s+([a-zA-Z0-9_]+)", re.I)
@@ -161,6 +162,7 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0098_campus_commercial_offers_v0_53_14.sql",
         "0099_campus_paid_orders_v0_53_15.sql",
         "0100_request_idempotency_v0_53_16.sql",
+        "0101_shared_papers_v0_57_13.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

@@ -30,6 +30,7 @@ from app.modules.learning_experience.api.router import router as learning_experi
 from app.modules.adaptive_learning.api.router import router as adaptive_learning_router
 from app.modules.study_orchestration.api.router import router as study_orchestration_router
 from app.modules.assessment.api.router import router as assessment_router
+from app.modules.contributions.api.router import router as contributions_router
 from app.modules.remediation.api.router import router as remediation_router
 from app.modules.knowledge_graph.api.router import router as knowledge_graph_router
 from app.modules.tutor.api.router import router as tutor_router
@@ -129,6 +130,7 @@ app.include_router(adaptive_learning_router, prefix="/v1/adaptive-learning", tag
 app.include_router(study_orchestration_router, prefix="/v1/study-planner", tags=["study-planner"])
 
 app.include_router(assessment_router, prefix="/v1/assessment", tags=["assessment"])
+app.include_router(contributions_router, prefix="/v1/contributions", tags=["contributions"])
 app.include_router(remediation_router, prefix="/v1/remediation", tags=["remediation"])
 
 app.include_router(knowledge_graph_router, prefix="/v1/knowledge-graph", tags=["knowledge-graph"])
