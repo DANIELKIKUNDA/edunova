@@ -11,6 +11,12 @@ abstract final class EduNovaTheme {
       surface: Colors.white,
       tertiary: EduNovaColors.accent,
       error: EduNovaColors.danger,
+    ).copyWith(
+      // Pale containers: icons and text placed on them stay readable.
+      primaryContainer: const Color(0xFFDCE8FF),
+      onPrimaryContainer: const Color(0xFF0A2A66),
+      secondaryContainer: const Color(0xFFE3F1FF),
+      onSecondaryContainer: const Color(0xFF0A2A66),
     );
     return _build(scheme, EduNovaColors.canvas);
   }
@@ -23,6 +29,12 @@ abstract final class EduNovaTheme {
       surface: EduNovaColors.darkSurface,
       tertiary: EduNovaColors.accent,
       error: EduNovaColors.danger,
+    ).copyWith(
+      // Pale containers: icons and text placed on them stay readable.
+      primaryContainer: const Color(0xFF17376E),
+      onPrimaryContainer: const Color(0xFFDCE8FF),
+      secondaryContainer: const Color(0xFF15324F),
+      onSecondaryContainer: const Color(0xFFD6EBFF),
     );
     return _build(scheme, EduNovaColors.darkCanvas);
   }
