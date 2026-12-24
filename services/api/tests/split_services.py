@@ -135,3 +135,62 @@ def success_repo(sf):
     from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
     from app.modules.student_success.infrastructure.sqlalchemy_repo import SqlSuccessRepository
     return SqlSuccessRepository(sf, SqlAcademicDeliveryReads(sf), SqlAttendanceReads(sf))
+
+
+def campus_services_repo(sf):
+    from app.modules.campus_operations.infrastructure.read_queries import SqlCalendarAdapter
+    from app.modules.campus_services.infrastructure.sqlalchemy_repo import SqlCampusServicesRepository
+    from app.modules.teaching.infrastructure.read_queries import SqlTeachingSessionReads
+    return SqlCampusServicesRepository(sf, SqlCalendarAdapter(sf), SqlTeachingSessionReads(sf))
+
+
+def event_registration_repo(sf):
+    from app.modules.campus_operations.infrastructure.read_queries import SqlCalendarAdapter
+    from app.modules.campus_services.infrastructure.event_registration_repo import SqlCampusEventRegistrationRepository
+    return SqlCampusEventRegistrationRepository(sf, SqlCalendarAdapter(sf))
+
+
+def campus_alerts_repo(sf):
+    from app.modules.campus_operations.infrastructure.read_queries import SqlCalendarAdapter
+    from app.modules.campus_services.infrastructure.campus_alerts_repo import SqlCampusAlertsRepository
+    return SqlCampusAlertsRepository(sf, SqlCalendarAdapter(sf))
+
+
+def official_document_repo(sf):
+    from app.modules.official_documents.infrastructure.sqlalchemy_repo import SqlOfficialDocumentRepository
+    from app.modules.service_desk.infrastructure.fulfilment import SqlRequestFulfilment
+    return SqlOfficialDocumentRepository(sf, SqlRequestFulfilment())
+
+
+def academic_delivery_repo(sf):
+    from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import SqlAcademicDeliveryRepository
+    from app.modules.student_records.infrastructure.registration_adapter import SqlCourseRegistrationAdapter
+    return SqlAcademicDeliveryRepository(sf, SqlCourseRegistrationAdapter(sf))
+
+
+def institutional_analytics_repo(sf):
+    from app.modules.assessment.infrastructure.read_queries import SqlAssessmentReads
+    from app.modules.assignments.infrastructure.read_queries import SqlAssignmentReads
+    from app.modules.campus.infrastructure.read_queries import SqlCampusReads
+    from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
+    from app.modules.gradebook.infrastructure.read_queries import SqlGradebookReads
+    from app.modules.institutional_analytics.infrastructure.sqlalchemy_repo import (
+        SqlAlchemyInstitutionalAnalyticsRepository)
+    from app.modules.knowledge_graph.infrastructure.read_queries import SqlKnowledgeGraphReads
+    from app.modules.teaching.infrastructure.read_queries import SqlTeachingReads
+    return SqlAlchemyInstitutionalAnalyticsRepository(
+        sf, SqlCampusReads(sf), SqlTeachingReads(sf), SqlAssignmentReads(sf), SqlGradebookReads(sf),
+        SqlAttendanceReads(sf), SqlAssessmentReads(sf), SqlKnowledgeGraphReads(sf))
+
+
+def institution_control_repo(sf):
+    from app.modules.campus.infrastructure.read_queries import SqlCampusPlatformAdapter
+    from app.modules.platform_governance.infrastructure.institution_registry import InstitutionControlRepository
+    return InstitutionControlRepository(sf, SqlCampusPlatformAdapter(sf))
+
+
+def central_operations_repo(sf):
+    from app.modules.campus.infrastructure.read_queries import SqlCampusPlatformAdapter
+    from app.modules.identity.infrastructure.read_queries import SqlAccountStatusReads
+    from app.modules.platform_governance.infrastructure.central_operations import CentralOperationsRepository
+    return CentralOperationsRepository(sf, SqlCampusPlatformAdapter(sf), SqlAccountStatusReads())

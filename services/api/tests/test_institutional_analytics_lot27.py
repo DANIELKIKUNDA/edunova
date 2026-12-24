@@ -18,6 +18,8 @@ from app.modules.assignments.application.service import AssignmentService
 from split_services import gradebook_service
 from app.modules.campus_operations.application.service import CampusOperationsService
 
+from split_services import institutional_analytics_repo
+
 NOW=datetime(2026,9,26,8,tzinfo=UTC)
 def clock():return NOW
 
@@ -25,7 +27,7 @@ def env():
  e=create_engine('sqlite+pysqlite:///:memory:');Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False)
  c=SqlAlchemyCampusRepository(sf);t=SqlAlchemyTeachingRepository(sf);a=SqlAlchemyAssignmentRepository(sf);g=SqlAlchemyGradebookRepository(sf);o=SqlAlchemyCampusOperationsRepository(sf)
  cs=CampusService(c,clock);ts=TeachingService(t,CampusAccessQueries(c),clock);ass=AssignmentService(a,CampusAccessQueries(c),t,clock);gs=gradebook_service(g,CampusAccessQueries(c),t,a,clock);ops=CampusOperationsService(o,CampusAccessQueries(c),t,clock,secret='q'*32,proximity_secret='p'*32)
- ia=InstitutionalAnalyticsService(SqlAlchemyInstitutionalAnalyticsRepository(sf),CampusAccessQueries(c),t)
+ ia=InstitutionalAnalyticsService(institutional_analytics_repo(sf),CampusAccessQueries(c),t)
  return cs,ts,ass,gs,ops,ia
 
 def seed():

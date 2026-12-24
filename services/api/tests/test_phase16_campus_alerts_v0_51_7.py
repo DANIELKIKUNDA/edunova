@@ -19,8 +19,10 @@ from app.modules.campus_services.infrastructure.physical_library_repo import Sql
 from test_phase16_campus_resources_v0_51_0 import setup_phase16, add, book, NOW
 
 
+from split_services import campus_alerts_repo
+
 def feed(svc, current=NOW):
-    return CampusAlertsService(SqlCampusAlertsRepository(svc.repo.sf), svc, lambda: current)
+    return CampusAlertsService(campus_alerts_repo(svc.repo.sf), svc, lambda: current)
 
 
 def checkout(svc, *, borrower='student', university='uni-a', barcode='A-1'):

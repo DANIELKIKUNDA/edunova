@@ -2,6 +2,7 @@ from pathlib import Path
 R=Path(__file__).resolve().parents[1]
 svc=(R/'services/api/app/modules/institutional_analytics/application/service.py').read_text()
 repo=(R/'services/api/app/modules/institutional_analytics/infrastructure/sqlalchemy_repo.py').read_text()
+graph=(R/'services/api/app/modules/knowledge_graph/infrastructure/read_queries.py').read_text()
 api=(R/'services/api/app/modules/institutional_analytics/api/router.py').read_text()
 tests=(R/'services/api/tests/test_institutional_analytics_lot27.py').read_text()
 checks=[
@@ -9,7 +10,7 @@ checks=[
  'unit_dashboard' in svc and 'snapshot_for_unit' in repo,
  'sha256' in repo and 'save_immutable_snapshot' in repo,
  'pedagogical_intelligence' in svc and 'by_bloom' in repo,
- 'NodeRow' in repo and 'published_concepts' in repo,
+ 'NodeRow' in graph and "NodeRow.state == 'published'" in graph and 'self.knowledge.published_concepts(' in repo,
  'executive_report' in svc and 'contract_version' in svc,
  'automatic_judgement' in svc,
  "'personal_tutor':False" in svc and "'private_documents':False" in svc,

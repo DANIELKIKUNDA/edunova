@@ -3,8 +3,7 @@ from sqlalchemy import String, DateTime, UniqueConstraint, select, update, Float
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
-from app.modules.student_records.infrastructure.sqlalchemy_repo import StudentCourseRegistrationRow
-from app.modules.student_records.application.contracts import StudentCourseRegistration, CourseRegistrationState
+from app.modules.student_records.application.registration_ports import CourseRegistrationPort
 
 class OfferingCurriculumLinkRow(Base):
     __tablename__ = 'academic_delivery_offering_links'
@@ -37,7 +36,7 @@ class PublishedCourseResultRow(Base):
     published_at: Mapped[object] = mapped_column(DateTime(timezone=True), index=True)
 
 class SqlAcademicDeliveryRepository:
-    def __init__(self, sf): self.sf = sf
+    def __init__(self, sf, registrations: CourseRegistrationPort): self.sf = sf; self.registrations = registrations
     def _x(self, r): return OfferingCurriculumLink(r.id,r.institution_id,r.offering_id,r.curriculum_id,r.curriculum_course_id,r.cohort_id,r.bound_by,r.bound_at)
     def link_for_offering(self, institution_id, offering_id):
         with self.sf() as s:
@@ -52,15 +51,10 @@ class SqlAcademicDeliveryRepository:
             else:s.add(OfferingCurriculumLinkRow(**asdict(x)))
             s.commit()
     def course_registration(self, student_id, curriculum_course_id):
-        with self.sf() as s:
-            r=s.scalar(select(StudentCourseRegistrationRow).where(StudentCourseRegistrationRow.student_id==student_id,StudentCourseRegistrationRow.curriculum_course_id==curriculum_course_id))
-            if not r:return None
-            return StudentCourseRegistration(r.id,r.registration_id,r.student_id,r.curriculum_course_id,r.semester,r.course_code,r.course_title,float(r.credits) if r.credits is not None else None,CourseRegistrationState(r.state),r.created_at)
+        return self.registrations.course_registration(student_id, curriculum_course_id)
     def set_course_registration_state(self, registration_id, state):
-        with self.sf() as s:
-            r=s.execute(update(StudentCourseRegistrationRow).where(StudentCourseRegistrationRow.id==registration_id).values(state=state.value))
-            if r.rowcount!=1:s.rollback();raise ValueError('academic_delivery_course_registration_not_found')
-            s.commit()
+        if not self.registrations.set_course_registration_state(registration_id, state):
+            raise ValueError('academic_delivery_course_registration_not_found')
     def _result(self, r):
         return PublishedCourseResult(r.id,r.institution_id,r.student_id,r.student_account_id,r.course_registration_id,r.curriculum_course_id,r.offering_id,r.gradebook_id,r.percent,r.passed,r.evidence_hash,r.published_by,r.published_at)
     def save_published_result(self, x):

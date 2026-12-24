@@ -1,6 +1,7 @@
 from sqlalchemy import String,DateTime,LargeBinary,ForeignKey,select,UniqueConstraint,update
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
+from app.modules.service_desk.application.fulfilment_ports import RequestFulfilment
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate,TemplateState
 class OfficialDocumentRow(Base):
  __tablename__='official_documents'
@@ -37,7 +38,7 @@ class OfficialDocumentTemplateRow(Base):
 def convert(r):
  return OfficialDocument(r.id,r.institution_id,r.student_id,r.service_request_id,r.serial_number,r.kind,r.title,r.sha256_hex,r.pdf_bytes,r.verification_token_hash,DocumentState(r.state),r.issued_by,r.issued_at,r.revoked_by,r.revoked_at,r.revocation_reason,r.source_evidence_hash,r.source_jury_outcome_id,r.replaces_document_id,r.issuer_name,r.issuer_legal_name,r.issuer_country_code,r.template_version) if r else None
 class SqlOfficialDocumentRepository:
- def __init__(self,sf):self.sf=sf
+ def __init__(self,sf,fulfilment:RequestFulfilment):self.sf=sf;self.fulfilment=fulfilment
  def get(self,i,d):
   with self.sf() as s:return convert(s.scalar(select(OfficialDocumentRow).where(OfficialDocumentRow.institution_id==i,OfficialDocumentRow.id==d)))
  def by_request(self,i,r):
@@ -45,11 +46,9 @@ class SqlOfficialDocumentRepository:
  def by_token_hash(self,h):
   with self.sf() as s:return convert(s.scalar(select(OfficialDocumentRow).where(OfficialDocumentRow.verification_token_hash==h)))
  def issue_with_fulfillment(self,doc,request,expected,event,document_event=None):
-  from app.modules.service_desk.infrastructure.sqlalchemy_repo import ServiceRequestRow,RequestEventRow
   with self.sf() as s:
-   q=s.execute(update(ServiceRequestRow).where(ServiceRequestRow.id==request.id,ServiceRequestRow.institution_id==request.institution_id,ServiceRequestRow.version==expected,ServiceRequestRow.state=='approved').values(state='fulfilled',output_document_ref=doc.id,output_sha256=doc.sha256_hex,version=request.version,updated_at=request.updated_at))
-   if q.rowcount!=1:raise ValueError('official_document_request_concurrent_change')
-   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.add(RequestEventRow(**event.__dict__));
+   if not self.fulfilment.fulfil(s,request=request,expected_version=expected,output_ref=doc.id,output_sha256=doc.sha256_hex,event=event):raise ValueError('official_document_request_concurrent_change')
+   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));
    if document_event:s.add(OfficialDocumentEventRow(**document_event.__dict__))
    s.commit()
  def revoke(self,i,d,actor,reason,now,event=None):
@@ -72,13 +71,11 @@ class SqlOfficialDocumentRepository:
    s.execute(update(OfficialDocumentTemplateRow).where(OfficialDocumentTemplateRow.institution_id==i,OfficialDocumentTemplateRow.kind==row.kind,OfficialDocumentTemplateRow.state=='published').values(state='retired',retired_by=actor,retired_at=now))
    row.state='published';row.published_by=actor;row.published_at=now;s.commit()
  def replace_with_fulfillment(self,doc,request,expected,event,document_event,original_id,actor,reason,now):
-  from app.modules.service_desk.infrastructure.sqlalchemy_repo import ServiceRequestRow,RequestEventRow
   with self.sf() as s:
-   q=s.execute(update(ServiceRequestRow).where(ServiceRequestRow.id==request.id,ServiceRequestRow.institution_id==request.institution_id,ServiceRequestRow.version==expected,ServiceRequestRow.state=='approved').values(state='fulfilled',output_document_ref=doc.id,output_sha256=doc.sha256_hex,version=request.version,updated_at=request.updated_at))
-   if q.rowcount!=1:raise ValueError('official_document_request_concurrent_change')
+   if not self.fulfilment.fulfil(s,request=request,expected_version=expected,output_ref=doc.id,output_sha256=doc.sha256_hex,event=event):raise ValueError('official_document_request_concurrent_change')
    q=s.execute(update(OfficialDocumentRow).where(OfficialDocumentRow.institution_id==doc.institution_id,OfficialDocumentRow.id==original_id,OfficialDocumentRow.state=='issued').values(state='revoked',revoked_by=actor,revoked_at=now,revocation_reason=reason))
    if q.rowcount!=1:raise ValueError('official_document_replacement_source_not_active')
-   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.add(RequestEventRow(**event.__dict__));s.add(OfficialDocumentEventRow(**document_event.__dict__));s.add(OfficialDocumentEventRow(id=__import__('uuid').uuid4().hex,institution_id=doc.institution_id,document_id=original_id,actor_id=actor,event_type='superseded',reason=reason,created_at=now));s.commit()
+   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.add(OfficialDocumentEventRow(**document_event.__dict__));s.add(OfficialDocumentEventRow(id=__import__('uuid').uuid4().hex,institution_id=doc.institution_id,document_id=original_id,actor_id=actor,event_type='superseded',reason=reason,created_at=now));s.commit()
  def events(self,i,d):
   with self.sf() as s:
    rows=s.scalars(select(OfficialDocumentEventRow).where(OfficialDocumentEventRow.institution_id==i,OfficialDocumentEventRow.document_id==d).order_by(OfficialDocumentEventRow.created_at,OfficialDocumentEventRow.id)).all()

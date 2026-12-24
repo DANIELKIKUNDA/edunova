@@ -9,12 +9,13 @@ from sqlalchemy import select
 from app.modules.campus_services.infrastructure.physical_library_repo import PhysicalLoanRow
 from app.modules.campus_services.infrastructure.sqlalchemy_repo import CampusBookingRow
 from app.modules.campus_services.infrastructure.event_registration_repo import CampusEventRegistrationRow
-from app.modules.campus_operations.infrastructure.sqlalchemy_repo import CalendarEventRow
+from app.modules.campus_operations.application.read_ports import CalendarPort
 
 
 class SqlCampusAlertsRepository:
-    def __init__(self, sf):
+    def __init__(self, sf, calendar: CalendarPort):
         self.sf = sf
+        self.calendar = calendar
 
     def evidence(self, institution: str, account: str):
         with self.sf() as s:
@@ -29,16 +30,14 @@ class SqlCampusAlertsRepository:
                 CampusBookingRow.state == 'cancelled',
                 CampusBookingRow.cancellation_reason == 'resource_maintenance')
                 .order_by(CampusBookingRow.updated_at.desc()).limit(100)).all()
-            events = s.execute(select(CampusEventRegistrationRow, CalendarEventRow).join(
-                CalendarEventRow, CampusEventRegistrationRow.event_id == CalendarEventRow.id)
-                .where(CampusEventRegistrationRow.institution_id == institution,
-                       CalendarEventRow.institution_id == institution,
-                       CampusEventRegistrationRow.account_id == account,
-                       CampusEventRegistrationRow.state == 'registered',
-                       CalendarEventRow.kind == 'event',
-                       CalendarEventRow.state.in_(['scheduled', 'cancelled']))
-                .order_by(CalendarEventRow.starts_at.desc()).limit(100)).all()
+            registered = s.scalars(select(CampusEventRegistrationRow.event_id).where(
+                CampusEventRegistrationRow.institution_id == institution,
+                CampusEventRegistrationRow.account_id == account,
+                CampusEventRegistrationRow.state == 'registered')).all()
+            events = sorted((e for e in self.calendar.by_ids(institution, registered)
+                             if e.kind == 'event' and e.state in ('scheduled', 'cancelled')),
+                            key=lambda e: e.starts_at, reverse=True)[:100]
             # Plain internal tuples. The public response never exposes account IDs.
             return ([(x.id, x.due_at) for x in loans],
                     [(x.id, x.ends_at, x.updated_at) for x in bookings],
-                    [(e.id, e.starts_at, e.ends_at, e.state) for _, e in events])
+                    [(e.id, e.starts_at, e.ends_at, e.state) for e in events])

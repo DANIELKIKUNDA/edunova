@@ -8,6 +8,8 @@ from app.modules.platform_governance.infrastructure.institution_registry import 
 from app.modules.campus.infrastructure.sqlalchemy_repo import InstitutionRow
 
 
+from split_services import institution_control_repo
+
 def test_central_statistics_do_not_include_student_data():
     engine = create_engine('sqlite:///:memory:')
     Base.metadata.create_all(engine)
@@ -18,7 +20,7 @@ def test_central_statistics_do_not_include_student_data():
                 country_code='CD', city='Lubumbashi', state=state, row_version=1,
                 created_by='owner', created_at=datetime.now(UTC), updated_at=datetime.now(UTC)))
         s.commit()
-    assert InstitutionControlRepository(sf).statistics() == {
+    assert institution_control_repo(sf).statistics() == {
         'total': 4, 'active': 2, 'suspended': 1, 'archived': 1}
     engine.dispose()
 

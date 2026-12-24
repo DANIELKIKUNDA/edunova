@@ -41,6 +41,13 @@ class SqlAssessmentReads:
     def results_of_attempts(self, attempt_ids):
         return self._many(ResultView, ResultRow, attempt_ids, [ResultRow.attempt_id.in_(attempt_ids)])
 
+    def blueprints_of_courses(self, course_ids):
+        return self._many(BlueprintView, BlueprintRow, course_ids, [BlueprintRow.course_id.in_(course_ids)])
+
+    def attempts_in_state(self, blueprint_ids, state):
+        return self._many(AttemptView, AttemptRow, blueprint_ids,
+                          [AttemptRow.blueprint_id.in_(blueprint_ids), AttemptRow.state == state])
+
     def _many(self, model, row_class, keys, criteria):
         if not keys:
             return ()

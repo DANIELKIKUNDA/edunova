@@ -16,6 +16,8 @@ from app.modules.identity.api.router import current_auth
 from app.main import app
 from app.runtime import runtime
 
+from split_services import campus_services_repo
+
 NOW = datetime(2026, 10, 20, 10, 0, tzinfo=UTC)
 
 class Memberships:
@@ -40,7 +42,7 @@ class Memberships:
 def setup_phase16():
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
-    repo = SqlCampusServicesRepository(sessionmaker(bind=engine, expire_on_commit=False))
+    repo = campus_services_repo(sessionmaker(bind=engine, expire_on_commit=False))
     service = CampusServicesService(repo, CampusAccessQueries(Memberships()), lambda: NOW)
     yield service
     engine.dispose()
