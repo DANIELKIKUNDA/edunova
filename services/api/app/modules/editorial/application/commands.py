@@ -61,6 +61,7 @@ class EditorialCommands:
     @transactional
     def submit_review(self, *, actor_id:str, item_id:str, expected_version:int|None=None):
         self.queries.require(actor_id, EditorialRole.EDITOR); item=self.queries.item(item_id); item.ensure_version(expected_version)
+        item.ensure_revisable()
         gates=self.queries.quality_gates(actor_id,item_id,phase='review')
         item.ensure_quality_gates_passed(gates)
         out=self._save_transition(item,replace(item,state=EditorialState.IN_REVIEW,updated_at=self.now()))
@@ -98,6 +99,7 @@ class EditorialCommands:
     @transactional
     def archive(self, *, actor_id:str,item_id:str,expected_version:int|None=None):
         self.queries.require(actor_id, EditorialRole.PUBLISHER); item=self.queries.item(item_id); item.ensure_version(expected_version)
+        item.ensure_archivable()
         t=self.now()
         if self.projector is not None and hasattr(self.projector,'archive'): self.projector.archive(item=item,archived_at=t)
         out=self._save_transition(item,replace(item,state=EditorialState.ARCHIVED,updated_at=t)); self._audit(actor_id,'editorial.item.archived',item.id); return out

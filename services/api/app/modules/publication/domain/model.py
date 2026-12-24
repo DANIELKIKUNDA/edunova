@@ -10,7 +10,7 @@ class RolloutMode(StrEnum):
     ALL="all"; PERCENTAGE="percentage"; AUDIENCE="audience"
 # Editorial role values that may release content.
 PUBLISHER_ROLES = frozenset({'owner', 'publisher'})
-DISTRIBUTABLE_RIGHTS = frozenset({'authorized', 'public_domain', 'internal_only'})
+DISTRIBUTABLE_RIGHTS = frozenset({'authorized', 'public_domain'})
 
 
 def can_release(member) -> bool:

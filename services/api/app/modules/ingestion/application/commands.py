@@ -65,11 +65,18 @@ class IngestionCommands:
             return existing
         batch.ensure_room_for_file(len(self.repo.list_documents(batch_id)), self.max_batch_files)
         now = self.now()
+        code = None
         try:
             report = self.preflight.inspect(payload, filename=filename, declared_mime_type=declared_mime_type)
-            self.scanner.scan(payload, filename=filename)
         except (ValueError, RuntimeError) as exc:
             code = str(exc)
+        else:
+            # A verdict rejects the file. A scanner outage (RuntimeError) records nothing: the upload can be retried.
+            try:
+                self.scanner.scan(payload, filename=filename)
+            except ValueError as exc:
+                code = str(exc)
+        if code is not None:
             checksum = hashlib.sha256(payload).hexdigest() if payload else "0" * 64
             duplicate = self.repo.find_document_by_checksum(batch_id, checksum)
             if duplicate:
@@ -283,16 +290,15 @@ class IngestionCommands:
 
     @transactional
     def recover_expired_leases_internal(self) -> int:
-        count=self.repo.recover_expired_leases(now=self.now())
-        if count:
-            for batch in self.repo.list_batches(limit=500,offset=0):
-                for job in self.repo.list_jobs(batch.id):
-                    if job.was_released_by_lease_expiry:
-                        doc=self.repo.get_document(job.document_id)
-                        if doc and doc.is_processing:
-                            self.repo.save_document(replace(doc,state=DocumentState.QUEUED if job.awaits_retry else DocumentState.DEAD_LETTER,updated_at=self.now(),rejection_code="worker_lease_expired"))
-                self._refresh_batch(batch.id)
-        return count
+        lost=self.repo.release_expired_leases(now=self.now())
+        for job in lost:
+            doc=self.repo.get_document(job.document_id)
+            if doc and doc.is_processing:
+                self.repo.save_document(replace(doc,state=DocumentState.QUEUED if job.awaits_retry else DocumentState.DEAD_LETTER,updated_at=self.now(),rejection_code="worker_lease_expired"))
+        for batch_id in dict.fromkeys(job.batch_id for job in lost):
+            if self.repo.get_batch(batch_id):
+                self._refresh_batch(batch_id)
+        return len(lost)
 
     def recover_leases(self, *, actor_id: str) -> int:
         self.queries.member(actor_id, EditorialRole.OWNER)

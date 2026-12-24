@@ -1,6 +1,6 @@
 from __future__ import annotations
 from datetime import UTC, datetime
-from sqlalchemy import DateTime, Float, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy import DateTime, Float, Integer, String, Text, UniqueConstraint, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
 from ..domain.model import FactoryRun,FactoryAsset,EvidenceLink,QualityGate,FactoryState,AssetKind,GateSeverity
@@ -25,6 +25,13 @@ class SqlAlchemyContentFactoryRepository:
     def __init__(self,sf): self.sf=sf
     def save_run(self,x):
         with self.sf() as s: s.merge(FactoryRunRow(**{**{f:getattr(x,f) for f in x.__dataclass_fields__},'state':x.state.value})); s.commit()
+    def replace_run(self,x,expected):
+        """Compare-and-swap: writes only if the run is still in the state and attempt that were read."""
+        values={**{f:getattr(x,f) for f in x.__dataclass_fields__},'state':x.state.value}
+        with self.sf() as s:
+            won=s.execute(update(FactoryRunRow).where(FactoryRunRow.id==x.id,FactoryRunRow.state==expected.state.value,FactoryRunRow.attempt==expected.attempt).values(**values).execution_options(synchronize_session=False))
+            if won.rowcount!=1: s.rollback(); raise ValueError('factory_run_concurrent_modification')
+            s.commit()
     def get_run(self,id):
         with self.sf() as s: r=s.get(FactoryRunRow,id); return run_from(r) if r else None
     def find_idempotent(self,doc,pipeline,assets):

@@ -6,7 +6,7 @@ from datetime import datetime,time,timedelta,UTC
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 from app.modules.study_orchestration.domain.model import *
-from app.modules.study_orchestration.domain.planning import build_day_plan, replan_horizon, rest_day_plan
+from app.modules.study_orchestration.domain.planning import build_day_plan, kept_day_plan, replan_horizon, rest_day_plan
 
 
 class StudyPlannerCommands:
@@ -26,6 +26,8 @@ class StudyPlannerCommands:
   p=self.repo.preferences(a); now=self.now(); tz=ZoneInfo(p.timezone)
   if not p.allows_day(d):return rest_day_plan(d,now)
   day0=datetime.combine(d,time(0),tz); day1=day0+timedelta(days=1); busy=self.repo.busy_blocks(a,day0,day1); slots=self.queries.slots(p,d,busy)
+  existing=() if force else self.repo.items_for_day(a,d)
+  if existing:return kept_day_plan(d,p,slots,existing,now)
   profile=self.adaptive.profile(a)
   plan=build_day_plan(account_id=a,day=d,tz=tz,preferences=p,busy=busy,slots=slots,decisions=profile.decisions,new_id=lambda:uuid4().hex,now=now)
   self.repo.replace_planned_day(a,d,list(plan.items))

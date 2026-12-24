@@ -21,6 +21,7 @@ class KnowledgeRelation:
  def is_candidate(self):return self.state==GovernanceState.CANDIDATE
  def validated(self,reviewer,now):
   """Nobody validates an AI proposal they raised themselves."""
+  if self.state!=GovernanceState.CANDIDATE:raise ValueError('relation_candidate_required')
   if self.origin==Origin.AI_PROPOSAL and reviewer==self.created_by:raise ValueError('independent_review_required')
   return replace(self,state=GovernanceState.VALIDATED,validated_by=reviewer,version=self.version+1,updated_at=now)
  def ensure_version(self,expected_version):
@@ -36,14 +37,23 @@ class ExtractionBatch:
  def open(id,tenant,source_revision_id,source_sha256,course_id,actor,candidate_count,now):
   if len(source_sha256)!=64:raise ValueError('source_sha256_required')
   return ExtractionBatch(id,tenant,source_revision_id,source_sha256,course_id,ExtractionState.DRAFT,actor,None,candidate_count,now,now)
+ def submitted(self,now):
+  """A batch goes to review once."""
+  if self.state!=ExtractionState.DRAFT:raise ValueError('batch_draft_required')
+  return replace(self,state=ExtractionState.IN_REVIEW,updated_at=now)
+ def ensure_in_review(self):
+  if self.state!=ExtractionState.IN_REVIEW:raise ValueError('batch_review_required')
  def ensure_decision_allowed(self,reviewer):
-  """Candidates are accepted during review, by someone other than the extractor."""
+  """Candidates are accepted or rejected during review, by someone other than the extractor."""
   if self.state!=ExtractionState.IN_REVIEW:raise ValueError('batch_review_required')
   if reviewer==self.created_by:raise ValueError('independent_review_required')
 @dataclass(frozen=True)
 class ExtractionCandidate:
  id:str; batch_id:str; tenant_id:str; candidate_type:str; label:str; source_label:str|None; target_label:str|None; kind:str; rationale:str; source_locator:str; confidence:int; fingerprint:str; state:ExtractionState; created_node_id:str|None; created_relation_id:str|None; created_at:datetime; updated_at:datetime
 
+ def ensure_undecided(self):
+  """Accepting or rejecting is final."""
+  if self.state in (ExtractionState.ACCEPTED,ExtractionState.REJECTED):raise ValueError('candidate_already_decided')
  def ensure_confident_enough(self,high_stakes):
   if high_stakes and self.confidence<70:raise ValueError('high_stakes_confidence_too_low')
  def ensure_supported_type(self):

@@ -37,11 +37,23 @@ def rest_day_plan(day, now) -> DailyPlan:
     return DailyPlan(day, (), 0, 0, 0, ('Week-end désactivé dans vos préférences.',), now)
 
 
+def day_capacity(preferences, slots) -> int:
+    """Free minutes of the day, bounded by the learner's daily limit."""
+    free = sum(int((b - a).total_seconds() // 60) for a, b in slots)
+    return max(0, min(preferences.daily_limit_minutes, free))
+
+
+def kept_day_plan(day, preferences, slots, items, now) -> DailyPlan:
+    """An existing plan is only rebuilt on request: what the learner saw and did stays."""
+    planned = sum(x.minutes for x in items if x.is_planned)
+    return DailyPlan(day, tuple(items), planned, day_capacity(preferences, slots), 0,
+                     ('Plan existant conservé ; demandez une regénération pour le remplacer.',), now)
+
+
 def build_day_plan(*, account_id, day, tz, preferences, busy, slots, decisions, new_id, now) -> DailyPlan:
     """Highest priority first, within the free slots and the daily limit; the rest overflows."""
     day_start = datetime.combine(day, time(0), tz)
-    raw_capacity = sum(int((b - a0).total_seconds() // 60) for a0, b in slots)
-    capacity = max(0, min(preferences.daily_limit_minutes, raw_capacity))
+    capacity = day_capacity(preferences, slots)
     candidates = [(dec.priority, dec.minutes, dec.course_id, dec.chapter_id, dec.action, dec.reason, dec.expected_outcome,
                    _SOURCE_BY_ACTION.get(dec.action, PlanSource.ADAPTIVE)) for dec in decisions]
     candidates.sort(key=lambda x: (-x[0], x[2], x[4]))

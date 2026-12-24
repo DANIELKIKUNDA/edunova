@@ -62,6 +62,9 @@ class EditorialItem:
     def ensure_revisable(self):
         if self.state == EditorialState.ARCHIVED: raise ValueError('archived_item_is_immutable')
 
+    def ensure_archivable(self):
+        if self.state == EditorialState.ARCHIVED: raise ValueError('archived_item_is_immutable')
+
     def ensure_quality_gates_passed(self, gates):
         """The first failed gate names the refusal."""
         failed=[g for g in gates if not g.passed]

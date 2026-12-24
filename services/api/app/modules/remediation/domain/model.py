@@ -3,6 +3,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+# A practice attempt succeeds from this score, with at most one hint.
+PRACTICE_SUCCESS_SCORE=75
+
 class MisconceptionState(StrEnum): OPEN="open"; IMPROVING="improving"; RESOLVED="resolved"; RELAPSED="relapsed"
 class RemediationStepType(StrEnum): DIAGNOSE="diagnose"; EXPLAIN="explain"; WORKED_EXAMPLE="worked_example"; PRACTICE="practice"; TRANSFER="transfer"; REASSESS="reassess"; SPACED_REVIEW="spaced_review"
 class RootCause(StrEnum): KNOWLEDGE_GAP="knowledge_gap"; MISCONCEPTION="misconception"; PROCEDURAL="procedural"; TRANSFER="transfer"; RETRIEVAL="retrieval"; CARELESSNESS="carelessness"; INSUFFICIENT_EVIDENCE="insufficient_evidence"
@@ -41,7 +44,7 @@ class RemediationPath:
   return replace(self,current_step=min(len(self.steps)-1,self.current_step+1),updated_at=now,row_version=self.row_version+1)
  def practised(self,score,used_hints,transfer,mutation_id,now):
   """Two successes in a row raise the difficulty, two failures lower it."""
-  success=score>=75 and used_hints<=1;succ=self.consecutive_successes+1 if success else 0;fail=0 if success else self.consecutive_failures+1;level=self.difficulty_level
+  success=score>=PRACTICE_SUCCESS_SCORE and used_hints<=1;succ=self.consecutive_successes+1 if success else 0;fail=0 if success else self.consecutive_failures+1;level=self.difficulty_level
   if succ>=2:level=min(5,level+1)
   elif fail>=2:level=max(1,level-1)
   y=replace(self,difficulty_level=level,consecutive_successes=succ,consecutive_failures=fail,last_transfer_score=score if transfer else self.last_transfer_score,last_mutation_id=mutation_id,total_practice_attempts=self.total_practice_attempts+1,successful_practice_attempts=self.successful_practice_attempts+(1 if success else 0),updated_at=now,row_version=self.row_version+1)
@@ -55,8 +58,9 @@ class RemediationPath:
  def is_relapse(score):
   """A retention check below this score reopens the path."""
   return score<70
- def ensure_retention_due(self):
-  if self.status!='completed':raise ValueError('retention_not_due')
+ def ensure_retention_due(self,now):
+  """An early check would not measure what is still remembered after the delay."""
+  if self.status!='completed' or (self.next_review_at is not None and now<self.next_review_at):raise ValueError('retention_not_due')
  def after_retention(self,relapse,now):
   return replace(self,status='active' if relapse else 'retained',next_review_at=now+timedelta(days=21) if not relapse else None,updated_at=now,row_version=self.row_version+1)
 @dataclass(frozen=True)

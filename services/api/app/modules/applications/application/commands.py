@@ -97,7 +97,9 @@ class ApplicationCommands(ApplicationPolicy):
   self.queries.owned(account,aid);u=self.repo.upload(uid)
   if not u or u.application_id!=aid:raise ValueError('application_upload_not_found')
   u.ensure_accepts_chunk(index,payload,self.now())
-  digest=sha256(payload).hexdigest();self.storage.put(f'application-chunks/{uid}/{index:04d}',payload,content_type='application/octet-stream');self.repo.save_chunk(uid,index,len(payload),digest);return {'upload_id':uid,'chunk_index':index,'sha256':digest}
+  digest=sha256(payload).hexdigest()
+  self.repo.save_chunk(uid,index,len(payload),digest)  # refuses a conflicting chunk before the stored bytes are touched
+  self.storage.put(f'application-chunks/{uid}/{index:04d}',payload,content_type='application/octet-stream');return {'upload_id':uid,'chunk_index':index,'sha256':digest}
  @transactional
  def complete_resumable_upload(self,account,aid,uid):
   self.queries.owned(account,aid);u=self.repo.upload(uid)

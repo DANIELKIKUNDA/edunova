@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
@@ -147,11 +147,20 @@ class PaymentIntent:
         return True
 
     def mark_failed(self, reason: str, now: datetime) -> None:
-        if self.state == PaymentState.SUCCEEDED:
+        if not terminal_event_applies(self.state):
             return
         self.state = PaymentState.FAILED
         self.failure_reason = reason
         self.updated_at = now
+
+    def terminal_outcome(self, state: PaymentState, reason: str | None, now: datetime) -> "PaymentIntent":
+        """The failed, canceled or expired payment an event reports.
+
+        A copy: the stored payment only changes if the repository, under its lock,
+        finds that the event still applies.
+        """
+        return replace(self, state=state, updated_at=now, failure_reason=reason or self.failure_reason,
+                       metadata=dict(self.metadata))
 
     def mark_reversed(self, now: datetime) -> bool:
         if reversal_already_settled(self.state):
@@ -423,6 +432,21 @@ class AiCreditReservation:
         """Only a reservation still held can be committed or released."""
         if not reservation or reservation.state != AiReservationState.RESERVED:
             raise ValueError("invalid_ai_reservation")
+
+    @staticmethod
+    def has_lapsed(expires_at: datetime, now: datetime) -> bool:
+        return now >= expires_at
+
+    @staticmethod
+    def ensure_not_lapsed(expires_at: datetime, now: datetime) -> None:
+        """An expired hold can no longer be charged, only given back."""
+        if AiCreditReservation.has_lapsed(expires_at, now):
+            raise ValueError("invalid_ai_reservation")
+
+    @staticmethod
+    def already_given_back(reservation) -> bool:
+        """True for a lapsed hold that was reclaimed: releasing it again credits nothing."""
+        return bool(reservation) and reservation.state == AiReservationState.EXPIRED
 
     def __post_init__(self) -> None:
         if self.credits <= 0 or self.included_credits < 0 or self.purchased_credits < 0:

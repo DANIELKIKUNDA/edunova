@@ -85,7 +85,7 @@ class CommerceCommands:
             account_id=account_id,
             plan_code=plan.code,
             amount=plan.price,
-            phone_number=phone_number,
+            phone_number=phone_number.strip(),
             idempotency_key=idempotency_key,
             state=PaymentState.CREATED,
             provider=provider.name,
@@ -128,17 +128,10 @@ class CommerceCommands:
             self.settlement.apply_success(payment=payment, plan=plan, receipt=receipt, event=event, now=now)
         elif is_reversal(event.state):
             self.settlement.apply_reversal(payment=payment, event=event, now=now)
-        elif is_failure(event.state):
-            payment.mark_failed("provider_failed", now)
-            self.settlement.apply_terminal(payment=payment, event=event, now=now)
-        elif is_cancellation(event.state):
-            payment.state = PaymentState.CANCELED
-            payment.updated_at = now
-            self.settlement.apply_terminal(payment=payment, event=event, now=now)
-        elif is_expiry(event.state):
-            payment.state = PaymentState.EXPIRED
-            payment.updated_at = now
-            self.settlement.apply_terminal(payment=payment, event=event, now=now)
+        elif is_failure(event.state) or is_cancellation(event.state) or is_expiry(event.state):
+            reason = "provider_failed" if is_failure(event.state) else None
+            self.settlement.apply_terminal(
+                payment=payment.terminal_outcome(event.state, reason, now), event=event, now=now)
         return self.payments.get(payment.id) or payment
     def consume_ai_credits(self, *, account_id: str, credits: int) -> int:
         return self.settlement.consume_ai_credits(account_id=account_id, credits=credits, now=self.now())

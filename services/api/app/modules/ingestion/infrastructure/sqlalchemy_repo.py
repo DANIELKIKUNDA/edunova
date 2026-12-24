@@ -201,14 +201,24 @@ class SqlAlchemyIngestionRepository:
             result=s.execute(update(IngestionJobRow).where(IngestionJobRow.id==job_id,IngestionJobRow.state==JobState.LEASED.value,IngestionJobRow.lease_owner==worker_id).values(heartbeat_at=now,lease_expires_at=now+timedelta(seconds=lease_seconds),updated_at=now)); s.commit(); return result.rowcount==1
 
     def recover_expired_leases(self, *, now):
+        return len(self.release_expired_leases(now=now))
+
+    def release_expired_leases(self, *, now):
+        """Takes back expired leases and returns the jobs actually released.
+
+        Each row is compare-and-swapped: a heartbeat or a completion that lands
+        between the read and the write keeps the job untouched.
+        """
+        expired=and_(IngestionJobRow.state==JobState.LEASED.value,IngestionJobRow.lease_expires_at<now)
         with self.session_factory() as s:
-            rows=s.scalars(select(IngestionJobRow).where(IngestionJobRow.state==JobState.LEASED.value,IngestionJobRow.lease_expires_at<now)).all()
-            count=0
-            for row in rows:
-                lost=self._job(row).lease_expired(now)
-                row.state=lost.state.value
-                row.lease_owner=lost.lease_owner; row.lease_expires_at=lost.lease_expires_at; row.heartbeat_at=lost.heartbeat_at; row.next_run_at=lost.next_run_at; row.updated_at=lost.updated_at; row.last_error=lost.last_error; count+=1
-            s.commit(); return count
+            jobs=[self._job(row) for row in s.scalars(select(IngestionJobRow).where(expired).order_by(IngestionJobRow.id)).all()]
+            released=[]
+            for job,lost in [(job,job.lease_expired(now)) for job in jobs]:
+                won=s.execute(update(IngestionJobRow).where(IngestionJobRow.id==job.id,IngestionJobRow.attempt==job.attempt,expired).values(
+                    state=lost.state.value,lease_owner=lost.lease_owner,lease_expires_at=lost.lease_expires_at,heartbeat_at=lost.heartbeat_at,
+                    next_run_at=lost.next_run_at,updated_at=lost.updated_at,last_error=lost.last_error).execution_options(synchronize_session=False))
+                if won.rowcount==1: released.append(lost)
+            s.commit(); return tuple(released)
 
     def save_result(self,r:IngestionResult):
         with self.session_factory() as s:

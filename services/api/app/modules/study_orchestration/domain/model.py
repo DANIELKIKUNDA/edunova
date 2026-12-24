@@ -51,9 +51,10 @@ class StudyPlanItem:
     def is_planned(self): return self.state==PlanItemState.PLANNED
 
     def transitioned(self, state, expected_version):
-        """Only a planned item can change state."""
+        """Only a planned item can change state: the learner did it or skipped it."""
         if self.row_version!=expected_version: raise ValueError('planner_version_conflict')
         if not self.is_planned: raise ValueError('plan_item_not_planned')
+        if state not in (PlanItemState.DONE,PlanItemState.SKIPPED): raise ValueError('invalid_transition')
         return replace(self,state=PlanItemState(state),row_version=self.row_version+1)
 
 @dataclass(frozen=True)

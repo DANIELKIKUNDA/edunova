@@ -1,7 +1,7 @@
 """How a learner's difficulty is measured, explained and treated."""
 from __future__ import annotations
 
-from .model import (Misconception, RemediationEventType, RemediationStep, RemediationStepType,
+from .model import (PRACTICE_SUCCESS_SCORE, Misconception, RemediationEventType, RemediationStep, RemediationStepType,
                     RootCause, TutorDecision, TutorIntervention)
 
 # How much history each analysis looks at.
@@ -67,7 +67,7 @@ def accuracy_percent(progress):
 def severity_of(error_count, accuracy, assessment_attempts):
     return min(MAX_SEVERITY,
                (error_count * SEVERITY_PER_ERROR)
-               + (max(0, EXPECTED_ACCURACY - (accuracy or EXPECTED_ACCURACY)))
+               + (0 if accuracy is None else max(0, EXPECTED_ACCURACY - accuracy))
                + (UNASSESSED_PENALTY if assessment_attempts == 0 else 0))
 
 
@@ -135,4 +135,4 @@ def decide_tutoring(misconception: Misconception, history) -> TutorDecision:
 def remediation_steps(bloom_gap, intervention):
     """The six-step path: diagnose, explain, compare, practise, transfer, verify."""
     src = 'Utiliser exclusivement le contenu validé et sa provenance.'
-    return (RemediationStep(1,RemediationStepType.DIAGNOSE,'Comprendre mon raisonnement','Faire expliciter la démarche avant de corriger; distinguer erreur stable, oubli et manque de preuve.',5,bloom_gap,'L’étudiant peut expliquer où son raisonnement diverge.',TutorIntervention.REFLECTION),RemediationStep(2,RemediationStepType.EXPLAIN,'Reconstruire le modèle mental',f'Micro-leçon ciblée. {src}',8,'understand','Reformuler et prédire une conséquence.',intervention),RemediationStep(3,RemediationStepType.WORKED_EXAMPLE,'Comparer des raisonnements','Exemple expert + contre-exemple plausible; masquer progressivement les étapes.',8,'apply','Justifier chaque décision avant révélation.',TutorIntervention.FADING),RemediationStep(4,RemediationStepType.PRACTICE,'Pratique adaptative','Nouvel item; indices progressifs, jamais la réponse finale avant engagement.',10,'apply','≥70 % avec au plus un indice.',intervention),RemediationStep(5,RemediationStepType.TRANSFER,'Prouver le transfert','Contexte superficiellement différent, même principe profond; aucun item initial recopié.',10,'analyze','≥75 % sur situation nouvelle.',TutorIntervention.TRANSFER),RemediationStep(6,RemediationStepType.REASSESS,'Vérification indépendante','Items indépendants et sourcés; mesure sans aide.',8,bloom_gap,'≥75 % et gain suffisant.',TutorIntervention.RETRIEVAL))
+    return (RemediationStep(1,RemediationStepType.DIAGNOSE,'Comprendre mon raisonnement','Faire expliciter la démarche avant de corriger; distinguer erreur stable, oubli et manque de preuve.',5,bloom_gap,'L’étudiant peut expliquer où son raisonnement diverge.',TutorIntervention.REFLECTION),RemediationStep(2,RemediationStepType.EXPLAIN,'Reconstruire le modèle mental',f'Micro-leçon ciblée. {src}',8,'understand','Reformuler et prédire une conséquence.',intervention),RemediationStep(3,RemediationStepType.WORKED_EXAMPLE,'Comparer des raisonnements','Exemple expert + contre-exemple plausible; masquer progressivement les étapes.',8,'apply','Justifier chaque décision avant révélation.',TutorIntervention.FADING),RemediationStep(4,RemediationStepType.PRACTICE,'Pratique adaptative','Nouvel item; indices progressifs, jamais la réponse finale avant engagement.',10,'apply',f'≥{PRACTICE_SUCCESS_SCORE} % avec au plus un indice.',intervention),RemediationStep(5,RemediationStepType.TRANSFER,'Prouver le transfert','Contexte superficiellement différent, même principe profond; aucun item initial recopié.',10,'analyze','≥75 % sur situation nouvelle.',TutorIntervention.TRANSFER),RemediationStep(6,RemediationStepType.REASSESS,'Vérification indépendante','Items indépendants et sourcés; mesure sans aide.',8,bloom_gap,'≥75 % et gain suffisant.',TutorIntervention.RETRIEVAL))

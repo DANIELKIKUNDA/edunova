@@ -23,3 +23,10 @@ def is_student(role) -> bool:
 
 def is_teacher(role) -> bool:
     return role == 'teacher'
+
+
+def can_approve_syllabus(role, assignment) -> bool:
+    """An administrator, or the course's lead teacher while their assignment is active."""
+    if can_administer(role):
+        return True
+    return bool(is_teacher(role) and assignment and assignment.active and assignment.is_lead)

@@ -145,7 +145,7 @@ def ensure_payment_plan_request(existing_plan, reason, lines):
 
 def schedule_installments(lines, charges, new_id):
     """Installments are numbered once, dated in order and add up to what is still owed."""
-    outstanding = sum(c.amount_minor - c.paid_minor for c in charges)
+    outstanding = sum(c.amount_minor - c.paid_minor for c in charges if c.state != ChargeState.VOID)
     normalized, seen, total, last = [], set(), 0, None
     for number, amount, due in lines:
         if number < 1 or number in seen or amount <= 0 or (last and due < last):
@@ -174,7 +174,7 @@ def aged_balances(charges, today):
     buckets[OLDEST_AGING_BUCKET] = 0
     for charge in charges:
         remaining = charge.amount_minor - charge.paid_minor
-        if remaining <= 0:
+        if remaining <= 0 or getattr(charge, 'state', None) == 'void':
             continue
         days = (today - charge.due_on).days if charge.due_on else 0
         bucket = next((name for name, limit in AGING_LIMITS if days <= limit), OLDEST_AGING_BUCKET)

@@ -1,5 +1,5 @@
 from __future__ import annotations
-from sqlalchemy import String,Integer,Text,DateTime,select
+from sqlalchemy import String,Integer,Text,DateTime,select,update
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.knowledge_graph.domain.model import *
@@ -35,6 +35,9 @@ class SqlAlchemyKnowledgeGraphRepository:
   with self.sf() as s:s.merge(RelationRow(**d));s.commit()
  def relation(self,t,id):
   with self.sf() as s:r=s.get(RelationRow,id);return _r(r) if r and r.tenant_id==t else None
+ def lock_relations(self,t):
+  """Holds the tenant's relations until the transaction ends, so publications take turns."""
+  with self.sf() as s:s.scalars(select(RelationRow.id).where(RelationRow.tenant_id==t).order_by(RelationRow.id).with_for_update()).all()
  def relations(self,t):
   with self.sf() as s:return tuple(_r(r) for r in s.scalars(select(RelationRow).where(RelationRow.tenant_id==t)).all())
  def nodes(self,t):
@@ -47,6 +50,13 @@ class SqlAlchemyKnowledgeGraphRepository:
  def save_candidate(self,x):
   d=x.__dict__.copy();d.update(state=x.state.value)
   with self.sf() as s:s.merge(ExtractionCandidateRow(**d));s.commit()
+ def decide_candidate(self,x,expected_state):
+  """Records a decision only if nobody else decided in the meantime."""
+  d=x.__dict__.copy();d.update(state=x.state.value)
+  with self.sf() as s:
+   won=s.execute(update(ExtractionCandidateRow).where(ExtractionCandidateRow.id==x.id,ExtractionCandidateRow.state==expected_state.value).values(**d).execution_options(synchronize_session=False))
+   if won.rowcount!=1:s.rollback();raise ValueError('candidate_concurrent_modification')
+   s.commit()
  def candidate(self,t,id):
   with self.sf() as s:r=s.get(ExtractionCandidateRow,id);return _c(r) if r and r.tenant_id==t else None
  def all_candidates(self,t):

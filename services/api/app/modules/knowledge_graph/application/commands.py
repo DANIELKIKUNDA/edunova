@@ -6,7 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 from app.modules.knowledge_graph.domain.model import *
 from app.modules.knowledge_graph.domain.policies import (
- DEPENDENCY_KINDS,MAX_WALK_DEPTH,bounded_confidence,
+ DEPENDENCY_KINDS,MAX_WALK_DEPTH,PUBLICATION_CYCLE_STATES,bounded_confidence,
  ensure_acyclic,ensure_candidate_is_located,ensure_not_self_relation,ensure_provenance,ensure_publishable,ensure_relation_endpoints)
 
 
@@ -30,8 +30,10 @@ class KnowledgeGraphCommands:
   y=x.validated(reviewer,self.now());self.repo.save_relation(y);return y
  @transactional
  def publish_relation(self,tenant,id,actor,high_stakes=False):
+  self.repo.lock_relations(tenant)  # two opposite relations cannot be published side by side
   x=self.repo.relation(tenant,id)
   ensure_publishable(x,high_stakes)
+  ensure_acyclic(x.kind,lambda:self.queries.would_cycle(tenant,x.source_id,x.target_id,PUBLICATION_CYCLE_STATES))
   y=replace(x,state=GovernanceState.PUBLISHED,version=x.version+1,updated_at=self.now());self.repo.save_relation(y);return y
  @transactional
  def start_extraction(self,tenant,source_revision_id,source_sha256,course_id,actor,candidates):
@@ -48,11 +50,12 @@ class KnowledgeGraphCommands:
  def submit_extraction_review(self,tenant,batch_id,actor):
   b=self.repo.batch(tenant,batch_id)
   if not b:raise ValueError('batch_not_found')
-  y=replace(b,state=ExtractionState.IN_REVIEW,updated_at=self.now());self.repo.save_batch(y);return y
+  y=b.submitted(self.now());self.repo.save_batch(y);return y
  @transactional
  def accept_candidate(self,tenant,candidate_id,reviewer,high_stakes=False):
   c=self.repo.candidate(tenant,candidate_id);b=self.repo.batch(tenant,c.batch_id) if c else None
   if not c or not b:raise ValueError('candidate_not_found')
+  c.ensure_undecided()
   b.ensure_decision_allowed(reviewer)
   c.ensure_confident_enough(high_stakes)
   c.ensure_supported_type()
@@ -64,12 +67,14 @@ class KnowledgeGraphCommands:
    ensure_relation_endpoints(a,z)
    r=self.propose_relation(tenant,a.id,z.id,c.kind,c.rationale,c.confidence,b.created_by,Origin.SOURCE_EXTRACTION,b.source_revision_id,b.source_sha256)
    y=replace(c,state=ExtractionState.ACCEPTED,created_relation_id=r.id,updated_at=self.now())
-  self.repo.save_candidate(y);return y
+  self.repo.decide_candidate(y,expected_state=c.state);return y
  @transactional
  def reject_candidate(self,tenant,candidate_id,reviewer):
-  c=self.repo.candidate(tenant,candidate_id)
-  if not c:raise ValueError('candidate_not_found')
-  y=replace(c,state=ExtractionState.REJECTED,updated_at=self.now());self.repo.save_candidate(y);return y
+  c=self.repo.candidate(tenant,candidate_id);b=self.repo.batch(tenant,c.batch_id) if c else None
+  if not c or not b:raise ValueError('candidate_not_found')
+  c.ensure_undecided()
+  b.ensure_in_review()  # refusing publishes nothing, so the extractor may do it
+  y=replace(c,state=ExtractionState.REJECTED,updated_at=self.now());self.repo.decide_candidate(y,expected_state=c.state);return y
  @transactional
  def create_snapshot(self,tenant,actor,reason='manual'):
   import json

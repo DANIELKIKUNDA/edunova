@@ -43,8 +43,8 @@ class KnowledgeGraphQueries:
   return tuple(items)
  def find_node(self,tenant,label,course_id):
   norm=label.strip().casefold();return next((n for n in self.repo.nodes(tenant) if n.label.casefold()==norm and (not course_id or n.course_id==course_id)),None)
- def would_cycle(self,tenant,source,target):
-  rels=[r for r in self.repo.relations(tenant) if r.state in CYCLE_CHECKED_STATES and r.kind in DEPENDENCY_KINDS];adj={}
+ def would_cycle(self,tenant,source,target,states=CYCLE_CHECKED_STATES):
+  rels=[r for r in self.repo.relations(tenant) if r.state in states and r.kind in DEPENDENCY_KINDS];adj={}
   for r in rels:adj.setdefault(r.source_id,[]).append(r.target_id)
   q=[target];seen=set()
   while q:

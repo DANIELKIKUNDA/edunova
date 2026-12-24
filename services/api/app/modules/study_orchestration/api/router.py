@@ -20,8 +20,8 @@ def busy(body:Busy,auth:AuthContext=Depends(current_auth)):
  try:return runtime.study_planner_commands.add_busy(auth.account_id,body.starts_at,body.ends_at,body.label,body.source).__dict__
  except ValueError as e:raise HTTPException(422,str(e))
 @router.post('/days/{day}/generate')
-def generate(day:date,auth:AuthContext=Depends(current_auth)):
- x=runtime.study_planner_commands.generate_day(auth.account_id,day);return {'date':x.plan_date.isoformat(),'planned_minutes':x.planned_minutes,'capacity_minutes':x.capacity_minutes,'overflow_minutes':x.overflow_minutes,'explanation':x.explanation,'model_version':x.model_version,'items':[item(i) for i in x.items]}
+def generate(day:date,force:bool=False,auth:AuthContext=Depends(current_auth)):
+ x=runtime.study_planner_commands.generate_day(auth.account_id,day,force);return {'date':x.plan_date.isoformat(),'planned_minutes':x.planned_minutes,'capacity_minutes':x.capacity_minutes,'overflow_minutes':x.overflow_minutes,'explanation':x.explanation,'model_version':x.model_version,'items':[item(i) for i in x.items]}
 @router.get('/days/{day}')
 def get_day(day:date,auth:AuthContext=Depends(current_auth)):
  x=runtime.study_planner_queries.day(auth.account_id,day);return {**x,'date':day.isoformat(),'items':[item(i) for i in x['items']]}

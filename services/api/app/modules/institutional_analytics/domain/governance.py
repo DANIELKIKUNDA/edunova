@@ -183,25 +183,34 @@ def _reach_sufficient(metric):
     return metric['population_reach']['status'] == 'sufficient_observed_population'
 
 
+def _observed_enough(key, metric):
+    """A participation-based rate says nothing when too few learners were observed."""
+    return key not in P.REACH_METRICS or _reach_sufficient(metric)
+
+
+def under_observed_metrics(metrics):
+    return frozenset(key for key, metric in metrics.items() if not _observed_enough(key, metric))
+
+
 def review_findings(metrics):
     findings = []
     for key, threshold in P.WATCH_THRESHOLDS.items():
         metric = metrics[key]
         if (is_metric_available(metric['status']) and metric['value'] < threshold and
-                (key not in P.REACH_METRICS or _reach_sufficient(metric))):
+                _observed_enough(key, metric)):
             findings.append({'metric': key, 'level': 'watch', 'observed': metric['value'],
                              'threshold': threshold, 'message': 'Vérification institutionnelle recommandée',
                              'automatic_decision': False})
     return findings
 
 
-def watch_signals(data, subject_id):
+def watch_signals(data, subject_id, under_observed=frozenset()):
     out = []
     for key, threshold in P.WATCH_THRESHOLDS.items():
         section, field = key.split('.')
         kind, title = SIGNAL_TITLES[key]
         rate = data[section][field]
-        if rate is not None and rate < threshold:
+        if key not in under_observed and rate is not None and rate < threshold:
             out.append(InstitutionalSignal(kind, SignalSeverity.WATCH, 'scope', subject_id, title,
                                            f'Indicateur agrégé vérifié: {rate}%.',
                                            ('institutional analytics governed metric v3',)))

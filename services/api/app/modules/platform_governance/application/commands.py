@@ -10,7 +10,7 @@ class PlatformGovernanceCommands:
   self.queries = queries
   self.unit_of_work = unit_of_work
   self.repo=repo;self.now=now;self.audit=audit
- def _owner_count(self):return self.repo.count_by_role().get(PlatformRole.OWNER.value,0)
+ def _owner_count(self):return self.repo.lock_and_count_active_owners()
  @transactional
  def grant(self,actor_id,target_id,role,expected_version=None):
   actor=self.queries.require(actor_id,'platform.roles.manage'); now=self.now(); old=self.repo.get(target_id)

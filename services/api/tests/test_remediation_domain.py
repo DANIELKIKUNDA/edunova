@@ -24,7 +24,7 @@ def test_two_successes_raise_difficulty():
 
 def test_retention_only_after_completion():
     with pytest.raises(ValueError, match="retention_not_due"):
-        path().ensure_retention_due()
+        path().ensure_retention_due(datetime(2026, 9, 24))
 
 
 def test_severity_grows_with_errors_and_weak_accuracy_and_is_capped():
