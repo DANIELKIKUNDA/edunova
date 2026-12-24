@@ -18,12 +18,13 @@ services:
       - /bin/sh
       - -ec
       - |
-        for file in /migrations/*.sql; do
-          PGPASSWORD="$$POSTGRES_PASSWORD" psql \
-            --host=postgres --username="$$POSTGRES_USER" --dbname="$$POSTGRES_DB" \
-            --set=ON_ERROR_STOP=1 --file="$$file"
-        done
-    volumes: ["./services/api/migrations:/migrations:ro"]
+        # .env.production holds the application's SQLAlchemy URL, which psql cannot read.
+        unset DATABASE_URL
+        export PGHOST=postgres PGUSER="$$POSTGRES_USER" PGDATABASE="$$POSTGRES_DB" PGPASSWORD="$$POSTGRES_PASSWORD"
+        MIGRATIONS_DIR=/migrations exec /bin/sh /opt/edunova/migrate_production.sh
+    volumes:
+      - "./services/api/migrations:/migrations:ro"
+      - "./scripts/migrate_production.sh:/opt/edunova/migrate_production.sh:ro"
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]

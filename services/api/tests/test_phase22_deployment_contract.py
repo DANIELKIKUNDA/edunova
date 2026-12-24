@@ -23,7 +23,10 @@ def test_api_is_bound_to_loopback_by_default_for_host_readiness():
 def test_migrations_run_from_postgres_client_with_read_only_mount():
     compose = (ROOT / "docker-compose.production.yml").read_text()
     assert "./services/api/migrations:/migrations:ro" in compose
-    assert "--set=ON_ERROR_STOP=1" in compose
+    runner = (ROOT / "scripts" / "migrate_production.sh").read_text()
+    assert "./scripts/migrate_production.sh:/opt/edunova/migrate_production.sh:ro" in compose
+    assert "--set=ON_ERROR_STOP=1" in runner
+    assert "--single-transaction" in runner and "schema_migrations" in runner
 
 
 def test_api_image_explicitly_installs_security_updated_zlib():
