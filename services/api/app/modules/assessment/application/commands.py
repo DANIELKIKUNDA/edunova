@@ -1,7 +1,6 @@
 """Write side of assessment: each command is one transaction."""
 from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
-from dataclasses import replace
 from datetime import timedelta
 from hashlib import sha256
 from math import floor
@@ -81,21 +80,13 @@ class AssessmentCommands:
   return QuestionImportReport(source_document_id,'moodle_xml',len(ids),dups,reject,tuple(ids),tuple(warnings))
  @transactional
  def create_question(self,bank_id,course_id,chapter_id,kind,prompt,choices,correct,explanation,pages,source_text,approved=True,points=1,difficulty=2,bloom_level=BloomLevel.UNDERSTAND,learning_objective='',cognitive_steps=(),distractor_rationales=(),clinical_vignette=False):
-  if not prompt.strip() or not correct:raise ValueError('invalid_question')
-  kind=QuestionType(kind)
-  if kind in {QuestionType.SINGLE,QuestionType.MULTIPLE} and len(choices)<2:raise ValueError('choices_required')
+  kind=ExamQuestion.ensure_well_formed(kind,prompt,choices,correct)
   report=self.queries.evaluate_question_quality(kind,prompt,choices,correct,explanation,pages,bloom_level,learning_objective,cognitive_steps,distractor_rationales,clinical_vignette)
   # Legacy/editorial drafts remain ingestible; approval for industrial profiles is enforced by blueprint quality gates.
   q=ExamQuestion(uuid4().hex,bank_id,course_id,chapter_id,kind,prompt.strip(),tuple(choices),tuple(correct),explanation.strip(),tuple(sorted(set(pages))),sha256(source_text.encode()).hexdigest(),difficulty,approved,points,BloomLevel(bloom_level),learning_objective.strip(),tuple(cognitive_steps),tuple(distractor_rationales),report.score,clinical_vignette);self.repo.save_question(q);return q
  @transactional
  def create_blueprint(self,title,course_id,duration_minutes,question_count,pass_percent=60,shuffle=True,bloom_distribution=None,min_quality_score=0):
-  if not 5<=duration_minutes<=360 or not 1<=question_count<=200 or not 0<=pass_percent<=100:raise ValueError('invalid_blueprint')
-  if not 0<=min_quality_score<=100:raise ValueError('invalid_quality_gate')
-  dist=None
-  if bloom_distribution:
-   dist={BloomLevel(k).value:int(v) for k,v in bloom_distribution.items() if int(v)>0}
-   if sum(dist.values())!=100:raise ValueError('bloom_distribution_must_equal_100')
-  b=ExamBlueprint(uuid4().hex,title[:180],course_id,duration_minutes,question_count,pass_percent,shuffle,True,1,dist,min_quality_score);self.repo.save_blueprint(b);return b
+  b=ExamBlueprint.create(uuid4().hex,title,course_id,duration_minutes,question_count,pass_percent,shuffle,bloom_distribution,min_quality_score);self.repo.save_blueprint(b);return b
  @transactional
  def start(self,account_id,blueprint_id):
   b=self.repo.blueprint(blueprint_id)
@@ -107,29 +98,13 @@ class AssessmentCommands:
  def answer(self,account_id,attempt_id,question_id,values,marked,row_version):
   a=self.repo.attempt(attempt_id)
   if not a or a.account_id!=account_id:raise ValueError('attempt_not_found')
-  if a.state!=AttemptState.ACTIVE:raise ValueError('attempt_closed')
-  if a.row_version!=row_version:raise ValueError('assessment_version_conflict')
-  if question_id not in a.question_ids:raise ValueError('question_not_in_attempt')
-  answers={x.question_id:x for x in a.answers};answers[question_id]=AttemptAnswer(question_id,tuple(values),marked)
-  x=replace(a,answers=tuple(answers[k] for k in a.question_ids if k in answers),row_version=a.row_version+1);self.repo.save_attempt(x);return x
+  x=a.with_answer(question_id,values,marked,row_version);self.repo.save_attempt(x);return x
  @transactional
  def submit(self,account_id,attempt_id,row_version):
   a=self.repo.attempt(attempt_id)
   if not a or a.account_id!=account_id:raise ValueError('attempt_not_found')
-  if a.state!=AttemptState.ACTIVE:raise ValueError('attempt_closed')
-  if a.row_version!=row_version:raise ValueError('assessment_version_conflict')
-  answers={x.question_id:x for x in a.answers};results=[];earned=possible=0;chap={};bloom={}
-  b=self.repo.blueprint(a.blueprint_id)
-  if not b or not a.question_ids or len(a.question_ids)!=len(set(a.question_ids)):
-   raise ValueError('assessment_invalid_grading_source')
-  for qid in a.question_ids:
-   q=self.repo.question(qid)
-   if not q or q.course_id!=b.course_id or type(q.points) is not int or q.points<=0:
-    raise ValueError('assessment_invalid_grading_source')
-   possible+=q.points;got=set(answers.get(qid,AttemptAnswer(qid,())).values)==set(q.correct);e=q.points if got else 0;earned+=e
-   key=q.chapter_id or 'course';chap[key]=chap.get(key,0)+(100 if got else 0);bloom.setdefault(q.bloom_level.value,[]).append(100 if got else 0);results.append(QuestionResult(q.id,e,q.points,got,q.explanation,q.source_pages,q.chapter_id,q.bloom_level.value,q.learning_objective))
-  by_bloom={k:round(sum(v)/len(v)) for k,v in bloom.items()};pct=round(100*earned/possible) if possible else 0;res=ExamResult(a.id,earned,possible,pct,pct>=b.pass_percent,chap,tuple(results),by_bloom)
-  x=replace(a,state=AttemptState.GRADED,submitted_at=self.now(),row_version=a.row_version+1)
+  a.ensure_open(row_version)
+  x,res=a.grade(self.repo.blueprint(a.blueprint_id),{qid:self.repo.question(qid) for qid in a.question_ids},self.now())
   if hasattr(self.repo,'save_graded_attempt_result'):
    self.repo.save_graded_attempt_result(x,res)
   else:  # non-SQL adapters retain the existing repository protocol
