@@ -1,9 +1,9 @@
 from datetime import UTC,date,datetime,timedelta
 import pytest
 from app.modules.campus.application.access import CampusAccessQueries
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import *
-from app.modules.teaching.application.service import TeachingService
+from split_services import teaching_service
 from app.modules.teaching.domain.model import *
 from test_campus_lot22 import Repo as CampusRepo
 class Repo:
@@ -42,10 +42,10 @@ class Repo:
  def save_resource_revision(self,x):self.rr[x.id]=x
 
 def setup():
- now=lambda:datetime(2026,9,25,10,tzinfo=UTC);cr=CampusRepo();cs=CampusService(cr,now);i=cs.create_institution('owner',name='Université',slug='univ');p=cs.add_unit('owner',i.id,kind=UnitKind.PROGRAM,name='Médecine',code='MED');y=cs.add_period('owner',i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026',starts_on=date(2026,9,1),ends_on=date(2027,7,1));co=cs.create_cohort('owner',i.id,program_unit_id=p.id,academic_period_id=y.id,name='BAC1',level='L1')
+ now=lambda:datetime(2026,9,25,10,tzinfo=UTC);cr=CampusRepo();cs=campus_service(cr,now);i=cs.create_institution('owner',name='Université',slug='univ');p=cs.add_unit('owner',i.id,kind=UnitKind.PROGRAM,name='Médecine',code='MED');y=cs.add_period('owner',i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026',starts_on=date(2026,9,1),ends_on=date(2027,7,1));co=cs.create_cohort('owner',i.id,program_unit_id=p.id,academic_period_id=y.id,name='BAC1',level='L1')
  for a,r in [('teach',CampusRole.TEACHER),('stu',CampusRole.STUDENT)]:cs.invite_member('owner',i.id,account_id=a,role=r);cs.accept_invitation(a,i.id)
  cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu');cr.enrollments_for_student=lambda ii,a:tuple(x for x in cr.e.values() if x.institution_id==ii and x.student_account_id==a)
- return TeachingService(Repo(),CampusAccessQueries(cr),now),i,co,y
+ return teaching_service(Repo(),CampusAccessQueries(cr),now),i,co,y
 def test_full_delivery_flow_and_student_visibility():
  s,i,co,y=setup();c=s.create_course('owner',i.id,code='ANA101',title='Anatomie',credits=6);o=s.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='Anatomie BAC1');s.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');o=s.publish_offering('teach',i.id,o.id,1);assert s.my_offerings('stu',i.id)[0].id==o.id
  r=s.add_resource('teach',i.id,o.id,title='Chapitre 1',resource_type='pdf',uri='library://x',source_revision='rev-1');s.publish_resource('teach',i.id,r.id,1);ss=s.add_session('teach',i.id,o.id,title='Ostéologie',starts_at=s.now(),ends_at=s.now()+timedelta(hours=2));ss=s.complete_session('teach',i.id,ss.id,summary='Introduction au squelette',next_topic='Crâne',expected_version=1);d=s.offering_detail('stu',i.id,o.id);assert d['resources'][0].state==ResourceState.PUBLISHED and d['sessions'][0].state==SessionState.COMPLETED
@@ -56,7 +56,7 @@ def test_publish_requires_teacher():
  s,i,co,y=setup();c=s.create_course('owner',i.id,code='A',title='A');o=s.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='A')
  with pytest.raises(ValueError,match='teacher_required'):s.publish_offering('owner',i.id,o.id,1)
 def test_cross_tenant_course_access_denied():
- s,i,co,y=setup();other=CampusService(s.campus.repository,s.now).create_institution('other',name='Other',slug='other');c=s.create_course('owner',i.id,code='A',title='A')
+ s,i,co,y=setup();other=campus_service(s.campus.repository,s.now).create_institution('other',name='Other',slug='other');c=s.create_course('owner',i.id,code='A',title='A')
  with pytest.raises(PermissionError):s.create_offering('other',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='bad')
 def test_concurrent_publish_rejected():
  s,i,co,y=setup();c=s.create_course('owner',i.id,code='A',title='A');o=s.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='A');s.assign_teacher('owner',i.id,o.id,teacher_account_id='teach')

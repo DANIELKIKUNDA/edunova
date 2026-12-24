@@ -44,7 +44,9 @@ class _Both:
         object.__setattr__(self, "_queries", queries)
 
     def __setattr__(self, name, value):
+        # Collaborators plugged in after construction go to both sides, as in the runtime.
         setattr(self._commands, name, value)
+        setattr(self._queries, name, value)
 
     def __getattr__(self, name):
         if hasattr(self._queries, name):
@@ -203,3 +205,45 @@ def central_operations_repo(sf):
 def editorial_service(repo, audit=None, projector=None, **kwargs):
     queries = EditorialQueries(repo, audit=audit, **kwargs)
     return _Both(EditorialCommands(queries, NoTransaction(), repo, audit=audit, projector=projector, **kwargs), queries)
+
+
+def teaching_service(*args, **kwargs):
+    from app.modules.teaching.application.commands import TeachingCommands
+    from app.modules.teaching.application.queries import TeachingQueries
+    queries = TeachingQueries(*args, **kwargs)
+    return _Both(TeachingCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def assignments_service(*args, **kwargs):
+    from app.modules.assignments.application.commands import AssignmentCommands
+    from app.modules.assignments.application.queries import AssignmentQueries
+    queries = AssignmentQueries(*args, **kwargs)
+    return _Both(AssignmentCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def assessment_service(*args, **kwargs):
+    from app.modules.assessment.application.commands import AssessmentCommands
+    from app.modules.assessment.application.queries import AssessmentQueries
+    queries = AssessmentQueries(*args, **kwargs)
+    return _Both(AssessmentCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def knowledge_graph_service(*args, **kwargs):
+    from app.modules.knowledge_graph.application.commands import KnowledgeGraphCommands
+    from app.modules.knowledge_graph.application.queries import KnowledgeGraphQueries
+    queries = KnowledgeGraphQueries(*args, **kwargs)
+    return _Both(KnowledgeGraphCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def publication_service(*args, **kwargs):
+    from app.modules.publication.application.commands import PublicationCommands
+    from app.modules.publication.application.queries import PublicationQueries
+    queries = PublicationQueries(*args, **kwargs)
+    return _Both(PublicationCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def campus_service(*args, **kwargs):
+    from app.modules.campus.application.commands import CampusCommands
+    from app.modules.campus.application.queries import CampusQueries
+    queries = CampusQueries(*args, **kwargs)
+    return _Both(CampusCommands(queries, NoTransaction(), *args, **kwargs), queries)

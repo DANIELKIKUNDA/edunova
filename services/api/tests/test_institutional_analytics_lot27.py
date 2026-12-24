@@ -10,11 +10,11 @@ from app.modules.gradebook.infrastructure.sqlalchemy_repo import SqlAlchemyGrade
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import SqlAlchemyCampusOperationsRepository
 from app.modules.institutional_analytics.infrastructure.sqlalchemy_repo import SqlAlchemyInstitutionalAnalyticsRepository
 from app.modules.institutional_analytics.application.service import InstitutionalAnalyticsService
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import CampusRole,UnitKind,PeriodKind
 from app.modules.teaching.domain.model import TeacherRole
-from app.modules.teaching.application.service import TeachingService
-from app.modules.assignments.application.service import AssignmentService
+from split_services import teaching_service
+from split_services import assignments_service
 from split_services import gradebook_service
 from app.modules.campus_operations.application.service import CampusOperationsService
 
@@ -26,7 +26,7 @@ def clock():return NOW
 def env():
  e=create_engine('sqlite+pysqlite:///:memory:');Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False)
  c=SqlAlchemyCampusRepository(sf);t=SqlAlchemyTeachingRepository(sf);a=SqlAlchemyAssignmentRepository(sf);g=SqlAlchemyGradebookRepository(sf);o=SqlAlchemyCampusOperationsRepository(sf)
- cs=CampusService(c,clock);ts=TeachingService(t,CampusAccessQueries(c),clock);ass=AssignmentService(a,CampusAccessQueries(c),t,clock);gs=gradebook_service(g,CampusAccessQueries(c),t,a,clock);ops=CampusOperationsService(o,CampusAccessQueries(c),t,clock,secret='q'*32,proximity_secret='p'*32)
+ cs=campus_service(c,clock);ts=teaching_service(t,CampusAccessQueries(c),clock);ass=assignments_service(a,CampusAccessQueries(c),t,clock);gs=gradebook_service(g,CampusAccessQueries(c),t,a,clock);ops=CampusOperationsService(o,CampusAccessQueries(c),t,clock,secret='q'*32,proximity_secret='p'*32)
  ia=InstitutionalAnalyticsService(institutional_analytics_repo(sf),CampusAccessQueries(c),t)
  return cs,ts,ass,gs,ops,ia
 

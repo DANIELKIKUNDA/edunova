@@ -1,6 +1,6 @@
 from datetime import UTC,datetime,timedelta
 import json
-from app.modules.publication.application.service import PublicationService
+from split_services import publication_service
 from app.modules.publication.domain.model import RolloutMode,ReleaseState
 from app.modules.editorial.domain.model import EditorialMember,EditorialRole,EditorialState,RightsStatus
 class Obj:
@@ -18,13 +18,13 @@ class R:
  def due(self,now,limit=100): return tuple(x for x in self.x.values() if x.state==ReleaseState.SCHEDULED and x.scheduled_at<=now)
 class A:
  def write(self,**kw): pass
-def svc(): return PublicationService(R(),E(),None,A(),now=lambda:datetime(2026,9,24,tzinfo=UTC))
+def svc(): return publication_service(R(),E(),None,A(),now=lambda:datetime(2026,9,24,tzinfo=UTC))
 def test_preflight_and_immutable_snapshot():
  s=svc(); assert s.preflight('pub','item','rev')['passed']; r=s.create(actor_id='pub',item_id='item',revision_id='rev',version_label='2026.1',placement={'faculty_domain':'Médecine','program':'Médecine','level':'BAC1'},rollout_mode=RolloutMode.PERCENTAGE,rollout_percentage=10); assert r.state==ReleaseState.DRAFT; p=s.publish('pub',r.id,r.row_version); assert p.state==ReleaseState.PUBLISHED; snap=s.repo.snapshot(r.id); assert len(snap.manifest_sha256)==64 and json.loads(snap.manifest_json)['rollout']['percentage']==10
 def test_scheduled_release_and_withdrawal():
  s=svc(); r=s.create(actor_id='pub',item_id='item',revision_id='rev',version_label='2026.1',placement={'faculty_domain':'Médecine','program':'Médecine','level':'BAC1'},scheduled_at=datetime(2026,9,25,tzinfo=UTC)); s.now=lambda:datetime(2026,9,26,tzinfo=UTC); done=s.process_due('pub'); assert done[0].state==ReleaseState.PUBLISHED; w=s.withdraw('pub',r.id,done[0].row_version); assert w.state==ReleaseState.WITHDRAWN
 def test_preflight_rejects_unpublished():
- e=E(); e.get_item=lambda id: Obj(id=id,state=EditorialState.APPROVED,published_revision_id=None,rights_status=RightsStatus.AUTHORIZED,faculty_domain='X',program='Y',level='L1'); s=PublicationService(R(),e,None); assert not s.preflight('pub','item','rev')['passed']
+ e=E(); e.get_item=lambda id: Obj(id=id,state=EditorialState.APPROVED,published_revision_id=None,rights_status=RightsStatus.AUTHORIZED,faculty_domain='X',program='Y',level='L1'); s=publication_service(R(),e,None); assert not s.preflight('pub','item','rev')['passed']
 
 
 def test_publish_rechecks_governance_and_snapshot_integrity():

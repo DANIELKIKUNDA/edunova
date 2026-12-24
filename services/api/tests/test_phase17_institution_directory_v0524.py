@@ -16,7 +16,7 @@ def test_directory_authorization_pagination_filter_and_minimal_projection():
     stranger, other_auth = account()
     runtime.platform_governance_commands.bootstrap_owner(owner)
     unique = uuid4().hex[:12]
-    inst = runtime.campus.create_institution(stranger, name='Campus '+unique, slug='directory-'+unique)
+    inst = runtime.campus_commands.create_institution(stranger, name='Campus '+unique, slug='directory-'+unique)
     client = TestClient(app)
     url = '/v1/platform/institutions/directory'
     assert client.get(url, headers=other_auth).status_code == 403

@@ -1,10 +1,10 @@
 from datetime import UTC,date,datetime
 import pytest
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import *
 from test_campus_lot22 import Repo
 
-def svc(): return CampusService(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
+def svc(): return campus_service(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
 
 def bootstrap_scoped_admin():
  s=svc(); i=s.create_institution('owner',name='Université',slug='uni')

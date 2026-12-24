@@ -34,7 +34,7 @@ class RetentionIn(BaseModel): data_class:str=Field(min_length=2,max_length=64); 
 def retention(institution_id:str,req:RetentionIn,auth:AuthContext=Depends(current_auth)):
  from app.modules.campus.application.contracts import MemberRole
  try:
-  runtime.campus.membership(auth.account_id,institution_id,{MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN})
+  runtime.campus_queries.membership(auth.account_id,institution_id,{MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN})
   x=runtime.trust_governance.set_retention_policy(actor_id=auth.account_id,institution_id=institution_id,**req.model_dump())
  except PermissionError as e: raise HTTPException(status_code=403,detail=str(e))
  except ValueError as e: raise HTTPException(status_code=422,detail=str(e))

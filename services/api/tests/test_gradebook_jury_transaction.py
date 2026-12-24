@@ -14,8 +14,8 @@ def _locked_gradebook(seed):
     from test_student_records_phase5 import admitted_student
     admin, inst, app, review, cohort, student = admitted_student(seed)
     line = runtime.academic_catalog_repo.courses(student.curriculum_id)[0]
-    course = runtime.teaching.create_course(admin, inst.id, code="C" + seed, title="Cours")
-    offering = runtime.teaching.create_offering(admin, inst.id, course_id=course.id, cohort_id=cohort.id,
+    course = runtime.teaching_commands.create_course(admin, inst.id, code="C" + seed, title="Cours")
+    offering = runtime.teaching_commands.create_offering(admin, inst.id, course_id=course.id, cohort_id=cohort.id,
                                                 academic_period_id=cohort.academic_period_id, label="A")
     runtime.academic_delivery_commands.bind_offering(admin, inst.id, offering.id, line.id)
     book = runtime.gradebook_commands

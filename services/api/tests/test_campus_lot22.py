@@ -1,6 +1,6 @@
 from datetime import UTC,date,datetime
 import pytest
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import *
 class Repo:
  def __init__(self):self.i={};self.u={};self.p={};self.m={};self.c={};self.e={}
@@ -31,7 +31,7 @@ class Repo:
  def list_units(self,i):return tuple(x for x in self.u.values() if x.institution_id==i)
  def list_members(self,i):return tuple(x for (ii,_),x in self.m.items() if ii==i)
  def overview(self,i):return {'institution_id':i}
-def svc():return CampusService(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
+def svc():return campus_service(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
 def test_create_institution_bootstraps_owner():
  s=svc();i=s.create_institution('a',name='Université Test',slug='Universite Test');m=s.repo.membership(i.id,'a');assert i.slug=='universite-test' and m.role==CampusRole.OWNER and m.state==MembershipState.ACTIVE
 def test_cross_tenant_isolation():

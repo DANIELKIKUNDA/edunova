@@ -4,7 +4,7 @@ from app.runtime import runtime
 from app.modules.campus.domain.model import UnitKind,PeriodKind
 
 def setup():
- a='phase1-owner-'+__import__('uuid').uuid4().hex;i=runtime.campus.create_institution(a,name='Université Phase 1',slug='phase1-'+__import__('uuid').uuid4().hex);f=runtime.campus.add_unit(a,i.id,kind=UnitKind.FACULTY,name='Faculté de Médecine',code='FM'+i.id[:5]);p=runtime.campus.add_unit(a,i.id,kind=UnitKind.PROGRAM,name='Médecine',code='MED'+i.id[:5],parent_id=f.id);y=runtime.campus.add_period(a,i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026-2027',starts_on=date(2026,10,1),ends_on=date(2027,7,31));return a,i,p,y
+ a='phase1-owner-'+__import__('uuid').uuid4().hex;i=runtime.campus_commands.create_institution(a,name='Université Phase 1',slug='phase1-'+__import__('uuid').uuid4().hex);f=runtime.campus_commands.add_unit(a,i.id,kind=UnitKind.FACULTY,name='Faculté de Médecine',code='FM'+i.id[:5]);p=runtime.campus_commands.add_unit(a,i.id,kind=UnitKind.PROGRAM,name='Médecine',code='MED'+i.id[:5],parent_id=f.id);y=runtime.campus_commands.add_period(a,i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026-2027',starts_on=date(2026,10,1),ends_on=date(2027,7,31));return a,i,p,y
 
 def test_medicine_becomes_versioned_institutional_curriculum():
  a,i,p,y=setup();c=runtime.academic_catalog_commands.create(a,i.id,program_unit_id=p.id,effective_academic_year_id=y.id,code='MED-LMD',title='Doctorat en médecine',source_catalog_id='medicine_2025_2026');rows=runtime.academic_catalog_commands.import_medicine(a,i.id,c.id);assert len(rows)==131;assert {x.semester for x in rows}==set(range(1,15));pub=runtime.academic_catalog_commands.publish(a,i.id,c.id,1);assert pub.state.value=='published'

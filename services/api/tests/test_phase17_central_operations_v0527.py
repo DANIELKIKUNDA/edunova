@@ -15,7 +15,7 @@ def register():
 def test_admin_invitation_revocation_isolation_and_version():
     owner,owner_auth=register();target,_=register();stranger,stranger_auth=register()
     runtime.platform_governance_commands.bootstrap_owner(owner)
-    campus=runtime.campus.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
+    campus=runtime.campus_commands.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
     client=TestClient(app);url=f'/v1/platform/institutions/{campus.id}/administrators'
     assert client.get(url,headers=stranger_auth).status_code==403
     assert client.put(url,headers=stranger_auth,json={'account_id':target,'role':'admin'}).status_code==403
@@ -37,7 +37,7 @@ def test_admin_invitation_revocation_isolation_and_version():
 def test_support_lifecycle_rbac_and_conflict():
     owner,owner_auth=register();stranger,stranger_auth=register()
     runtime.platform_governance_commands.bootstrap_owner(owner)
-    campus=runtime.campus.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
+    campus=runtime.campus_commands.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
     client=TestClient(app);url='/v1/platform/support/tickets'
     assert client.get(url,headers=stranger_auth).status_code==403
     body={'institution_id':campus.id,'title':'Problème de connexion','description':'Le portail administratif affiche une erreur 503.','priority':'high'}
