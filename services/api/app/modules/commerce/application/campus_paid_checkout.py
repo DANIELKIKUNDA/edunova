@@ -9,7 +9,10 @@ from datetime import timedelta
 from uuid import uuid4
 
 from app.modules.commerce.application.campus_ports import CampusCheckoutUnitOfWork
-from app.modules.commerce.domain.campus_order import CampusPaidOrder
+from app.modules.commerce.domain.campus_order import (
+    CampusPaidOrder, ensure_campus_payment, ensure_paid_amount_matches,
+)
+from app.modules.commerce.domain.payment_policy import ensure_supported_provider
 from app.modules.commerce.domain.commercial import CampusLicense, LicenseState
 from app.modules.commerce.domain.model import Money, PaymentIntent, PaymentState
 
@@ -20,21 +23,15 @@ class CampusPaidCheckoutService:
 
     def checkout(self, *, institution_id, actor_id, offer_code, phone_number, provider_name, idempotency_key):
         self.commercial.admin(institution_id, actor_id)
-        if (not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128
-                or idempotency_key != idempotency_key.strip()):
-            raise ValueError("invalid_idempotency_key")
-        if not isinstance(phone_number, str) or not 6 <= len(phone_number.strip()) <= 32:
-            raise ValueError("invalid_phone_number")
+        CampusPaidOrder.ensure_checkout_request(idempotency_key, phone_number)
         provider = self.providers.get(provider_name)
-        if not provider:
-            raise ValueError("unsupported_payment_provider")
+        ensure_supported_provider(provider)
         with self.unit_of_work() as tx:
             existing = tx.find_order_by_key(institution_id, idempotency_key)
             if existing:
                 payment = tx.get_payment(existing.payment_id)
-                if (existing.account_id != actor_id or existing.offer_code != offer_code
-                        or payment.provider != provider_name or payment.phone_number != phone_number.strip()):
-                    raise ValueError("idempotency_key_conflict")
+                existing.ensure_same_request(account_id=actor_id, offer_code=offer_code, payment=payment,
+                                             provider_name=provider_name, phone_number=phone_number)
                 return self._response(existing, payment)
             offer = tx.get_offer(offer_code)
             if not offer or not offer.purchasable:
@@ -73,16 +70,12 @@ class CampusPaidCheckoutService:
 
     def verified_event(self, *, provider_name, event):
         """Call only after verifying the provider's webhook signature."""
-        if event.provider != provider_name:
-            raise ValueError("provider_mismatch")
+        event.ensure_from(provider_name)
         with self.unit_of_work() as tx:
             payment = tx.find_payment(provider_name, event.provider_reference, lock=True)
-            if not payment or not payment.plan_code.startswith("campus:"):
-                raise ValueError("unknown_campus_payment")
+            ensure_campus_payment(payment)
             order = tx.lock_order_by_payment(payment.id)
-            if (not order or order.amount_cdf != event.amount.amount or event.amount.currency != "CDF"
-                    or payment.amount.amount != order.amount_cdf):
-                raise ValueError("campus_payment_amount_mismatch")
+            ensure_paid_amount_matches(order, payment, event.amount)
             if order.status == "succeeded":
                 return {"accepted": True, "payment_id": payment.id, "state": "succeeded",
                         "license_id": order.license_id, "duplicate": True}

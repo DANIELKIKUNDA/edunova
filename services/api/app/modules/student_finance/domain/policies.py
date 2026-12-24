@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.modules.student_finance.domain.model import ChargeState, TxKind
+from app.modules.student_finance.domain.model import ChargeState, PaymentPlanLine, SponsorState, TxKind
 
 DEBITS = {TxKind.CHARGE, TxKind.REFUND}
 CREDITS = {TxKind.PAYMENT, TxKind.SCHOLARSHIP, TxKind.DISCOUNT, TxKind.SPONSOR, TxKind.REVERSAL}
@@ -33,3 +33,111 @@ def allocate_oldest_first(charges, amount_minor, currency):
         allocations.append((charge, part))
         remaining -= part
     return allocations
+
+
+CREDIT_KINDS = {TxKind.SCHOLARSHIP, TxKind.DISCOUNT, TxKind.SPONSOR}
+
+
+def ensure_assessable(schedule, institution_id):
+    if not schedule or schedule.institution_id != institution_id or schedule.state != 'published':
+        raise ValueError("finance_published_schedule_required")
+
+
+def ensure_registration_matches_schedule(student, schedule, registration, registration_id):
+    if (student.program_unit_id != schedule.program_unit_id or not registration
+            or registration.id != registration_id):
+        raise ValueError("finance_registration_schedule_mismatch")
+
+
+def ensure_payment_amount(amount_minor):
+    if amount_minor <= 0:
+        raise ValueError("finance_invalid_payment_amount")
+
+
+def ensure_cash_can_be_taken(cash_session, currency):
+    """Cash is received inside the cashier's open session, in its currency."""
+    if not cash_session or cash_session.currency != currency:
+        raise ValueError("finance_cash_session_required")
+
+
+def ensure_external_reference_replay(receipt, student_id, amount_minor, currency, method):
+    """An external provider reference must never acknowledge a different payment."""
+    if receipt.reversed:
+        raise ValueError("finance_external_reference_reversed")
+    if (receipt.student_id, receipt.amount_minor, receipt.currency, receipt.payment_method) != (
+            student_id, amount_minor, currency, method):
+        raise ValueError("finance_external_reference_conflict")
+
+
+def allocate_payment(charges, amount_minor, currency):
+    """Spreads a payment over the open charges, in ledger order; no overpayment."""
+    open_charges = [c for c in charges if c.currency == currency
+                    and c.state in {ChargeState.OPEN, ChargeState.PARTIAL}]
+    if not open_charges:
+        raise ValueError("finance_no_open_charges")
+    outstanding = sum(c.amount_minor - c.paid_minor for c in open_charges)
+    if amount_minor > outstanding:
+        raise ValueError("finance_overpayment_requires_explicit_credit_policy")
+    allocations, remaining = [], amount_minor
+    for charge in open_charges:
+        if remaining <= 0:
+            break
+        part = min(remaining, charge.amount_minor - charge.paid_minor)
+        allocations.append((charge, part))
+        remaining -= part
+    return allocations
+
+
+def ensure_credit_request(kind, amount_minor, note):
+    if kind not in CREDIT_KINDS or amount_minor <= 0 or not note or not note.strip():
+        raise ValueError("finance_invalid_credit")
+
+
+def ensure_within_balance(amount_minor, balance_minor):
+    if amount_minor > balance_minor:
+        raise ValueError("finance_credit_exceeds_balance")
+
+
+def ensure_reference_unused(ledger, reference, kind):
+    if any(x.reference == reference and x.kind == kind for x in ledger):
+        raise ValueError("finance_credit_reference_used")
+
+
+def ensure_no_open_cash_session(cash_session):
+    if cash_session:
+        raise ValueError("finance_cash_session_already_open")
+
+
+def ensure_cash_session_open(cash_session):
+    if not cash_session:
+        raise ValueError("finance_cash_session_not_open")
+
+
+def ensure_sponsor_usable(agreement, institution_id, today):
+    if not agreement or agreement.institution_id != institution_id or agreement.state != SponsorState.ACTIVE:
+        raise ValueError("finance_sponsor_not_active")
+    if today < agreement.valid_from or today > agreement.valid_until:
+        raise ValueError("finance_sponsor_outside_validity")
+
+
+def ensure_payment_plan_request(existing_plan, reason, lines):
+    if existing_plan:
+        raise ValueError("finance_payment_plan_exists")
+    if not reason or not reason.strip() or not lines:
+        raise ValueError("finance_payment_plan_invalid")
+
+
+def schedule_installments(lines, charges, new_id):
+    """Installments are numbered once, dated in order and add up to what is still owed."""
+    outstanding = sum(c.amount_minor - c.paid_minor for c in charges)
+    normalized, seen, total, last = [], set(), 0, None
+    for number, amount, due in lines:
+        if number < 1 or number in seen or amount <= 0 or (last and due < last):
+            raise ValueError("finance_payment_plan_invalid")
+        seen.add(number)
+        last = due
+        total += amount
+        normalized.append(PaymentPlanLine(new_id(), '', number, amount, due))
+    if total != outstanding:
+        raise ValueError("finance_payment_plan_total_mismatch")
+    return normalized

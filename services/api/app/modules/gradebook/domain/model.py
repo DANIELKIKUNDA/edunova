@@ -15,6 +15,9 @@ class Gradebook:
  def create(id,institution_id,offering_id,title,pass_percent,created_by,now):
   if not 0<=pass_percent<=100:raise ValueError('gradebook_invalid_pass_percent')
   return Gradebook(id,institution_id,offering_id,title.strip() or 'Résultats académiques',GradebookState.DRAFT,float(pass_percent),1,created_by,now,now)
+ @staticmethod
+ def ensure_none_for_offering(existing):
+  if existing:raise ValueError('gradebook_already_exists')
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('gradebook_concurrent_modification')
  def _moved_to(self,state,now):
@@ -47,12 +50,21 @@ class Gradebook:
   if self.state!=GradebookState.LOCKED:raise ValueError('gradebook_deliberation_lock_required')
  def publish(self,now):
   return self._moved_to(GradebookState.PUBLISHED,now)
- def retract(self,expected_version,reason,now):
+ def retract(self,expected_version,reason,now,*,canonical_results_recorded=False):
   if self.state!=GradebookState.PUBLISHED or self.row_version!=expected_version or not reason.strip():raise ValueError('gradebook_invalid_retraction')
+  # Retraction must not leave canonical course registrations marked VALIDATED/FAILED:
+  # until a governed reversal exists, refuse it.
+  if canonical_results_recorded:raise ValueError('gradebook_canonical_result_reversal_required')
   return self._moved_to(GradebookState.OPEN,now)
 @dataclass(frozen=True,slots=True)
 class GradeComponent:
  id:str;institution_id:str;gradebook_id:str;title:str;kind:ComponentKind;weight_percent:float;max_score:float;source_assignment_id:str|None;position:int;created_at:datetime
+ @staticmethod
+ def ensure_fed_by_assignment(gradebook,component,gradebook_id):
+  if not gradebook or not component or component.gradebook_id!=gradebook_id or not component.source_assignment_id:raise ValueError('gradebook_assignment_component_required')
+ @staticmethod
+ def ensure_source_belongs_to(gradebook,assignment):
+  if not assignment or assignment.offering_id!=gradebook.offering_id:raise ValueError('gradebook_assignment_source_mismatch')
 @dataclass(frozen=True,slots=True)
 class StudentMark:
  id:str;institution_id:str;gradebook_id:str;component_id:str;student_account_id:str;score:float|None;state:MarkState;source_ref:str|None;validated_by:str|None;row_version:int;created_at:datetime;updated_at:datetime;attendance:AttendanceOutcome=AttendanceOutcome.PRESENT;note:str|None=None

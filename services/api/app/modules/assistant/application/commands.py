@@ -15,7 +15,7 @@ from app.modules.assistant.application.context import (
     unsupported_numeric_claims,
 )
 from app.modules.assistant.application.prompts import PROMPT_VERSION, SYSTEM_PROMPT, max_output_tokens, user_prompt
-from app.modules.assistant.application.routing import rank_models
+from app.modules.assistant.domain.policies import rank_models
 from app.modules.assistant.application.ports import AssistantCache, CreditGate, GlobalAiBudgetGate, KnowledgeRetriever, LlmProvider, ModelCatalog, ScientificSolver
 from app.modules.assistant.domain.model import AssistantAnswer, AssistantRequest, AssistantTask, PrivacyMode, SourceChunk
 
@@ -40,11 +40,7 @@ class AssistantCommands:
         self.global_budget = global_budget
         self.allow_personal_remote = allow_personal_remote
     def answer(self, request: AssistantRequest) -> AssistantAnswer:
-        question = request.question.strip()
-        if len(question) < 2:
-            raise ValueError("question_too_short")
-        if len(question) > 6000:
-            raise ValueError("question_too_long")
+        question = request.validated_question()
 
         # Force the deployed prompt contract into cache/audit identity.
         request = replace(request, prompt_version=PROMPT_VERSION)
@@ -146,9 +142,7 @@ class AssistantCommands:
                     user_prompt=user_prompt(request, attempt_context),
                     max_output_tokens=output_budget,
                 )
-                answer_text = result.text.strip()
-                if not answer_text:
-                    raise RuntimeError("empty_ai_response")
+                answer_text = result.usable_text()
 
                 numeric_flags = unsupported_numeric_claims(answer_text, question, attempt_selected) if request.requires_sources else ()
                 coverage = grounding_coverage(answer_text, question, attempt_selected) if request.requires_sources else 1.0
@@ -266,15 +260,11 @@ class AssistantCommands:
         return tuple(out[:3])
     def _resolve_context(self, request: AssistantRequest) -> tuple[SourceChunk, ...]:
         if request.privacy_mode == PrivacyMode.PERSONAL_DOCUMENT:
-            if not self.allow_personal_remote:
-                raise ValueError("personal_document_ai_disabled")
-            if not request.consent_to_remote_analysis:
-                raise ValueError("remote_analysis_consent_required")
+            request.ensure_personal_analysis_allowed(self.allow_personal_remote)
             # Context is supplied ephemerally by the client and is never persisted by this service.
             return tuple(request.local_context[:8])
         if request.privacy_mode == PrivacyMode.SHARED_COURSE:
-            if not request.course_id:
-                raise ValueError("course_id_required")
+            request.ensure_course_selected()
             merged: dict[str, SourceChunk] = {}
             for query in self._retrieval_queries(request.question, request.task):
                 for chunk in self.retriever.search(course_id=request.course_id, query=query, limit=8):

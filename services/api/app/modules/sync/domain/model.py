@@ -32,6 +32,13 @@ class EntitySyncPolicy:
     policy: MergePolicy
     max_payload_bytes: int = 24_000
 
+    def ensure_pushable(self) -> None:
+        """Private data never leaves the device; server-owned truth is never pushed."""
+        if self.policy is MergePolicy.LOCAL_ONLY:
+            raise ValueError("local_only_entity_cannot_sync")
+        if self.policy is MergePolicy.SERVER_AUTHORITATIVE:
+            raise ValueError("server_authoritative_entity_cannot_push")
+
 
 SYNC_POLICIES: dict[str, EntitySyncPolicy] = {
     "academic_profile": EntitySyncPolicy("academic_profile", MergePolicy.OPTIMISTIC, 8_000),
@@ -64,6 +71,12 @@ class DeviceRegistration:
     name: str
     platform: str
     app_version: str
+
+    def ensure_registrable(self) -> None:
+        if not self.device_id.strip() or len(self.device_id) > 128:
+            raise ValueError("invalid_device_id")
+        if self.platform not in {"android", "ios", "web", "windows", "macos", "linux", "unknown"}:
+            raise ValueError("invalid_device_platform")
 
 
 @dataclass(frozen=True)

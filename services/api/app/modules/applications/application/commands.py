@@ -1,13 +1,13 @@
 """Write side of applications: each command is one transaction."""
 from app.modules.applications.application.policy import ApplicationPolicy
 from app.shared.application.ports.unit_of_work import transactional
-from dataclasses import replace
 from hashlib import sha256
 import json,re
 from uuid import uuid4
-from datetime import timedelta
 from pathlib import PurePath
 from app.modules.applications.domain.model import *
+from app.modules.applications.domain.policies import (ensure_campaign_is_open, ensure_can_be_reopened, ensure_content_matches_declared_type,
+    ensure_document_is_expected, ensure_document_size_is_allowed, ensure_document_type_is_allowed, ensure_dossier_complete, ensure_required_consents)
 
 
 class ApplicationCommands(ApplicationPolicy):
@@ -19,34 +19,26 @@ class ApplicationCommands(ApplicationPolicy):
   c=self.catalog_repo.campaign_any(campaign_id)
   if not c:raise ValueError('application_campaign_not_found')
   n=self.now()
-  if c.state.value!='published' or n<c.opens_at or n>=c.closes_at:raise ValueError('application_campaign_not_open')
+  ensure_campaign_is_open(c,n)
   old=self.repo.by_account_campaign(account,campaign_id)
   if old:return old
-  gn=(profile.get('given_names') or '').strip();fn=(profile.get('family_name') or '').strip()
-  if not gn or not fn:raise ValueError('application_name_required')
-  x=CandidateApplication(uuid4().hex,account,c.institution_id,c.id,ApplicationState.DRAFT,gn,fn,profile.get('birth_date'),profile.get('nationality_code'),profile.get('gender'),profile.get('address'),profile.get('city'),profile.get('country_code'),profile.get('phone_number'),profile.get('email'),1,n,n)
+  x=CandidateApplication.start(uuid4().hex,account,c,profile,n)
   self.repo.save(x);self._audit(account,'application.created',x.id);return x
  @transactional
  def update(self,account,aid,expected_version,**changes):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_editable')
-  if x.row_version!=expected_version:raise ValueError('application_concurrent_modification')
-  allowed={'given_names','family_name','birth_date','nationality_code','gender','address','city','country_code','phone_number','email'}
-  changes={k:v for k,v in changes.items() if k in allowed}
-  y=replace(x,**changes,row_version=x.row_version+1,updated_at=self.now())
-  if not y.given_names.strip() or not y.family_name.strip():raise ValueError('application_name_required')
+  x.ensure_editable();x.ensure_version(expected_version)
+  y=x.revised(changes,self.now())
   self.repo.save(y,x.row_version);self._audit(account,'application.updated',aid);return y
  @transactional
  def upload(self,account,aid,requirement_code,filename,content_type,payload):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_editable')
+  x.ensure_editable()
   rs={r.code:r for r in self.catalog_repo.requirements(x.campaign_id)}
-  if requirement_code not in rs or not rs[requirement_code].document_required:raise ValueError('application_invalid_document_requirement')
-  if content_type not in self.ALLOWED_TYPES:raise ValueError('application_document_type_not_allowed')
-  if not payload or len(payload)>self.MAX_BYTES:raise ValueError('application_document_size_invalid')
-  # Do not trust the browser MIME declaration alone.
-  signatures={'application/pdf':payload.startswith(b'%PDF-'),'image/jpeg':payload.startswith(b'\xff\xd8\xff'),'image/png':payload.startswith(b'\x89PNG\r\n\x1a\n'),'image/webp':len(payload)>=12 and payload[:4]==b'RIFF' and payload[8:12]==b'WEBP'}
-  if not signatures.get(content_type,False):raise ValueError('application_document_signature_mismatch')
+  ensure_document_is_expected(rs,requirement_code)
+  ensure_document_type_is_allowed(content_type)
+  ensure_document_size_is_allowed(payload)
+  ensure_content_matches_declared_type(content_type,payload)
   safe=PurePath(filename).name[:180] or 'document';digest=sha256(payload).hexdigest()
   for z in self.repo.documents(x.id):
    if z.requirement_code==requirement_code and z.sha256==digest and z.state==DocumentState.UPLOADED:return z
@@ -61,71 +53,60 @@ class ApplicationCommands(ApplicationPolicy):
  @transactional
  def accept_consent(self,account,aid,kind,policy_version,evidence):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_editable')
-  k=ConsentKind(kind);pv=policy_version.strip()
-  if not pv:raise ValueError('application_policy_version_required')
-  c=ApplicationConsent(uuid4().hex,aid,k,pv,self.now(),sha256(evidence.encode()).hexdigest());self.repo.add_consent(c);self._audit(account,'application.consent.accepted',aid,{'kind':k.value,'policy_version':pv});return c
+  x.ensure_editable()
+  c=ApplicationConsent.accept(uuid4().hex,aid,kind,policy_version,evidence,self.now());self.repo.add_consent(c);self._audit(account,'application.consent.accepted',aid,{'kind':c.kind.value,'policy_version':c.policy_version});return c
  @transactional
  def delete_document(self,account,aid,did):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_editable')
+  x.ensure_editable()
   d=next((z for z in self.repo.documents(aid) if z.id==did and z.state==DocumentState.UPLOADED),None)
   if not d:raise ValueError('application_document_not_found')
   self.repo.delete_document(did);self.storage.delete(d.storage_key);self._audit(account,'application.document.deleted',aid,{'document_id':did})
  @transactional
  def reopen_for_correction(self,aid):
   x=self.repo.get(aid)
-  if not x or x.state!=ApplicationState.SUBMITTED:raise ValueError('application_not_submitted')
-  y=replace(x,state=ApplicationState.DRAFT,row_version=x.row_version+1,updated_at=self.now(),submitted_at=None);self.repo.save(y,x.row_version);return y
+  ensure_can_be_reopened(x)
+  y=x.reopened(self.now());self.repo.save(y,x.row_version);return y
  @transactional
  def withdraw(self,account,aid,expected_version):
   x=self.queries.owned(account,aid)
-  if x.row_version!=expected_version:raise ValueError('application_concurrent_modification')
-  if x.state not in {ApplicationState.DRAFT,ApplicationState.SUBMITTED}:raise ValueError('application_not_withdrawable')
-  n=self.now();y=replace(x,state=ApplicationState.WITHDRAWN,row_version=x.row_version+1,updated_at=n,withdrawn_at=n);self.repo.save(y,x.row_version);self._audit(account,'application.withdrawn',aid);return y
+  x.ensure_version(expected_version)
+  y=x.withdrawn(self.now());self.repo.save(y,x.row_version);self._audit(account,'application.withdrawn',aid);return y
  @transactional
  def submit(self,account,aid,expected_version):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_draft')
-  if x.row_version!=expected_version:raise ValueError('application_concurrent_modification')
+  x.ensure_still_draft();x.ensure_version(expected_version)
   c=self.catalog_repo.campaign(x.institution_id,x.campaign_id);n=self.now()
-  if not c or c.state.value!='published' or n<c.opens_at or n>=c.closes_at:raise ValueError('application_campaign_not_open')
-  if not self.queries.readiness(account,aid)['ready']:raise ValueError('application_incomplete')
-  cons={z.kind for z in self.repo.consents(aid)}
-  if {ConsentKind.PRIVACY,ConsentKind.APPLICATION_DECLARATION}-cons:raise ValueError('application_consents_required')
+  ensure_campaign_is_open(c,n)
+  ensure_dossier_complete(self.queries.readiness(account,aid)['ready'])
+  ensure_required_consents({z.kind for z in self.repo.consents(aid)})
   docs=sorted((d.requirement_code,d.sha256,d.size_bytes) for d in self.repo.documents(aid) if d.state==DocumentState.UPLOADED)
   payload=repr((x.given_names,x.family_name,x.birth_date,x.nationality_code,x.gender,x.address,x.city,x.country_code,x.phone_number,x.email)).encode();manifest=json.dumps(docs,separators=(',',':')).encode()
   snap=SubmissionSnapshot(uuid4().hex,aid,x.row_version,sha256(payload).hexdigest(),sha256(manifest).hexdigest(),n);self.repo.add_snapshot(snap)
-  y=replace(x,state=ApplicationState.SUBMITTED,row_version=x.row_version+1,updated_at=n,submitted_at=n);self.repo.save(y,x.row_version);self._audit(account,'application.submitted',aid);return y
+  y=x.submitted(n);self.repo.save(y,x.row_version);self._audit(account,'application.submitted',aid);return y
  @transactional
  def begin_upload(self,account,aid,requirement_code,filename,content_type,total_bytes,total_chunks,expected_sha256=None):
   x=self.queries.owned(account,aid)
-  if x.state!=ApplicationState.DRAFT:raise ValueError('application_not_editable')
+  x.ensure_editable()
   rs={r.code:r for r in self.catalog_repo.requirements(x.campaign_id)}
-  if requirement_code not in rs or not rs[requirement_code].document_required:raise ValueError('application_invalid_document_requirement')
-  if content_type not in self.ALLOWED_TYPES:raise ValueError('application_document_type_not_allowed')
-  if total_bytes<1 or total_bytes>self.MAX_BYTES or total_chunks<1 or total_chunks>64:raise ValueError('application_upload_shape_invalid')
-  if expected_sha256 and (len(expected_sha256)!=64 or any(c not in '0123456789abcdef' for c in expected_sha256.lower())):raise ValueError('application_upload_digest_invalid')
-  n=self.now();u=UploadSession(uuid4().hex,aid,requirement_code,PurePath(filename).name[:180] or 'document',content_type,total_bytes,total_chunks,expected_sha256.lower() if expected_sha256 else None,n,n+timedelta(hours=24));self.repo.create_upload(u);self._audit(account,'application.upload.started',aid,{'upload_id':u.id,'total_bytes':total_bytes});return u
+  ensure_document_is_expected(rs,requirement_code)
+  ensure_document_type_is_allowed(content_type)
+  u=UploadSession.open(uuid4().hex,aid,requirement_code,PurePath(filename).name[:180] or 'document',content_type,total_bytes,total_chunks,expected_sha256,self.MAX_BYTES,self.now());self.repo.create_upload(u);self._audit(account,'application.upload.started',aid,{'upload_id':u.id,'total_bytes':total_bytes});return u
  @transactional
  def upload_chunk(self,account,aid,uid,index,payload):
   self.queries.owned(account,aid);u=self.repo.upload(uid)
   if not u or u.application_id!=aid:raise ValueError('application_upload_not_found')
-  if u.completed_at:raise ValueError('application_upload_completed')
-  if self.now()>=u.expires_at:raise ValueError('application_upload_expired')
-  if index<0 or index>=u.total_chunks or not payload or len(payload)>1024*1024:raise ValueError('application_upload_chunk_invalid')
+  u.ensure_accepts_chunk(index,payload,self.now())
   digest=sha256(payload).hexdigest();self.storage.put(f'application-chunks/{uid}/{index:04d}',payload,content_type='application/octet-stream');self.repo.save_chunk(uid,index,len(payload),digest);return {'upload_id':uid,'chunk_index':index,'sha256':digest}
  @transactional
  def complete_resumable_upload(self,account,aid,uid):
   self.queries.owned(account,aid);u=self.repo.upload(uid)
   if not u or u.application_id!=aid:raise ValueError('application_upload_not_found')
-  if u.completed_at:raise ValueError('application_upload_completed')
+  u.ensure_not_completed()
   chunks=self.repo.chunks(uid)
-  if len(chunks)!=u.total_chunks or [x[0] for x in chunks]!=list(range(u.total_chunks)):raise ValueError('application_upload_incomplete')
+  u.ensure_all_chunks_received(chunks)
   payload=b''.join(self.storage.read(f'application-chunks/{uid}/{i:04d}') for i in range(u.total_chunks))
-  if len(payload)!=u.total_bytes:raise ValueError('application_upload_size_mismatch')
-  digest=sha256(payload).hexdigest()
-  if u.expected_sha256 and digest!=u.expected_sha256:raise ValueError('application_upload_digest_mismatch')
+  u.ensure_assembled_payload_matches(payload)
   d=self.upload(account,aid,u.requirement_code,u.original_name,u.content_type,payload);self.repo.complete_upload(uid,self.now())
   for i in range(u.total_chunks):self.storage.delete(f'application-chunks/{uid}/{i:04d}')
   return d

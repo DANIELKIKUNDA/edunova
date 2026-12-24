@@ -8,7 +8,7 @@ import io
 import json
 import tempfile
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from PIL import Image
 from uuid import uuid4
@@ -23,6 +23,7 @@ from ..domain.model import (
     BatchDefaults, BatchState, DocumentState, IngestionBatch,
     IngestionDocument, IngestionJob, IngestionResult, JobState, PreflightStatus,
 )
+from ..domain.policies import ensure_dead_letter, ensure_image_bundle_size, ensure_leased_by, launchable_documents
 
 
 class IngestionCommands:
@@ -57,13 +58,11 @@ class IngestionCommands:
                  declared_mime_type: str | None, idempotency_key: str) -> IngestionDocument:
         self.queries.member(actor_id, EditorialRole.EDITOR)
         batch = self.queries.batch(batch_id)
-        if batch.state != BatchState.DRAFT:
-            raise ValueError("batch_manifest_frozen")
+        batch.ensure_manifest_open()
         existing = self.repo.find_document_by_idempotency(batch_id, idempotency_key)
         if existing:
             return existing
-        if len(self.repo.list_documents(batch_id)) >= self.max_batch_files:
-            raise ValueError("batch_file_limit_exceeded")
+        batch.ensure_room_for_file(len(self.repo.list_documents(batch_id)), self.max_batch_files)
         now = self.now()
         try:
             report = self.preflight.inspect(payload, filename=filename, declared_mime_type=declared_mime_type)
@@ -109,12 +108,11 @@ class IngestionCommands:
 
     def add_image_bundle(self, *, actor_id:str, batch_id:str, bundle_name:str, files:list[tuple[str,bytes,str|None]], idempotency_key:str) -> IngestionDocument:
         self.queries.member(actor_id, EditorialRole.EDITOR)
-        if not files: raise ValueError("image_bundle_empty")
-        if len(files)>100: raise ValueError("image_bundle_page_limit_exceeded")
+        ensure_image_bundle_size(files)
         images=[]
         for filename,payload,mime in files:
             report=self.preflight.inspect(payload,filename=filename,declared_mime_type=mime)
-            if not report.detected_mime_type.startswith("image/"): raise ValueError("image_bundle_requires_images")
+            report.ensure_image()
             self.scanner.scan(payload,filename=filename)
             with Image.open(io.BytesIO(payload)) as im:
                 images.append(im.convert("RGB").copy())
@@ -126,11 +124,9 @@ class IngestionCommands:
     def remove_file(self, *, actor_id: str, batch_id: str, document_id: str) -> None:
         self.queries.member(actor_id, EditorialRole.EDITOR)
         batch = self.queries.batch(batch_id)
-        if batch.state != BatchState.DRAFT:
-            raise ValueError("batch_manifest_frozen")
+        batch.ensure_manifest_open()
         doc = self.queries.document(document_id)
-        if doc.batch_id != batch_id:
-            raise ValueError("document_not_in_batch")
+        doc.ensure_in_batch(batch_id)
         with self.unit_of_work.transaction():
             self.repo.save_document(replace(doc, state=DocumentState.CANCELLED, updated_at=self.now()))
             self._audit(actor_id,"ingestion.document.removed","ingestion_batch",batch_id,{"document_id":document_id})
@@ -141,10 +137,7 @@ class IngestionCommands:
     @transactional
     def create_batch(self, *, actor_id: str, name: str, defaults: BatchDefaults) -> IngestionBatch:
         self.queries.member(actor_id, EditorialRole.EDITOR)
-        if len(name.strip()) < 3:
-            raise ValueError("batch_name_too_short")
-        now = self.now()
-        batch = IngestionBatch(str(uuid4()), name.strip(), actor_id, BatchState.DRAFT, defaults, 1, None, now, now)
+        batch = IngestionBatch.draft(str(uuid4()), name, actor_id, defaults, self.now())
         self.repo.save_batch(batch)
         self._audit(actor_id,"ingestion.batch.created","ingestion_batch",batch.id,{"name":batch.name})
         return batch
@@ -156,10 +149,7 @@ class IngestionCommands:
         if batch.state != BatchState.DRAFT:
             return batch
         all_docs = self.repo.list_documents(batch_id)
-        valid_docs = [d for d in all_docs if d.state in {DocumentState.ACCEPTED, DocumentState.SUCCEEDED}]
-        docs = [d for d in valid_docs if d.state == DocumentState.ACCEPTED]
-        if not valid_docs:
-            raise ValueError("batch_has_no_accepted_documents")
+        valid_docs, docs = launchable_documents(all_docs)
         # Canonical immutable manifest: the hash alone is insufficient for reproducibility.
         # Persist the exact snapshot used to launch the batch, including academic/rights context
         # and pipeline/policy versions. Runtime states are deliberately excluded.
@@ -229,10 +219,9 @@ class IngestionCommands:
 
     def process_job(self, *, worker_id: str, job_id: str, pipeline: PremiumDocumentPipeline | None = None) -> IngestionResult:
         job=self.repo.get_job(job_id)
-        if not job or job.state != JobState.LEASED or job.lease_owner != worker_id:
-            raise ValueError("job_not_leased_by_worker")
+        ensure_leased_by(job, worker_id)
         doc=self.queries.document(job.document_id); batch=self.queries.batch(job.batch_id)
-        if not doc.storage_key: raise ValueError("document_has_no_storage")
+        doc.ensure_stored()
         now=self.now(); self.repo.save_document(replace(doc,state=DocumentState.PROCESSING,updated_at=now))
         payload=self.storage.read(doc.storage_key)
         try:
@@ -273,11 +262,9 @@ class IngestionCommands:
     @transactional
     def fail_job(self, *, worker_id: str, job_id: str, error: str) -> IngestionJob:
         job=self.repo.get_job(job_id)
-        if not job or job.lease_owner != worker_id or job.state != JobState.LEASED: raise ValueError("job_not_leased_by_worker")
-        now=self.now(); exhausted=job.attempt>=job.max_attempts
-        state=JobState.DEAD_LETTER if exhausted else JobState.RETRY
-        delay=min(1800,30*(2**max(0,job.attempt-1)))
-        out=replace(job,state=state,lease_owner=None,lease_expires_at=None,heartbeat_at=None,next_run_at=now+timedelta(seconds=delay),last_error=error[:4000],completed_at=now if exhausted else None,updated_at=now); self.repo.save_job(out)
+        ensure_leased_by(job, worker_id)
+        now=self.now(); exhausted=job.attempts_exhausted
+        out=job.failed(error, now); self.repo.save_job(out)
         doc=self.queries.document(job.document_id); self.repo.save_document(replace(doc,state=DocumentState.DEAD_LETTER if exhausted else DocumentState.FAILED,rejection_code="processing_failed",updated_at=now))
         self._audit(f"worker:{worker_id}"[:64],"ingestion.job.dead_letter" if exhausted else "ingestion.job.retry_scheduled","ingestion_batch",job.batch_id,{"job_id":job.id,"document_id":job.document_id,"attempt":job.attempt,"error":error[:500]})
         self._refresh_batch(job.batch_id); return out
@@ -286,7 +273,7 @@ class IngestionCommands:
     def retry_dead_letter(self, *, actor_id: str, job_id: str) -> IngestionJob:
         self.queries.member(actor_id, EditorialRole.OWNER)
         job=self.repo.get_job(job_id)
-        if not job or job.state != JobState.DEAD_LETTER: raise ValueError("dead_letter_job_required")
+        ensure_dead_letter(job)
         now=self.now(); out=replace(job,state=JobState.RETRY,attempt=0,next_run_at=now,lease_owner=None,lease_expires_at=None,heartbeat_at=None,completed_at=None,last_error=None,updated_at=now); self.repo.save_job(out)
         doc=self.queries.document(job.document_id); self.repo.save_document(replace(doc,state=DocumentState.QUEUED,rejection_code=None,updated_at=now)); batch=self.queries.batch(job.batch_id)
         if batch.state in {BatchState.COMPLETED_WITH_ERRORS,BatchState.COMPLETED}: self.repo.save_batch(replace(batch,state=BatchState.RUNNING,updated_at=now))

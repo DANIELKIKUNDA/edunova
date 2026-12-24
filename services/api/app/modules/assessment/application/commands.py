@@ -37,7 +37,7 @@ class AssessmentCommands:
       kind=QuestionType.TRUE_FALSE;choices=['Vrai','Faux'];correct=['Vrai' if ans.upper() in ('T','TRUE') else 'Faux']
      else:
       tokens=re.findall(r'([~=])([^~=]+)',ans);choices=[v.strip() for _,v in tokens];correct=[v.strip() for sig,v in tokens if sig=='='];kind=QuestionType.MULTIPLE if len(correct)>1 else QuestionType.SINGLE
-     if not correct:raise ValueError('gift_answer_missing')
+     ExamQuestion.ensure_gift_has_answer(correct)
      bloom,conf=self.queries.infer_bloom(prompt);q=self.create_question(bank_id,course_id,chapter_id,kind,prompt,choices,correct,'Importé depuis questionnaire historique — explication à enrichir avant approbation.',(),block,False,1,max(1,min(5,1+list(BloomLevel).index(bloom)//2)),bloom,f'Évaluer: {prompt[:120]}',(),(),False)
      origin,dup=self._save_origin(q,source_document_id,ImportFormat.GIFT,title,block,bloom,conf)
      if dup:
@@ -92,7 +92,7 @@ class AssessmentCommands:
   b=self.repo.blueprint(blueprint_id)
   if not b:raise ValueError('blueprint_not_found')
   qs=self.queries.select_questions(b,self.repo.questions_for_course(b.course_id))
-  if len(qs)<b.question_count:raise ValueError('insufficient_approved_questions')
+  b.ensure_enough_questions(qs)
   now=self.now();a=ExamAttempt(uuid4().hex,account_id,b.id,tuple(q.id for q in qs),now,now+timedelta(minutes=b.duration_minutes));self.repo.save_attempt(a);return a
  @transactional
  def answer(self,account_id,attempt_id,question_id,values,marked,row_version):

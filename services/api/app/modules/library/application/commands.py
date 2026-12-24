@@ -16,9 +16,7 @@ class LibraryCommands:
     @transactional
     def manifest(self, *, account_id: str, course_id: str) -> dict:
         course = self.queries.get_course(course_id)
-        if not course.active_version_id:
-            raise ValueError("library_course_has_no_active_version")
-        version = self.repository.get_version(course.active_version_id)
+        version = self.repository.get_version(course.required_version_id())
         if version is None:
             raise ValueError("library_course_version_not_found")
         premium = self.access.is_premium(account_id)

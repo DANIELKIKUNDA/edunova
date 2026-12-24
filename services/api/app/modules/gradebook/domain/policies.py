@@ -12,3 +12,12 @@ def compute_result(gradebook, components, marks, student_account_id):
   if score is None:complete=False;parts.append(f'{c.title}:pending');continue
   pct=score/c.max_score*100;total+=pct*c.weight_percent/100;parts.append(f'{c.title}:{score}/{c.max_score}')
  return AcademicResult(g.id,stu,round(total,2),bool(complete and total>=g.pass_percent),complete,tuple(parts),g.state==GradebookState.PUBLISHED)
+
+
+def ensure_assignment_results_published(assignment):
+ if not assignment or assignment.state.value!='results_published':raise ValueError('gradebook_assignment_results_not_published')
+
+
+def ensure_every_result_complete(results):
+ """A gradebook is only published when no student has a pending component."""
+ if any(not r.complete for r in results):raise ValueError('gradebook_incomplete_results')

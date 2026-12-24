@@ -3,9 +3,6 @@ from datetime import date
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.student_success.application.ports import CampusAccess
 STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}
-CATEGORIES={'academic','attendance','engagement','wellbeing','other'}
-SEVERITIES={'low','medium','high'}
-TRANSITIONS={'open':{'in_progress','closed'},'in_progress':{'resolved','closed'},'resolved':{'closed','in_progress'},'closed':set()}
 
 
 class StudentSuccessQueries:

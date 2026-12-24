@@ -2,7 +2,6 @@
 from __future__ import annotations
 from app.modules.teaching.application.policy import TeachingPolicy
 from app.shared.application.ports.unit_of_work import transactional
-from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.teaching.application.ports import CampusAccess
@@ -19,7 +18,7 @@ class TeachingCommands(TeachingPolicy):
  def create_course(self,a,i,*,code,title,description='',credits=None):
   m=self.queries.member(a,i);self.queries.writable(i)
   if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
-  if self.repo.course_by_code(i,code):raise ValueError('teaching_course_code_exists')
+  Course.ensure_code_available(self.repo.course_by_code(i,code))
   n=self.now();x=Course(uuid4().hex,i,code.strip().upper(),title.strip(),description.strip(),credits,CourseState.DRAFT,1,a,n,n);self.repo.save_course(x);self._audit(a,'teaching.course.created','teaching_course',x.id);return x
  @transactional
  def create_offering(self,a,i,*,course_id,cohort_id,academic_period_id,label):
@@ -27,7 +26,7 @@ class TeachingCommands(TeachingPolicy):
   if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
   if not self.repo.course(i,course_id):raise ValueError('teaching_course_not_found')
   c=self.campus.cohort(i,cohort_id);p=self.campus.period_exists(i,academic_period_id)
-  if not c or not p:raise ValueError('teaching_invalid_academic_scope')
+  CourseOffering.ensure_academic_scope(c,p)
   if m.role==MemberRole.FACULTY_ADMIN and c.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
   n=self.now();x=CourseOffering(uuid4().hex,i,course_id,cohort_id,academic_period_id,label.strip(),CourseState.DRAFT,1,n,n);self.repo.save_offering(x);self._audit(a,'teaching.offering.created','teaching_offering',x.id);return x
  @transactional
@@ -37,7 +36,7 @@ class TeachingCommands(TeachingPolicy):
   o=self.repo.offering(i,offering_id);tm=self.campus.active_member(i,teacher_account_id)
   if not o:raise ValueError('teaching_offering_not_found')
   if m.role==MemberRole.FACULTY_ADMIN:self.queries.scope_offering(m,i,offering_id)
-  if not tm or tm.role!=MemberRole.TEACHER:raise ValueError('teaching_active_teacher_required')
+  TeacherAssignment.ensure_eligible_teacher(tm)
   old=self.repo.assignment(offering_id,teacher_account_id)
   if old and old.active:return old
   x=TeacherAssignment(old.id if old else uuid4().hex,i,offering_id,teacher_account_id,role,True,old.created_at if old else self.now());self.repo.save_assignment(x);self._audit(a,'teaching.teacher.assigned','teaching_assignment',x.id);return x
@@ -45,102 +44,86 @@ class TeachingCommands(TeachingPolicy):
  def publish_offering(self,a,i,offering_id,expected_version):
   self.queries.teacher_for(a,i,offering_id);self.queries.writable(i);x=self.repo.offering(i,offering_id)
   if not x:raise ValueError('teaching_offering_not_found')
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  if not self.repo.list_assignments(offering_id):raise ValueError('teaching_teacher_required_before_publish')
-  if x.state==CourseState.ARCHIVED:raise ValueError('teaching_offering_archived')
-  y=replace(x,state=CourseState.PUBLISHED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_offering(y,x.row_version);self._audit(a,'teaching.offering.published','teaching_offering',x.id);return y
+  y=x.publish(expected_version,self.repo.list_assignments(offering_id),self.now());self.repo.save_offering(y,x.row_version);self._audit(a,'teaching.offering.published','teaching_offering',x.id);return y
  @transactional
  def add_session(self,a,i,offering_id,*,title,starts_at,ends_at):
   self.queries.teacher_for(a,i,offering_id);self.queries.writable(i)
   off=self.repo.offering(i,offering_id)
-  if off.state!=CourseState.PUBLISHED:raise ValueError('teaching_offering_not_published')
-  if starts_at>=ends_at:raise ValueError('teaching_invalid_session_time')
-  n=self.now();x=TeachingSession(uuid4().hex,i,offering_id,title.strip(),starts_at,ends_at,SessionState.PLANNED,'','',1,a,n,n);self.repo.save_session(x);self._audit(a,'teaching.session.planned','teaching_session',x.id);return x
+  off.ensure_accepts_sessions()
+  x=TeachingSession.plan(uuid4().hex,i,offering_id,title=title,starts_at=starts_at,ends_at=ends_at,created_by=a,now=self.now());self.repo.save_session(x);self._audit(a,'teaching.session.planned','teaching_session',x.id);return x
  @transactional
  def complete_session(self,a,i,session_id,*,summary,next_topic='',expected_version):
   x=self.repo.session(i,session_id)
   if not x:raise ValueError('teaching_session_not_found')
   self.queries.teacher_for(a,i,x.offering_id);self.queries.writable(i)
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  if not summary.strip():raise ValueError('teaching_session_summary_required')
-  y=replace(x,state=SessionState.COMPLETED,summary=summary.strip(),next_topic=next_topic.strip(),row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version);self._audit(a,'teaching.session.completed','teaching_session',x.id);return y
+  y=x.complete(expected_version,summary,next_topic,self.now());self.repo.save_session(y,x.row_version);self._audit(a,'teaching.session.completed','teaching_session',x.id);return y
  @transactional
  def add_resource(self,a,i,offering_id,*,title,resource_type,uri,source_revision=None):
   self.queries.teacher_for(a,i,offering_id);self.queries.writable(i);off=self.repo.offering(i,offering_id)
-  if off.state==CourseState.ARCHIVED:raise ValueError('teaching_offering_archived')
+  off.ensure_not_archived()
   n=self.now();x=CourseResource(uuid4().hex,i,offering_id,title.strip(),resource_type.strip(),uri.strip(),source_revision,ResourceState.DRAFT,1,a,n,n);self.repo.save_resource(x);self._audit(a,'teaching.resource.created','teaching_resource',x.id);return x
  @transactional
  def publish_resource(self,a,i,resource_id,expected_version):
   x=self.repo.resource(i,resource_id)
   if not x:raise ValueError('teaching_resource_not_found')
   self.queries.teacher_for(a,i,x.offering_id);self.queries.writable(i)
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  y=replace(x,state=ResourceState.PUBLISHED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.published','teaching_resource',x.id);self._announce_resource(y);return y
+  y=x.publish(expected_version,self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.published','teaching_resource',x.id);self._announce_resource(y);return y
  @transactional
  def create_syllabus(self,a,i,offering_id,*,title,overview='',learning_outcomes=()):
   self.queries.teacher_for(a,i,offering_id);self.queries.writable(i)
-  if not title.strip():raise ValueError('teaching_syllabus_title_required')
-  versions=self.repo.list_syllabi(offering_id);v=max((x.version for x in versions),default=0)+1;n=self.now()
-  x=Syllabus(uuid4().hex,i,offering_id,v,title.strip(),overview.strip(),tuple(x.strip() for x in learning_outcomes if x.strip()),SyllabusState.DRAFT,1,a,None,n,n);self.repo.save_syllabus(x);self._audit(a,'teaching.syllabus.created','teaching_syllabus',x.id,{'version':v});return x
+  x=Syllabus.draft(uuid4().hex,i,offering_id,self.repo.list_syllabi(offering_id),title=title,overview=overview,learning_outcomes=learning_outcomes,created_by=a,now=self.now());v=x.version;self.repo.save_syllabus(x);self._audit(a,'teaching.syllabus.created','teaching_syllabus',x.id,{'version':v});return x
  @transactional
  def add_syllabus_topic(self,a,i,syllabus_id,*,title,description='',learning_objectives=(),concept_refs=(),planned_minutes=0):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   self.queries.teacher_for(a,i,sy.offering_id);self.queries.writable(i)
-  if sy.state!=SyllabusState.DRAFT:raise ValueError('teaching_syllabus_locked')
-  if not title.strip() or planned_minutes<0:raise ValueError('teaching_invalid_topic')
-  topics=self.repo.list_topics(syllabus_id);x=SyllabusTopic(uuid4().hex,i,syllabus_id,len(topics)+1,title.strip(),description.strip(),tuple(z.strip() for z in learning_objectives if z.strip()),tuple(z.strip() for z in concept_refs if z.strip()),planned_minutes,TopicState.PLANNED,1,self.now());self.repo.save_topic(x);return x
+  sy.ensure_editable()
+  x=SyllabusTopic.add(uuid4().hex,sy,self.repo.list_topics(syllabus_id),title=title,description=description,learning_objectives=learning_objectives,concept_refs=concept_refs,planned_minutes=planned_minutes,now=self.now());self.repo.save_topic(x);return x
  @transactional
  def approve_syllabus(self,a,i,syllabus_id,expected_version):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self.queries.member(a,i);self.queries.writable(i)
   if m.role not in ADMIN and not (m.role==MemberRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
-  if sy.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  if not self.repo.list_topics(syllabus_id):raise ValueError('teaching_syllabus_topic_required')
+  y=sy.approve(expected_version,self.repo.list_topics(syllabus_id),a,self.now())
   for previous in self.repo.list_syllabi(sy.offering_id):
    if previous.id!=sy.id and previous.state==SyllabusState.APPROVED:
-    superseded=replace(previous,state=SyllabusState.SUPERSEDED,row_version=previous.row_version+1,updated_at=self.now());self.repo.save_syllabus(superseded,previous.row_version)
-  y=replace(sy,state=SyllabusState.APPROVED,row_version=sy.row_version+1,approved_by=a,updated_at=self.now());self.repo.save_syllabus(y,sy.row_version);self._audit(a,'teaching.syllabus.approved','teaching_syllabus',sy.id);return y
+    superseded=previous.supersede(self.now());self.repo.save_syllabus(superseded,previous.row_version)
+  self.repo.save_syllabus(y,sy.row_version);self._audit(a,'teaching.syllabus.approved','teaching_syllabus',sy.id);return y
  @transactional
  def update_topic_progress(self,a,i,topic_id,*,state,expected_version):
   t=self.repo.topic(i,topic_id)
   if not t:raise ValueError('teaching_topic_not_found')
   sy=self.repo.syllabus(i,t.syllabus_id);self.queries.teacher_for(a,i,sy.offering_id);self.queries.writable(i)
-  if sy.state!=SyllabusState.APPROVED:raise ValueError('teaching_syllabus_not_approved')
-  if t.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  y=replace(t,state=TopicState(state),row_version=t.row_version+1,updated_at=self.now());self.repo.save_topic(y,t.row_version);self._audit(a,'teaching.topic.progressed','teaching_topic',t.id,{'state':y.state.value});return y
+  sy.ensure_approved()
+  y=t.progress(state,expected_version,self.now());self.repo.save_topic(y,t.row_version);self._audit(a,'teaching.topic.progressed','teaching_topic',t.id,{'state':y.state.value});return y
  @transactional
  def revise_resource(self,a,i,resource_id,*,title,uri,source_revision=None,change_note='',expected_version):
   x=self.repo.resource(i,resource_id)
   if not x:raise ValueError('teaching_resource_not_found')
   self.queries.teacher_for(a,i,x.offering_id);self.queries.writable(i)
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
+  x.ensure_version(expected_version)
   revs=self.repo.list_resource_revisions(resource_id);rev=ResourceRevision(uuid4().hex,i,resource_id,len(revs)+1,title.strip(),uri.strip(),source_revision,change_note.strip(),a,self.now());self.repo.save_resource_revision(rev)
-  y=replace(x,title=title.strip(),uri=uri.strip(),source_revision=source_revision,state=ResourceState.DRAFT,row_version=x.row_version+1,updated_at=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.revised','teaching_resource',x.id,{'revision':rev.revision_no});return y
+  y=x.revise(title=title,uri=uri,source_revision=source_revision,now=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.revised','teaching_resource',x.id,{'revision':rev.revision_no});return y
  @transactional
  def deactivate_teacher(self,a,i,offering_id,teacher_account_id):
   m=self.queries.member(a,i);self.queries.writable(i)
   if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
   self.queries.scope_offering(m,i,offering_id);x=self.repo.assignment(offering_id,teacher_account_id)
   if not x or not x.active:raise ValueError('teaching_assignment_not_found')
-  if x.role==TeacherRole.LEAD and len([z for z in self.repo.list_assignments(offering_id) if z.role==TeacherRole.LEAD])<=1 and self.repo.offering(i,offering_id).state==CourseState.PUBLISHED:raise ValueError('teaching_lead_required')
-  y=replace(x,active=False);self.repo.save_assignment(y);self._audit(a,'teaching.teacher.deactivated','teaching_assignment',x.id);return y
+  y=x.deactivate(self.repo.list_assignments(offering_id),self.repo.offering(i,offering_id));self.repo.save_assignment(y);self._audit(a,'teaching.teacher.deactivated','teaching_assignment',x.id);return y
  @transactional
  def cancel_session(self,a,i,session_id,expected_version):
   x=self.repo.session(i,session_id)
   if not x:raise ValueError('teaching_session_not_found')
   self.queries.teacher_for(a,i,x.offering_id);self.queries.writable(i)
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  if x.state==SessionState.COMPLETED:raise ValueError('teaching_completed_session_immutable')
-  y=replace(x,state=SessionState.CANCELLED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version);self._audit(a,'teaching.session.cancelled','teaching_session',x.id);return y
+  y=x.cancel(expected_version,self.now());self.repo.save_session(y,x.row_version);self._audit(a,'teaching.session.cancelled','teaching_session',x.id);return y
  @transactional
  def retire_resource(self,a,i,resource_id,expected_version):
   x=self.repo.resource(i,resource_id)
   if not x:raise ValueError('teaching_resource_not_found')
   self.queries.teacher_for(a,i,x.offering_id);self.queries.writable(i)
-  if x.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
-  y=replace(x,state=ResourceState.RETIRED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.retired','teaching_resource',x.id);return y
+  y=x.retire(expected_version,self.now());self.repo.save_resource(y,x.row_version);self._audit(a,'teaching.resource.retired','teaching_resource',x.id);return y
  def _announce_resource(self,x):
   if not self.notifier:return 0
   off=self.repo.offering(x.institution_id,x.offering_id)
@@ -151,10 +134,10 @@ class TeachingCommands(TeachingPolicy):
  def upload_resource_file(self,a,i,offering_id,*,title,filename,payload,publish=False):
   if self.storage is None:raise ValueError('teaching_file_storage_unavailable')
   self.queries.teacher_for(a,i,offering_id);self.queries.writable(i);off=self.repo.offering(i,offering_id)
-  if off.state==CourseState.ARCHIVED:raise ValueError('teaching_offering_archived')
-  if not payload or len(payload)>self.FILE_MAX_BYTES:raise ValueError('teaching_file_size_invalid')
+  off.ensure_not_archived()
+  CourseResource.ensure_file_size(payload,self.FILE_MAX_BYTES)
   content_type=sniff_content_type(payload)
-  if not content_type:raise ValueError('teaching_file_type_not_allowed')
+  CourseResource.ensure_file_type_allowed(content_type)
   safe=safe_file_name(filename,content_type)
   if self.scanner:self.scanner.scan(payload,filename=safe)
   rid=uuid4().hex;key=f'{self.queries.file_prefix(i,offering_id)}{rid}/{safe}';self.storage.put(key,payload,content_type=content_type)

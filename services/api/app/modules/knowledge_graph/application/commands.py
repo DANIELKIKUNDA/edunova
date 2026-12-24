@@ -5,41 +5,40 @@ from dataclasses import replace
 from hashlib import sha256
 from uuid import uuid4
 from app.modules.knowledge_graph.domain.model import *
+from app.modules.knowledge_graph.domain.policies import (
+ ensure_acyclic,ensure_candidate_is_located,ensure_not_self_relation,ensure_provenance,ensure_publishable,ensure_relation_endpoints)
 
 
 class KnowledgeGraphCommands:
  def __init__(self, queries, unit_of_work, repo,now):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.now=now
  @transactional
  def create_node(self,tenant,kind,label,description='',course_id=None,source_revision_id=None,source_locator=None,provenance_sha256=None,origin=Origin.HUMAN):
-  if origin!=Origin.HUMAN and not provenance_sha256: raise ValueError('provenance_required')
+  ensure_provenance(origin,provenance_sha256)
   x=KnowledgeNode(uuid4().hex,tenant,NodeKind(kind),label.strip(),description.strip(),course_id,source_revision_id,source_locator,provenance_sha256,GovernanceState.CANDIDATE,Origin(origin),1,self.now(),self.now());self.repo.save_node(x);return x
  @transactional
  def propose_relation(self,tenant,source_id,target_id,kind,rationale,confidence,actor,origin=Origin.HUMAN,source_revision_id=None,provenance_sha256=None):
-  if source_id==target_id:raise ValueError('self_relation_forbidden')
+  ensure_not_self_relation(source_id,target_id)
   if not self.repo.node(tenant,source_id) or not self.repo.node(tenant,target_id):raise ValueError('node_not_found')
-  if Origin(origin)!=Origin.HUMAN and not provenance_sha256:raise ValueError('provenance_required')
-  if RelationKind(kind) in {RelationKind.PREREQUISITE_OF,RelationKind.DEPENDS_ON} and self.queries.would_cycle(tenant,source_id,target_id):raise ValueError('dependency_cycle')
+  ensure_provenance(Origin(origin),provenance_sha256)
+  ensure_acyclic(RelationKind(kind),lambda:self.queries.would_cycle(tenant,source_id,target_id))
   x=KnowledgeRelation(uuid4().hex,tenant,source_id,target_id,RelationKind(kind),rationale.strip(),max(0,min(100,confidence)),GovernanceState.CANDIDATE,Origin(origin),source_revision_id,provenance_sha256,1,actor,None,self.now(),self.now());self.repo.save_relation(x);return x
  @transactional
  def validate_relation(self,tenant,id,reviewer):
   x=self.repo.relation(tenant,id)
   if not x:raise ValueError('relation_not_found')
-  if x.origin==Origin.AI_PROPOSAL and reviewer==x.created_by:raise ValueError('independent_review_required')
-  y=replace(x,state=GovernanceState.VALIDATED,validated_by=reviewer,version=x.version+1,updated_at=self.now());self.repo.save_relation(y);return y
+  y=x.validated(reviewer,self.now());self.repo.save_relation(y);return y
  @transactional
  def publish_relation(self,tenant,id,actor,high_stakes=False):
   x=self.repo.relation(tenant,id)
-  if not x or x.state!=GovernanceState.VALIDATED:raise ValueError('validated_relation_required')
-  if high_stakes and (not x.provenance_sha256 or not x.validated_by):raise ValueError('high_stakes_provenance_and_review_required')
+  ensure_publishable(x,high_stakes)
   y=replace(x,state=GovernanceState.PUBLISHED,version=x.version+1,updated_at=self.now());self.repo.save_relation(y);return y
  @transactional
  def start_extraction(self,tenant,source_revision_id,source_sha256,course_id,actor,candidates):
-  if len(source_sha256)!=64:raise ValueError('source_sha256_required')
-  b=ExtractionBatch(uuid4().hex,tenant,source_revision_id,source_sha256,course_id,ExtractionState.DRAFT,actor,None,len(candidates),self.now(),self.now());self.repo.save_batch(b)
+  b=ExtractionBatch.open(uuid4().hex,tenant,source_revision_id,source_sha256,course_id,actor,len(candidates),self.now());self.repo.save_batch(b)
   out=[];seen=set()
   for raw in candidates:
    locator=str(raw.get('source_locator','')).strip();confidence=max(0,min(100,int(raw.get('confidence',0))));ctype=str(raw.get('candidate_type','node'))
-   if not locator:raise ValueError('source_locator_required')
+   ensure_candidate_is_located(locator)
    key='|'.join([ctype,str(raw.get('label','')).strip().lower(),str(raw.get('source_label','')).strip().lower(),str(raw.get('target_label','')).strip().lower(),str(raw.get('kind','')).lower(),source_sha256,locator]);fp=sha256(key.encode()).hexdigest()
    if fp in seen:continue
    seen.add(fp);c=ExtractionCandidate(uuid4().hex,b.id,tenant,ctype,str(raw.get('label','')).strip(),raw.get('source_label'),raw.get('target_label'),str(raw.get('kind','concept')),str(raw.get('rationale','')).strip(),locator,confidence,fp,ExtractionState.DRAFT,None,None,self.now(),self.now());self.repo.save_candidate(c);out.append(c)
@@ -53,18 +52,17 @@ class KnowledgeGraphCommands:
  def accept_candidate(self,tenant,candidate_id,reviewer,high_stakes=False):
   c=self.repo.candidate(tenant,candidate_id);b=self.repo.batch(tenant,c.batch_id) if c else None
   if not c or not b:raise ValueError('candidate_not_found')
-  if b.state!=ExtractionState.IN_REVIEW:raise ValueError('batch_review_required')
-  if reviewer==b.created_by:raise ValueError('independent_review_required')
-  if high_stakes and c.confidence<70:raise ValueError('high_stakes_confidence_too_low')
+  b.ensure_decision_allowed(reviewer)
+  c.ensure_confident_enough(high_stakes)
+  c.ensure_supported_type()
   if c.candidate_type=='node':
    existing=self.queries.find_node(tenant,c.label,b.course_id);nid=existing.id if existing else self.create_node(tenant,c.kind,c.label,course_id=b.course_id,source_revision_id=b.source_revision_id,source_locator=c.source_locator,provenance_sha256=b.source_sha256,origin=Origin.SOURCE_EXTRACTION).id
    y=replace(c,state=ExtractionState.ACCEPTED,created_node_id=nid,updated_at=self.now())
-  elif c.candidate_type=='relation':
+  else:
    a=self.queries.find_node(tenant,c.source_label or '',b.course_id);z=self.queries.find_node(tenant,c.target_label or '',b.course_id)
-   if not a or not z:raise ValueError('relation_nodes_must_exist')
+   ensure_relation_endpoints(a,z)
    r=self.propose_relation(tenant,a.id,z.id,c.kind,c.rationale,c.confidence,b.created_by,Origin.SOURCE_EXTRACTION,b.source_revision_id,b.source_sha256)
    y=replace(c,state=ExtractionState.ACCEPTED,created_relation_id=r.id,updated_at=self.now())
-  else:raise ValueError('candidate_type_invalid')
   self.repo.save_candidate(y);return y
  @transactional
  def reject_candidate(self,tenant,candidate_id,reviewer):
@@ -95,6 +93,6 @@ class KnowledgeGraphCommands:
  def retire_relation(self,tenant,id,actor,expected_version=None):
   x=self.repo.relation(tenant,id)
   if not x:raise ValueError('relation_not_found')
-  if expected_version is not None and x.version!=expected_version:raise ValueError('graph_version_conflict')
+  x.ensure_version(expected_version)
   impacts=self.impact_analysis(tenant,id) if x.state==GovernanceState.PUBLISHED else ()
   y=replace(x,state=GovernanceState.RETIRED,version=x.version+1,updated_at=self.now());self.repo.save_relation(y);return y,impacts

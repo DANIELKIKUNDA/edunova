@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from enum import StrEnum
 
@@ -11,9 +11,21 @@ class PlannerPreferences:
     account_id:str; timezone:str='Africa/Lubumbashi'; daily_limit_minutes:int=120; session_max_minutes:int=45
     preferred_start_hour:int=18; preferred_end_hour:int=22; buffer_minutes:int=10; weekend_enabled:bool=True; row_version:int=1
 
+    def ensure_version(self, expected_version):
+        if expected_version!=self.row_version: raise ValueError('planner_version_conflict')
+
+    def ensure_within_bounds(self):
+        """Protects the student: bounded daily load, session length and study window."""
+        if not 30<=self.daily_limit_minutes<=480 or not 10<=self.session_max_minutes<=120 or not 0<=self.preferred_start_hour<24 or not 1<=self.preferred_end_hour<=24 or self.preferred_start_hour>=self.preferred_end_hour: raise ValueError('invalid_planner_preferences')
+
 @dataclass(frozen=True)
 class BusyBlock:
     id:str; account_id:str; starts_at:datetime; ends_at:datetime; label:str; source:str='manual'
+
+    @staticmethod
+    def declare(id, account_id, starts_at, ends_at, label, source):
+        if ends_at<=starts_at: raise ValueError('invalid_busy_block')
+        return BusyBlock(id,account_id,starts_at,ends_at,label[:180],source)
 
 @dataclass(frozen=True)
 class StudyPlanItem:
@@ -22,6 +34,12 @@ class StudyPlanItem:
     row_version:int=1
     @property
     def minutes(self): return max(0,int((self.ends_at-self.starts_at).total_seconds()//60))
+
+    def transitioned(self, state, expected_version):
+        """Only a planned item can change state."""
+        if self.row_version!=expected_version: raise ValueError('planner_version_conflict')
+        if self.state!=PlanItemState.PLANNED: raise ValueError('plan_item_not_planned')
+        return replace(self,state=PlanItemState(state),row_version=self.row_version+1)
 
 @dataclass(frozen=True)
 class DailyPlan:

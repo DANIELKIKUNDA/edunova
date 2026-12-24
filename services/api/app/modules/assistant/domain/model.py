@@ -70,6 +70,13 @@ class ProviderResult:
     output_tokens: int = 0
     provider_request_id: str | None = None
 
+    def usable_text(self) -> str:
+        """An empty completion is a failed attempt, never an answer."""
+        answer_text = self.text.strip()
+        if not answer_text:
+            raise RuntimeError("empty_ai_response")
+        return answer_text
+
 
 @dataclass(frozen=True, slots=True)
 class ConversationTurn:
@@ -101,6 +108,25 @@ class AssistantRequest:
     prompt_version: str = "lot6-v2.1"
     conversation_turns: tuple[ConversationTurn, ...] = ()
     explanation_depth: str = "standard"
+
+    def validated_question(self) -> str:
+        question = self.question.strip()
+        if len(question) < 2:
+            raise ValueError("question_too_short")
+        if len(question) > 6000:
+            raise ValueError("question_too_long")
+        return question
+
+    def ensure_personal_analysis_allowed(self, remote_enabled: bool) -> None:
+        """A personal document is analysed remotely only if the service allows it and the student consents."""
+        if not remote_enabled:
+            raise ValueError("personal_document_ai_disabled")
+        if not self.consent_to_remote_analysis:
+            raise ValueError("remote_analysis_consent_required")
+
+    def ensure_course_selected(self) -> None:
+        if not self.course_id:
+            raise ValueError("course_id_required")
 
     @property
     def requires_sources(self) -> bool:

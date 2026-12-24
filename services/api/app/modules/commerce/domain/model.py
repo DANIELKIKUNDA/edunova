@@ -106,6 +106,15 @@ class PaymentIntent:
         self.updated_at = now
         return True
 
+    def ensure_same_request(self, plan_code: str, provider: str, phone_number: str) -> None:
+        """An idempotency key never stands for a different checkout."""
+        if self.plan_code != plan_code or self.provider != provider or self.phone_number != phone_number:
+            raise ValueError("idempotency_key_conflict")
+
+    def ensure_amount_matches(self, amount: Money) -> None:
+        if self.amount != amount:
+            raise ValueError("payment_amount_mismatch")
+
     def is_expired(self, now: datetime) -> bool:
         return now >= self.expires_at and self.state in {PaymentState.CREATED, PaymentState.PENDING}
 
@@ -195,6 +204,10 @@ class WebhookEvent:
     def dedupe_key(self) -> str:
         raw = f"{self.provider}:{self.event_id}".encode()
         return sha256(raw).hexdigest()
+
+    def ensure_from(self, provider_name: str) -> None:
+        if self.provider != provider_name:
+            raise ValueError("provider_mismatch")
 
 
 @dataclass(frozen=True)

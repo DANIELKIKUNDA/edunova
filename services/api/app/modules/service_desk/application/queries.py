@@ -1,6 +1,7 @@
 """Read side of service desk: never writes."""
 from dataclasses import replace
 from app.modules.service_desk.domain.model import *
+from app.modules.service_desk.domain.policies import ensure_valid_queue_page
 from app.modules.service_desk.application.ports import CampusAccess
 from app.modules.service_desk.application.access import require_staff
 
@@ -21,7 +22,7 @@ class ServiceDeskQueries:
  def queue(self,a,i,state=None,assigned_to=None,limit=100,offset=0):
   self._staff(a,i)
   if state is not None:state=RequestState(state).value
-  if not 1<=limit<=200 or offset<0:raise ValueError('service_request_pagination_invalid')
+  ensure_valid_queue_page(limit,offset)
   return self.repo.list_queue(i,state,assigned_to,limit,offset)
  def dashboard(self,a,i):
   self._staff(a,i)

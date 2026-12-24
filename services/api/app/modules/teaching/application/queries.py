@@ -23,7 +23,7 @@ class TeachingQueries(TeachingPolicy):
   if not off:raise ValueError('teaching_offering_not_found')
   if m.role==MemberRole.FACULTY_ADMIN:
    cohort=self.campus.cohort(i,off.cohort_id)
-   if not cohort:raise ValueError('teaching_invalid_academic_scope')
+   CourseOffering.ensure_academic_scope(cohort)
    if cohort.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
   return off
  def teacher_for(self,a,i,o):
@@ -60,5 +60,5 @@ class TeachingQueries(TeachingPolicy):
    m=self.member(a,i)
    if m.role==MemberRole.STUDENT:raise PermissionError('teaching_resource_not_published')
   key=key_under(x.uri,self.file_prefix(i,x.offering_id))
-  if not key or self.storage is None:raise ValueError('teaching_resource_not_a_file')
+  x.ensure_is_stored_file(key if self.storage is not None else None)
   return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)

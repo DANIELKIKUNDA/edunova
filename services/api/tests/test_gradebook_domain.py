@@ -69,3 +69,16 @@ def test_exam_sessions_cannot_overlap_unless_cancelled():
     cancelled = first.transition(1, 'cancelled', 'salle indisponible', NOW)
     assert cancelled.state == ExamSessionState.CANCELLED
     assert ExamSession.schedule('e2', c, [cancelled], **args).id == 'e2'
+
+
+def test_recorded_canonical_results_block_retraction():
+    from datetime import UTC, datetime
+
+    import pytest
+
+    from app.modules.gradebook.domain.model import Gradebook, GradebookState
+
+    now = datetime(2026, 10, 8, tzinfo=UTC)
+    published = Gradebook('g', 'i', 'o', 't', GradebookState.PUBLISHED, 50.0, 1, 'a', now, now)
+    with pytest.raises(ValueError, match='gradebook_canonical_result_reversal_required'):
+        published.retract(1, 'erreur', now, canonical_results_recorded=True)

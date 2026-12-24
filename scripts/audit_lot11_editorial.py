@@ -1,6 +1,6 @@
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-use_cases=''.join((root/'services/api/app/modules/editorial/application'/n).read_text() for n in ('commands.py','queries.py'))
+use_cases=''.join((root/'services/api/app/modules/editorial/application'/n).read_text() for n in ('commands.py','queries.py'))+(root/'services/api/app/modules/editorial/domain/model.py').read_text()
 checks={
 'workflow states':'IN_REVIEW' in (root/'services/api/app/modules/editorial/domain/model.py').read_text(),
 'four eyes':'four_eyes_required' in use_cases,

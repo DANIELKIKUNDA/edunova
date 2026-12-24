@@ -94,8 +94,7 @@ class IngestionQueries:
     def check_manifest(self, actor_id: str, batch_id: str) -> dict:
         self.member(actor_id)
         batch = self.batch(batch_id)
-        if not batch.manifest_sha256 or not batch.manifest_json:
-            raise ValueError("batch_manifest_not_frozen")
+        batch.ensure_manifest_frozen()
         calculated = hashlib.sha256(batch.manifest_json.encode("utf-8")).hexdigest()
         hash_valid = calculated == batch.manifest_sha256
         try:

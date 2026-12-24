@@ -52,3 +52,9 @@ def test_no_answer_after_time_is_up_but_saved_answers_are_graded():
     _, result = a.grade(blueprint(), {'q1': question('q1', ('A',)), 'q2': question('q2', ('A',))},
                         end + timedelta(hours=1))
     assert result.percent == 50
+
+
+def test_an_exam_needs_as_many_questions_as_planned():
+    planned = ExamBlueprint('b', 't', 'c1', 60, 2)
+    with pytest.raises(ValueError, match='insufficient_approved_questions'):
+        planned.ensure_enough_questions([question('q1', ('a',))])

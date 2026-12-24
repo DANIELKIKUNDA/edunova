@@ -1,3 +1,4 @@
+"""What a payload may carry across the cloud boundary."""
 from __future__ import annotations
 
 from datetime import datetime

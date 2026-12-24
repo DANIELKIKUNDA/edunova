@@ -6,6 +6,8 @@ from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.physical_library import PhysicalBook, PhysicalCopy, PhysicalLoan
+from app.modules.campus_services.domain.policies import (ensure_library_item_version, ensure_library_policy_version,
+    ensure_library_policy_within_bounds, ensure_loan_incident_condition)
 
 _ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
 _READ_ALL = _ADMINS | {MemberRole.AUDITOR}
@@ -29,12 +31,8 @@ class PhysicalLibraryCommands:
     def update_policy(self, account, institution, *, expected_version, loan_days,
                       max_open_loans, max_renewals, renewal_days):
         self.queries.admin(account, institution)
-        for value, lo, hi in ((loan_days, 1, 60), (max_open_loans, 1, 10),
-                               (max_renewals, 0, 2), (renewal_days, 1, 30)):
-            if type(value) is not int or not lo <= value <= hi:
-                raise ValueError('campus_library_policy_invalid')
-        if type(expected_version) is not int or expected_version < 0:
-            raise ValueError('campus_library_version_invalid')
+        ensure_library_policy_within_bounds(loan_days, max_open_loans, max_renewals, renewal_days)
+        ensure_library_policy_version(expected_version)
         result = self.repo.update_policy(institution, expected_version=expected_version,
             loan_days=loan_days, max_open_loans=max_open_loans,
             max_renewals=max_renewals, renewal_days=renewal_days, now=self.now())
@@ -43,20 +41,16 @@ class PhysicalLibraryCommands:
     @transactional
     def add_book(self, account, institution, *, title, author, isbn=''):
         self.queries.admin(account, institution)
-        title, author, isbn = title.strip(), author.strip(), isbn.strip()
-        if not (1 <= len(title) <= 240 and 1 <= len(author) <= 180 and len(isbn) <= 32):
-            raise ValueError('campus_library_book_invalid')
-        book = PhysicalBook('libb_' + uuid4().hex, institution, title, author, isbn, self.now())
+        book = PhysicalBook.catalogue('libb_' + uuid4().hex, institution, title=title,
+                                      author=author, isbn=isbn, now=self.now())
         self.repo.add_book(book)
         self._audit(account, 'campus.library.book.created', 'campus_library_book', book.id)
         return book
     @transactional
     def add_copy(self, account, institution, *, book_id, barcode):
         self.queries.admin(account, institution)
-        barcode = barcode.strip().upper()
-        if not 1 <= len(barcode) <= 64:
-            raise ValueError('campus_library_barcode_invalid')
-        copy = PhysicalCopy('libc_' + uuid4().hex, institution, book_id, barcode, True, self.now())
+        copy = PhysicalCopy.accession('libc_' + uuid4().hex, institution, book_id=book_id,
+                                      barcode=barcode, now=self.now())
         self.repo.add_copy(copy)
         self._audit(account, 'campus.library.copy.created', 'campus_library_copy', copy.id)
         return copy
@@ -78,8 +72,7 @@ class PhysicalLibraryCommands:
         member = self.queries.member(account, institution)
         if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_library_auditor_read_only')
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_library_version_invalid')
+        ensure_library_item_version(expected_version)
         # Only the actual borrower can prolong their own loan. Repository checks
         # the borrower and the tenant in the same query, before mutating data.
         result = self.repo.renew_loan(institution, loan_id, account,
@@ -94,8 +87,7 @@ class PhysicalLibraryCommands:
         current = self.repo.loan(institution, loan_id)
         if current is None:
             raise ValueError('campus_library_loan_not_found')
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_library_version_invalid')
+        ensure_library_item_version(expected_version)
         result = self.repo.return_loan(institution, loan_id, expected_version, self.now())
         self._audit(account, 'campus.library.loan.returned', 'campus_library_loan', loan_id)
         return result
@@ -103,10 +95,8 @@ class PhysicalLibraryCommands:
     def report_loan_incident(self, account, institution, *, loan_id, expected_version, condition):
         """A staff-confirmed loss/damage closes the loan and quarantines its copy."""
         self.queries.admin(account, institution)
-        if condition not in ('lost', 'damaged'):
-            raise ValueError('campus_library_incident_invalid')
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_library_version_invalid')
+        ensure_loan_incident_condition(condition)
+        ensure_library_item_version(expected_version)
         result = self.repo.close_loan_with_incident(
             institution, loan_id, expected_version, condition, self.now())
         self._audit(account, 'campus.library.loan.' + condition,
@@ -115,8 +105,7 @@ class PhysicalLibraryCommands:
     @transactional
     def restore_damaged_copy(self, account, institution, *, copy_id, expected_version):
         self.queries.admin(account, institution)
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_library_version_invalid')
+        ensure_library_item_version(expected_version)
         result = self.repo.restore_damaged_copy(institution, copy_id, expected_version)
         self._audit(account, 'campus.library.copy.restored', 'campus_library_copy', copy_id)
         return result

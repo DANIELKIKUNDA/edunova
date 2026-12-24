@@ -1,0 +1,19 @@
+"""Pure tests of the official document rules."""
+from types import SimpleNamespace
+
+import pytest
+
+from app.modules.official_documents.domain.model import DocumentState
+from app.modules.official_documents.domain.policies import ensure_replaceable, revocation_reason
+
+
+def test_a_duplicate_is_never_duplicated():
+    original = SimpleNamespace(student_id="s", kind="duplicate", state=DocumentState.ISSUED)
+    with pytest.raises(ValueError, match="official_document_duplicate_chain_forbidden"):
+        ensure_replaceable(original, SimpleNamespace(id="s"), "duplicate")
+
+
+def test_a_revocation_is_justified():
+    assert revocation_reason("  erreur de saisie ") == "erreur de saisie"
+    with pytest.raises(ValueError, match="official_document_revocation_reason_invalid"):
+        revocation_reason("abc")

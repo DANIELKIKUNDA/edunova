@@ -12,6 +12,13 @@ class PhysicalBook:
     isbn: str
     created_at: datetime
 
+    @classmethod
+    def catalogue(cls, id, institution_id, *, title, author, isbn, now):
+        title, author, isbn = title.strip(), author.strip(), isbn.strip()
+        if not (1 <= len(title) <= 240 and 1 <= len(author) <= 180 and len(isbn) <= 32):
+            raise ValueError('campus_library_book_invalid')
+        return cls(id, institution_id, title, author, isbn, now)
+
 
 @dataclass(frozen=True, slots=True)
 class PhysicalCopy:
@@ -23,6 +30,13 @@ class PhysicalCopy:
     created_at: datetime
     condition: str = 'serviceable'  # serviceable, damaged, lost, withdrawn
     row_version: int = 1
+
+    @classmethod
+    def accession(cls, id, institution_id, *, book_id, barcode, now):
+        barcode = barcode.strip().upper()
+        if not 1 <= len(barcode) <= 64:
+            raise ValueError('campus_library_barcode_invalid')
+        return cls(id, institution_id, book_id, barcode, True, now)
 
 
 @dataclass(frozen=True, slots=True)

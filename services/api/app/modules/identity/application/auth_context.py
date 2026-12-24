@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.modules.identity.application.ports import AccountRepository, TokenIssuer
-from app.modules.identity.domain.model import AccountState
+from app.modules.identity.domain.policies import ensure_access_token_claims, ensure_account_usable
 
 
 @dataclass(frozen=True)
@@ -18,11 +18,8 @@ class Authenticator:
 
     def authenticate(self, token: str) -> AuthContext:
         payload = self.tokens.decode_access(token)
-        if payload.get("typ") != "access":
-            raise ValueError("invalid_access_token")
+        ensure_access_token_claims(payload)
         account = self.accounts.get(str(payload["sub"]))
-        if not account or account.state != AccountState.ACTIVE:
-            raise ValueError("account_not_active")
-        if int(payload.get("ver", 0)) != account.token_version:
-            raise ValueError("token_revoked")
+        ensure_account_usable(account)
+        account.ensure_token_is_current(int(payload.get("ver", 0)))
         return AuthContext(account_id=account.id)

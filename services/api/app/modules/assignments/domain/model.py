@@ -53,6 +53,16 @@ class Assignment:
   if self.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:raise ValueError('assignment_not_open')
   if self.opens_at and now<self.opens_at:raise ValueError('assignment_not_open')
   if self.closes_at and now>self.closes_at and not any(g.covers(student_account_id,group_key,now) for g in grants):raise ValueError('assignment_closed')
+ def can_submit(self,student_account_id,attempts,grants,now):
+  """`grants` returns the reopenings; they only matter once the work is closed."""
+  if self.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:return False
+  if self.opens_at and now<self.opens_at:return False
+  if attempts>=self.max_attempts:return False
+  if self.closes_at and now>self.closes_at:return any(g.covers(student_account_id,None,now) for g in grants())
+  return True
+ def ensure_can_receive_file(self,student_account_id,attempts,grants,now):
+  """Files are only accepted while the student could still hand the work in."""
+  if not self.can_submit(student_account_id,attempts,grants,now):raise ValueError('assignment_not_open')
  def ensure_group_member(self,student_account_id,group_key,group):
   if self.kind!=AssignmentKind.GROUP:return
   if not group_key:raise ValueError('assignment_group_required')
@@ -88,6 +98,17 @@ class RubricCriterion:
 class Submission:
  id:str;institution_id:str;assignment_id:str;student_account_id:str;group_key:str|None;attempt_no:int;text_content:str;attachment_refs:tuple[str,...];state:SubmissionState;submitted_at:datetime|None;row_version:int;created_at:datetime;updated_at:datetime
 
+ @staticmethod
+ def ensure_attachment_size(payload,max_bytes):
+  if not payload or len(payload)>max_bytes:raise ValueError('assignment_file_size_invalid')
+ @staticmethod
+ def ensure_attachment_type(content_type):
+  if not content_type:raise ValueError('assignment_file_type_not_allowed')
+ @staticmethod
+ def ensure_attachment_is_file(storage_key):
+  if not storage_key:raise ValueError('assignment_attachment_not_a_file')
+ def ensure_has_text_answer(self):
+  if not self.text_content.strip():raise ValueError('assignment_ai_needs_text_answer')
  def graded(self,now):
   return replace(self,state=SubmissionState.GRADED,row_version=self.row_version+1,updated_at=now)
 @dataclass(frozen=True,slots=True)

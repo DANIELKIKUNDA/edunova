@@ -2,9 +2,9 @@
 from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
-from datetime import timedelta
 from uuid import uuid4
 from app.modules.remediation.domain.model import *
+from app.modules.remediation.domain.policies import ensure_current_path
 
 
 class RemediationCommands:
@@ -41,36 +41,30 @@ class RemediationCommands:
  def advance(self,a,path_id,expected_version):
   x=self.repo.path(a,path_id)
   if not x:raise ValueError('remediation_path_not_found')
-  if x.row_version!=expected_version:raise ValueError('remediation_version_conflict')
-  if x.status!='active':raise ValueError('remediation_path_closed')
-  y=replace(x,current_step=min(len(x.steps)-1,x.current_step+1),updated_at=self.now(),row_version=x.row_version+1);self.repo.save_path(y);return y
+  y=x.advanced(expected_version,self.now());self.repo.save_path(y);return y
  @transactional
  def record_practice(self,a,path_id,score,used_hints,expected_version,transfer=False,mutation_id=None):
-  if not 0<=score<=100 or used_hints<0:raise ValueError('invalid_practice_result')
+  RemediationPath.ensure_valid_practice_result(score,used_hints)
   x=self.repo.path(a,path_id)
   if not x:raise ValueError('remediation_path_not_found')
   if mutation_id and x.last_mutation_id==mutation_id:return x
-  if x.row_version!=expected_version:raise ValueError('remediation_version_conflict')
-  success=score>=75 and used_hints<=1;succ=x.consecutive_successes+1 if success else 0;fail=0 if success else x.consecutive_failures+1;level=x.difficulty_level
-  if succ>=2:level=min(5,level+1)
-  elif fail>=2:level=max(1,level-1)
-  y=replace(x,difficulty_level=level,consecutive_successes=succ,consecutive_failures=fail,last_transfer_score=score if transfer else x.last_transfer_score,last_mutation_id=mutation_id,total_practice_attempts=x.total_practice_attempts+1,successful_practice_attempts=x.successful_practice_attempts+(1 if success else 0),updated_at=self.now(),row_version=x.row_version+1);self.repo.save_path(y);m=self.repo.misconception(a,x.misconception_id);d=self.queries.tutor_decision(a,m.id) if m else None;self._emit(a,RemediationEventType.PRACTICE_RECORDED,path=x.id,mis=x.misconception_id,mutation_id=mutation_id,payload={'score':score,'success':success,'transfer':transfer,'hints':used_hints,'root_cause':m.root_cause.value if m else None,'intervention':d.intervention.value if d else None});return y
+  x.ensure_version(expected_version)
+  y,success=x.practised(score,used_hints,transfer,mutation_id,self.now());self.repo.save_path(y);m=self.repo.misconception(a,x.misconception_id);d=self.queries.tutor_decision(a,m.id) if m else None;self._emit(a,RemediationEventType.PRACTICE_RECORDED,path=x.id,mis=x.misconception_id,mutation_id=mutation_id,payload={'score':score,'success':success,'transfer':transfer,'hints':used_hints,'root_cause':m.root_cause.value if m else None,'intervention':d.intervention.value if d else None});return y
  @transactional
  def verify(self,a,path_id,score,expected_version):
-  if not 0<=score<=100:raise ValueError('invalid_verification_score')
+  RemediationPath.ensure_valid_verification_score(score)
   x=self.repo.path(a,path_id)
-  if not x or x.row_version!=expected_version:raise ValueError('remediation_version_conflict')
-  base=x.baseline_score if x.baseline_score is not None else score;gain=score-base;transfer_ok=x.last_transfer_score is not None and x.last_transfer_score>=75;resolved=score>=75 and transfer_ok and (x.baseline_score is None or gain>=10 or base>=75);status='completed' if resolved else 'active';review=self.now()+timedelta(days=7) if resolved else None
-  y=replace(x,verification_score=score,status=status,next_review_at=review,cumulative_gain=x.cumulative_gain+gain,updated_at=self.now(),row_version=x.row_version+1);self.repo.save_path(y);m=self.repo.misconception(a,x.misconception_id)
-  if m:self.repo.save_misconception(replace(m,state=MisconceptionState.RESOLVED if resolved else MisconceptionState.IMPROVING,updated_at=self.now(),row_version=m.row_version+1))
-  self._emit(a,RemediationEventType.VERIFIED,path=x.id,mis=x.misconception_id,payload={'baseline':base,'score':score,'gain':gain,'resolved':resolved,'transfer_verified':transfer_ok})
-  return VerificationResult(x.id,base,score,gain,resolved,'spaced_review' if resolved else 'targeted_practice',transfer_ok,resolved)
+  ensure_current_path(x,expected_version)
+  y,result=x.verified(score,self.now());self.repo.save_path(y);m=self.repo.misconception(a,x.misconception_id)
+  if m:self.repo.save_misconception(m.after_verification(result.resolved,self.now()))
+  self._emit(a,RemediationEventType.VERIFIED,path=x.id,mis=x.misconception_id,payload={'baseline':result.baseline_score,'score':score,'gain':result.gain,'resolved':result.resolved,'transfer_verified':result.transfer_verified})
+  return result
  @transactional
  def retention_check(self,a,path_id,score,expected_version):
   x=self.repo.path(a,path_id)
-  if not x or x.row_version!=expected_version:raise ValueError('remediation_version_conflict')
-  if x.status!='completed':raise ValueError('retention_not_due')
+  ensure_current_path(x,expected_version)
+  x.ensure_retention_due()
   relapse=score<70;m=self.repo.misconception(a,x.misconception_id)
-  if relapse and m:self.repo.save_misconception(replace(m,state=MisconceptionState.RELAPSED,relapse_count=m.relapse_count+1,updated_at=self.now(),row_version=m.row_version+1))
+  if relapse and m:self.repo.save_misconception(m.relapsed(self.now()))
   self._emit(a,RemediationEventType.RELAPSED if relapse else RemediationEventType.RETENTION_CHECKED,path=x.id,mis=x.misconception_id,payload={'score':score,'retained':not relapse})
-  y=replace(x,status='active' if relapse else 'retained',next_review_at=self.now()+timedelta(days=21) if not relapse else None,updated_at=self.now(),row_version=x.row_version+1);self.repo.save_path(y);return {'retained':not relapse,'next_action':'reopen_remediation' if relapse else 'spaced_review_21d'}
+  y=x.after_retention(relapse,self.now());self.repo.save_path(y);return {'retained':not relapse,'next_action':'reopen_remediation' if relapse else 'spaced_review_21d'}

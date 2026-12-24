@@ -1,19 +1,58 @@
-from app.modules.student_records.domain.model import RegistrationState, StudentState
+"""Rules of the student records that span several objects."""
+from app.modules.student_records.domain.model import RegistrationState
 
-STUDENT_TRANSITIONS = {
-    StudentState.ACTIVE: {StudentState.SUSPENDED, StudentState.WITHDRAWN, StudentState.GRADUATED},
-    StudentState.SUSPENDED: {StudentState.ACTIVE, StudentState.WITHDRAWN},
-    StudentState.WITHDRAWN: {StudentState.ARCHIVED},
-    StudentState.GRADUATED: {StudentState.ARCHIVED},
-    StudentState.ARCHIVED: set(),
-}
-REGISTRATION_TRANSITIONS = {
-    RegistrationState.ENROLLED: {RegistrationState.SUSPENDED, RegistrationState.WITHDRAWN,
-                                 RegistrationState.COMPLETED, RegistrationState.CANCELLED},
-    RegistrationState.SUSPENDED: {RegistrationState.ENROLLED, RegistrationState.WITHDRAWN,
-                                  RegistrationState.CANCELLED},
-    RegistrationState.WITHDRAWN: set(),
-    RegistrationState.COMPLETED: set(),
-    RegistrationState.CANCELLED: set(),
-}
 CLOSED_REGISTRATIONS = {RegistrationState.COMPLETED, RegistrationState.WITHDRAWN}
+
+
+def ensure_admitted(applicant):
+    if not applicant:
+        raise ValueError('student_admitted_review_required')
+
+
+def ensure_cohort_fits_campaign(applicant, cohort):
+    """The first cohort is active and matches the admitted programme and year."""
+    if not applicant.program_unit_id or not cohort or not cohort.active:
+        raise ValueError('student_valid_campaign_cohort_required')
+    if (cohort.program_unit_id != applicant.program_unit_id
+            or cohort.academic_period_id != applicant.academic_year_id):
+        raise ValueError('student_cohort_campaign_mismatch')
+
+
+def ensure_cohort_follows_admitted_curriculum(cohort_curriculum_id, applicant):
+    if cohort_curriculum_id != applicant.curriculum_id:
+        raise ValueError('student_cohort_curriculum_mismatch')
+
+
+def ensure_no_existing_record(existing):
+    if existing:
+        raise ValueError('student_record_already_exists')
+
+
+def ensure_active_record(student, institution_id):
+    if not student or student.institution_id != institution_id or student.state != 'active':
+        raise ValueError('student_active_record_required')
+
+
+def ensure_compatible_cohort(cohort, student):
+    if not cohort or not cohort.active or cohort.program_unit_id != student.program_unit_id:
+        raise ValueError('student_compatible_cohort_required')
+
+
+def ensure_cohort_has_curriculum(curriculum_id):
+    if not curriculum_id:
+        raise ValueError('student_cohort_curriculum_required')
+
+
+def ensure_previous_registration_closed(registrations):
+    if registrations and registrations[-1].state not in CLOSED_REGISTRATIONS:
+        raise ValueError('student_previous_registration_must_be_closed')
+
+
+def ensure_academic_year_progresses(previous_year, next_year):
+    if previous_year and next_year and next_year.starts_on <= previous_year.starts_on:
+        raise ValueError('student_academic_year_must_progress')
+
+
+def ensure_administrative_reason(reason):
+    if not reason or len(reason.strip()) < 3:
+        raise ValueError('student_administrative_reason_required')

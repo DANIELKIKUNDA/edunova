@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -13,6 +13,12 @@ class PrivacyRequestState(StrEnum):
 @dataclass(frozen=True)
 class ConsentRecord:
     id:str; account_id:str; purpose:str; policy_version:str; state:ConsentState; recorded_at:datetime; source:str='user'
+
+    @classmethod
+    def record(cls,id,account_id,purpose,policy_version,granted,recorded_at,source):
+        """A consent always names what it covers and which policy text was shown."""
+        if not purpose.strip() or not policy_version.strip(): raise ValueError('purpose_and_policy_version_required')
+        return cls(id,account_id,purpose.strip(),policy_version.strip(),ConsentState.GRANTED if granted else ConsentState.WITHDRAWN,recorded_at,source)
 @dataclass(frozen=True)
 class PrivacyRequest:
     id:str; account_id:str; kind:PrivacyRequestKind; state:PrivacyRequestState; requested_at:datetime; completed_at:datetime|None=None
@@ -22,6 +28,18 @@ class SecurityLedgerEvent:
 @dataclass(frozen=True)
 class RetentionPolicy:
     id:str; institution_id:str; data_class:str; retention_days:int; policy_version:str; updated_at:datetime; updated_by:str
+
+    @staticmethod
+    def ensure_duration_in_range(retention_days):
+        if retention_days < 1 or retention_days > 3650: raise ValueError('retention_days_out_of_range')
 @dataclass(frozen=True)
 class MfaCredential:
     account_id:str; encrypted_secret:str; enabled:bool; created_at:datetime; verified_at:datetime|None=None
+
+    def enable(self,now):
+        return replace(self,enabled=True,verified_at=now)
+
+
+def ensure_enrollment_proven(credential, code_verified):
+    """MFA is enabled only after a code from the enrolled secret was verified."""
+    if not credential or not code_verified: raise ValueError('invalid_mfa_code')
