@@ -1,7 +1,7 @@
 """Business values live in the domain: who may act, thresholds, weights and formulas.
 
 The first ratchet (test_domain_rules) follows `raise`. This one follows the decisions that
-refuse nothing but still decide: role and state sets, numbers that are compared or computed
+refuse nothing but still decide: role and state sets and comparisons, numbers that are compared or computed
 with, and numeric constants, in the application and API layers. Counts may only go down.
 
     python tests/test_business_values.py [modules...]   lists the locations
@@ -38,7 +38,12 @@ def _decides(node):
     if isinstance(node, (ast.Set, ast.Tuple, ast.List)):
         return bool(node.elts) and all(_policy_member(e) for e in node.elts)
     if isinstance(node, ast.Compare):
-        return any(_number(c) for c in (node.left, *node.comparators))
+        sides = (node.left, *node.comparators)
+        if any(_number(c) or _policy_member(c) for c in sides):
+            return True
+        subject = ast.unparse(node.left)
+        return any(w in subject for w in ('role', 'state', 'status', 'kind')) and any(
+            isinstance(c, ast.Constant) and isinstance(c.value, str) and c.value for c in node.comparators)
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod)):
         return _number(node.left) or _number(node.right)
     if isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) and t.id.isupper() for t in node.targets):
