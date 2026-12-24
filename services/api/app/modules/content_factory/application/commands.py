@@ -23,7 +23,7 @@ class ContentFactoryCommands:
     def create_run(self,actor_id,document_id,requested_assets=None):
         self.queries.member(actor_id,EditorialRole.EDITOR); result=self.ingestion_repo.get_result_for_document(document_id); doc=self.ingestion_repo.get_document(document_id)
         ensure_document_processed(result,doc)
-        assets=planned_assets(requested_assets or self.DEFAULT_ASSETS)
+        assets=planned_assets(requested_assets or (AUTHORED_DEFAULT_ASSETS if self.writer else self.DEFAULT_ASSETS))
         pipeline,prompt=(self.AUTHORED_PIPELINE,self.AUTHORED_PROMPT) if self.writer else (self.PIPELINE,self.PROMPT)
         assets_json=json.dumps(assets,separators=(',',':')); existing=self.repo.find_idempotent(document_id,pipeline,assets_json)
         if existing:return existing

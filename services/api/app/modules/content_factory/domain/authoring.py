@@ -11,6 +11,9 @@ CHOICE_LETTERS = ('A', 'B', 'C', 'D', 'E')
 MIN_QUOTE_CHARS = 20
 EXPRESS_POINTS = 8
 AUTHORED_CONFIDENCE = .90
+OPEN_FORMATS = ('ouverte', 'definition', 'situation')
+MIN_POINTS = 1
+MAX_POINTS = 20
 _NUMBER = re.compile(r'(?<!\w)\d+(?:[.,]\d+)?')
 
 
@@ -78,6 +81,22 @@ def grounded_question(section, item):
     if numbers_of(answer) - numbers_of(base['quote']):
         return None
     return {**base, 'choices': choices, 'correct': correct, 'answer': answer}
+
+
+def grounded_exercise(section, item):
+    """A written question as teachers set it: the expected answer and its marks."""
+    base = grounded_statement(section, item, ('question', 'answer'))
+    if base is None:
+        return None
+    form, points = _clean(item.get('format')).lower(), item.get('points')
+    if form not in OPEN_FORMATS or type(points) is not int or not MIN_POINTS <= points <= MAX_POINTS:
+        return None
+    return {**base, 'format': form, 'points': points}
+
+
+def supported_exercises(exercises, verdicts):
+    """Only the exercises a second reading finds entirely backed by the excerpt."""
+    return [e for n, e in enumerate(exercises, start=1) if verdicts.get(str(n)) is True]
 
 
 def confirmed_questions(questions, verdicts):
