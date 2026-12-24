@@ -36,18 +36,21 @@ from app.modules.engagement.infrastructure.sqlalchemy_repo import SqlAlchemyEnga
 from app.modules.engagement.infrastructure.push import DisabledPushSender, FirebaseAdminPushSender
 from app.modules.analytics.application.service import AnalyticsService
 
-from app.modules.editorial.application.service import EditorialService
+from app.modules.editorial.application.commands import EditorialCommands
+from app.modules.editorial.application.queries import EditorialQueries
 from app.modules.editorial.infrastructure.sqlalchemy_repo import SqlAlchemyEditorialRepository
 from app.modules.editorial.infrastructure.library_projector import LibraryPublicationProjector
 from app.modules.editorial.domain.model import EditorialMember, EditorialRole
 
-from app.modules.ingestion.application.service import IngestionService
+from app.modules.ingestion.application.commands import IngestionCommands
+from app.modules.ingestion.application.queries import IngestionQueries
 from app.modules.ingestion.application.preflight import PreflightPolicy, PreflightValidator
 from app.modules.ingestion.infrastructure.sqlalchemy_repo import SqlAlchemyIngestionRepository
 from app.modules.ingestion.infrastructure.storage import LocalStagingStorage, S3StagingStorage
 from app.modules.ingestion.infrastructure.security import DisabledMalwareScanner, ClamAvTcpScanner
 from app.modules.ingestion.infrastructure.editorial_bridge import EditorialIngestionBridge
-from app.modules.content_factory.application.service import ContentFactoryService
+from app.modules.content_factory.application.commands import ContentFactoryCommands
+from app.modules.content_factory.application.queries import ContentFactoryQueries
 from app.modules.content_factory.infrastructure.sqlalchemy_repo import SqlAlchemyContentFactoryRepository
 from app.modules.publication.application.service import PublicationService
 from app.modules.publication.infrastructure.sqlalchemy_repo import SqlAlchemyPublicationRepository
@@ -417,7 +420,8 @@ class Runtime:
         # LOT 11 — private editorial back-office. These are EduNova internal roles,
         # never university roles. Production owner bootstrap is explicit by account id.
         self.editorial_repository = SqlAlchemyEditorialRepository(self.sessions)
-        self.editorial = EditorialService(self.editorial_repository, audit=self.audit, projector=LibraryPublicationProjector(self.library_repository), now=_now)
+        self.editorial_queries = EditorialQueries(self.editorial_repository, audit=self.audit, now=_now)
+        self.editorial_commands = EditorialCommands(self.editorial_queries, self.sessions, self.editorial_repository, audit=self.audit, projector=LibraryPublicationProjector(self.library_repository), now=_now)
         owner_id = os.getenv("EDITORIAL_OWNER_ACCOUNT_ID")
         if owner_id and self.editorial_repository.get_member(owner_id) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=owner_id, role=EditorialRole.OWNER, active=True))
@@ -512,7 +516,12 @@ class Runtime:
         if ingestion_actor and self.editorial_repository.get_member(ingestion_actor) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=ingestion_actor, role=EditorialRole.EDITOR, active=True))
         from app.modules.document_engine.infrastructure.pipeline_factory import build_document_pipeline
-        self.ingestion = IngestionService(
+        self.ingestion_queries = IngestionQueries(
+            repository=self.ingestion_repository, storage=self.ingestion_storage, editorial=self.editorial_queries,
+            now=_now, audit=self.audit, sla_pending_minutes=int(os.getenv("INGESTION_PENDING_SLA_MINUTES", "30")),
+        )
+        self.ingestion_commands = IngestionCommands(
+            self.ingestion_queries, self.sessions,
             pipeline_factory=build_document_pipeline,
             repository=self.ingestion_repository, storage=self.ingestion_storage, scanner=self.ingestion_scanner,
             preflight=PreflightValidator(PreflightPolicy(
@@ -520,11 +529,11 @@ class Runtime:
                 max_pdf_pages=int(os.getenv("INGESTION_MAX_PDF_PAGES", "600")),
                 max_image_pixels=int(os.getenv("INGESTION_MAX_IMAGE_PIXELS", "70000000")),
             )),
-            editorial=self.editorial, editorial_bridge=EditorialIngestionBridge(self.editorial), now=_now,
+            editorial_bridge=EditorialIngestionBridge(self.editorial_queries, self.editorial_commands), now=_now,
             max_batch_files=int(os.getenv("INGESTION_MAX_BATCH_FILES", "1000")),
             max_attempts=int(os.getenv("INGESTION_MAX_ATTEMPTS", "3")),
             lease_seconds=int(os.getenv("INGESTION_LEASE_SECONDS", "180")),
-            sla_pending_minutes=int(os.getenv("INGESTION_PENDING_SLA_MINUTES", "30")),
+            
             processing_actor_id=ingestion_actor,
             audit=self.audit,
         )
@@ -537,9 +546,11 @@ class Runtime:
         factory_actor = os.getenv("CONTENT_FACTORY_SYSTEM_ACCOUNT_ID") or None
         if factory_actor and self.editorial_repository.get_member(factory_actor) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=factory_actor, role=EditorialRole.EDITOR, active=True))
-        self.content_factory = ContentFactoryService(
+        self.content_factory_queries = ContentFactoryQueries(self.content_factory_repository, self.editorial_queries)
+        self.content_factory_commands = ContentFactoryCommands(
+            self.content_factory_queries, self.sessions,
             self.content_factory_repository, self.ingestion_repository, self.ingestion_storage,
-            self.editorial, now=_now, audit=self.audit,
+            now=_now, audit=self.audit,
             lease_seconds=int(os.getenv("CONTENT_FACTORY_LEASE_SECONDS", "300")),
             max_attempts=int(os.getenv("CONTENT_FACTORY_MAX_ATTEMPTS", "3")),
         )

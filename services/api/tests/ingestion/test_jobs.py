@@ -24,5 +24,5 @@ def test_internal_recovery_heals_processing_document_state():
     runtime.ingestion_repository.save_batch(IngestionBatch(bid,'Lease recovery','system',BatchState.RUNNING,defaults,2,'a'*64,now,now,now,None))
     runtime.ingestion_repository.save_document(IngestionDocument(did,bid,'idem','x.pdf','application/pdf','application/pdf',10,'b'*64,'x',1,None,None,DocumentState.PROCESSING,PreflightStatus.PASSED,None,None,now,now,None))
     runtime.ingestion_repository.save_job(IngestionJob(jid,bid,did,JobState.LEASED,50,1,3,now,'dead-worker',now-timedelta(seconds=1),now-timedelta(seconds=10),now-timedelta(seconds=20),None,None,now,now))
-    assert runtime.ingestion.recover_expired_leases_internal()>=1
+    assert runtime.ingestion_commands.recover_expired_leases_internal()>=1
     assert runtime.ingestion_repository.get_document(did).state==DocumentState.QUEUED

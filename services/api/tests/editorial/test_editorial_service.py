@@ -3,14 +3,14 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.shared.infrastructure.database import Base
-from app.modules.editorial.application.service import EditorialService
+from split_services import editorial_service
 from app.modules.editorial.infrastructure.sqlalchemy_repo import SqlAlchemyEditorialRepository
 from app.modules.editorial.domain.model import EditorialMember, EditorialRole, ContentKind, RiskLevel, RightsStatus, EditorialState
 
 @pytest.fixture
 def env(tmp_path):
     e=create_engine(f"sqlite+pysqlite:///{tmp_path/'e.db'}",connect_args={'check_same_thread':False}); Base.metadata.create_all(e); sf=sessionmaker(bind=e,expire_on_commit=False)
-    repo=SqlAlchemyEditorialRepository(sf); svc=EditorialService(repo,now=lambda:datetime(2026,9,22,12,0,tzinfo=UTC))
+    repo=SqlAlchemyEditorialRepository(sf); svc=editorial_service(repo,now=lambda:datetime(2026,9,22,12,0,tzinfo=UTC))
     for aid,role in [('owner',EditorialRole.OWNER),('editor',EditorialRole.EDITOR),('reviewer',EditorialRole.REVIEWER),('publisher',EditorialRole.PUBLISHER)]: repo.save_member(EditorialMember(aid,role))
     return svc,repo
 

@@ -47,69 +47,69 @@ def _wrap(fn):
 
 @router.get('/me')
 def editorial_me(auth:AuthContext=Depends(current_auth)):
-    m=_wrap(lambda:runtime.editorial._member(auth.account_id)); return {'account_id':m.account_id,'role':m.role.value,'active':m.active}
+    m=_wrap(lambda:runtime.editorial_queries.member(auth.account_id)); return {'account_id':m.account_id,'role':m.role.value,'active':m.active}
 
 @router.get('/dashboard')
-def dashboard(auth:AuthContext=Depends(current_auth)): return _wrap(lambda:runtime.editorial.dashboard(auth.account_id))
+def dashboard(auth:AuthContext=Depends(current_auth)): return _wrap(lambda:runtime.editorial_queries.dashboard(auth.account_id))
 
 @router.get('/items/search')
 def search_items(
     q:str|None=None,state:EditorialState|None=None,kind:ContentKind|None=None,risk:RiskLevel|None=None,rights_status:RightsStatus|None=None,
     offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=200),auth:AuthContext=Depends(current_auth)):
-    rows,total=_wrap(lambda:runtime.editorial.search(auth.account_id,query=q,state=state,kind=kind,risk=risk,rights_status=rights_status,offset=offset,limit=limit))
+    rows,total=_wrap(lambda:runtime.editorial_queries.search(auth.account_id,query=q,state=state,kind=kind,risk=risk,rights_status=rights_status,offset=offset,limit=limit))
     return {'items':[_item(x) for x in rows],'total':total,'offset':offset,'limit':limit}
 
 @router.get('/items')
 def items(state:EditorialState|None=None,auth:AuthContext=Depends(current_auth)):
-    _wrap(lambda:runtime.editorial._member(auth.account_id)); return [_item(x) for x in runtime.editorial_repository.list_items(state=state,limit=500)]
+    return [_item(x) for x in _wrap(lambda:runtime.editorial_queries.list_items(auth.account_id,state=state))]
 
 @router.post('/items')
-def create(req:CreateItem,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial.create_item(actor_id=auth.account_id,**req.model_dump())))
+def create(req:CreateItem,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial_commands.create_item(actor_id=auth.account_id,**req.model_dump())))
 
 @router.patch('/items/{item_id}')
 def update_item(item_id:str,req:UpdateItemBody,auth:AuthContext=Depends(current_auth)):
-    return _item(_wrap(lambda:runtime.editorial.update_item(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
+    return _item(_wrap(lambda:runtime.editorial_commands.update_item(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
 
 @router.get('/items/{item_id}')
 def detail(item_id:str,auth:AuthContext=Depends(current_auth)):
-    d=_wrap(lambda:runtime.editorial.detail(auth.account_id,item_id))
+    d=_wrap(lambda:runtime.editorial_queries.detail(auth.account_id,item_id))
     return {'item':_item(d['item']),'revisions':[_revision(x) for x in d['revisions']],'sources':[_source(x) for x in d['sources']],'reviews':[_review(x) for x in d['reviews']],'publications':[_pub(x) for x in d['publications']],'assignments':[_assignment(x) for x in d['assignments']],'review_gates':[_gate(x) for x in d['review_gates']],'publish_gates':[_gate(x) for x in d['publish_gates']],'audit':[{**x,'occurred_at':_dt(x.get('occurred_at'))} for x in d.get('audit',())]}
 
 @router.get('/items/{item_id}/quality-gates')
-def quality_gates(item_id:str,phase:str='review',auth:AuthContext=Depends(current_auth)): return [_gate(x) for x in _wrap(lambda:runtime.editorial.quality_gates(auth.account_id,item_id,phase))]
+def quality_gates(item_id:str,phase:str='review',auth:AuthContext=Depends(current_auth)): return [_gate(x) for x in _wrap(lambda:runtime.editorial_queries.quality_gates(auth.account_id,item_id,phase))]
 
 @router.post('/items/{item_id}/revisions')
 def revision(item_id:str,req:RevisionBody,auth:AuthContext=Depends(current_auth)):
-    r=_wrap(lambda:runtime.editorial.add_revision(actor_id=auth.account_id,item_id=item_id,**req.model_dump())); return _revision(r)
+    r=_wrap(lambda:runtime.editorial_commands.add_revision(actor_id=auth.account_id,item_id=item_id,**req.model_dump())); return _revision(r)
 
 @router.post('/items/{item_id}/revisions/{revision_id}/restore')
 def restore_revision(item_id:str,revision_id:str,req:RestoreBody,auth:AuthContext=Depends(current_auth)):
-    r=_wrap(lambda:runtime.editorial.restore_revision(actor_id=auth.account_id,item_id=item_id,revision_id=revision_id,**req.model_dump())); return _revision(r)
+    r=_wrap(lambda:runtime.editorial_commands.restore_revision(actor_id=auth.account_id,item_id=item_id,revision_id=revision_id,**req.model_dump())); return _revision(r)
 
 @router.post('/items/{item_id}/submit-review')
-def submit(item_id:str,req:MutationBody=MutationBody(),auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial.submit_review(actor_id=auth.account_id,item_id=item_id,expected_version=req.expected_version)))
+def submit(item_id:str,req:MutationBody=MutationBody(),auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial_commands.submit_review(actor_id=auth.account_id,item_id=item_id,expected_version=req.expected_version)))
 
 @router.post('/items/{item_id}/review')
-def review(item_id:str,req:ReviewBody,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial.review(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
+def review(item_id:str,req:ReviewBody,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial_commands.review(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
 
 @router.post('/items/{item_id}/publish')
-def publish(item_id:str,req:PublishBody,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial.publish(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
+def publish(item_id:str,req:PublishBody,auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial_commands.publish(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
 
 @router.post('/items/{item_id}/archive')
-def archive(item_id:str,req:MutationBody=MutationBody(),auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial.archive(actor_id=auth.account_id,item_id=item_id,expected_version=req.expected_version)))
+def archive(item_id:str,req:MutationBody=MutationBody(),auth:AuthContext=Depends(current_auth)): return _item(_wrap(lambda:runtime.editorial_commands.archive(actor_id=auth.account_id,item_id=item_id,expected_version=req.expected_version)))
 
 @router.post('/items/{item_id}/assignments')
-def assign(item_id:str,req:AssignmentBody,auth:AuthContext=Depends(current_auth)): return _assignment(_wrap(lambda:runtime.editorial.assign(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
+def assign(item_id:str,req:AssignmentBody,auth:AuthContext=Depends(current_auth)): return _assignment(_wrap(lambda:runtime.editorial_commands.assign(actor_id=auth.account_id,item_id=item_id,**req.model_dump())))
 
 @router.get('/members')
 def members(auth:AuthContext=Depends(current_auth)):
-    ms=_wrap(lambda:runtime.editorial.members(auth.account_id)); return [{'account_id':m.account_id,'role':m.role.value,'active':m.active} for m in ms]
+    ms=_wrap(lambda:runtime.editorial_queries.members(auth.account_id)); return [{'account_id':m.account_id,'role':m.role.value,'active':m.active} for m in ms]
 @router.put('/members')
 def set_member(req:MemberBody,auth:AuthContext=Depends(current_auth)):
-    m=_wrap(lambda:runtime.editorial.set_member(actor_id=auth.account_id,account_id=req.account_id,role=req.role,active=req.active)); return {'account_id':m.account_id,'role':m.role.value,'active':m.active}
+    m=_wrap(lambda:runtime.editorial_commands.set_member(actor_id=auth.account_id,account_id=req.account_id,role=req.role,active=req.active)); return {'account_id':m.account_id,'role':m.role.value,'active':m.active}
 
 @router.post('/items/{item_id}/sources')
 def add_source(item_id:str,req:SourceBody,auth:AuthContext=Depends(current_auth)):
-    src=_wrap(lambda:runtime.editorial.add_source(actor_id=auth.account_id,item_id=item_id,**req.model_dump())); return _source(src)
+    src=_wrap(lambda:runtime.editorial_commands.add_source(actor_id=auth.account_id,item_id=item_id,**req.model_dump())); return _source(src)
 @router.post('/sources/{source_id}/verify')
-def verify_source(source_id:str,auth:AuthContext=Depends(current_auth)): return _source(_wrap(lambda:runtime.editorial.verify_source(actor_id=auth.account_id,source_id=source_id)))
+def verify_source(source_id:str,auth:AuthContext=Depends(current_auth)): return _source(_wrap(lambda:runtime.editorial_commands.verify_source(actor_id=auth.account_id,source_id=source_id)))

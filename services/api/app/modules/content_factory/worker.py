@@ -8,9 +8,9 @@ def main():
     if not actor: raise RuntimeError('CONTENT_FACTORY_SYSTEM_ACCOUNT_ID is mandatory for the factory worker')
     poll=max(.5,float(os.getenv('CONTENT_FACTORY_POLL_SECONDS','2')))
     while True:
-        queued=[r for r in runtime.content_factory_repository.list_runs(200) if r.state.value in {'queued','failed'} and r.attempt<r.max_attempts]
+        queued=runtime.content_factory_queries.runs_to_process()
         if not queued: time.sleep(poll); continue
         for run in reversed(queued):
-            try: runtime.content_factory.process(actor,run.id)
+            try: runtime.content_factory_commands.process(actor,run.id)
             except Exception: pass
 if __name__=='__main__': main()

@@ -19,7 +19,7 @@ Revoke compromised credentials at the provider, rotate environment/KMS values, r
 Pause provider initiation if callbacks cannot be trusted. Preserve webhook inbox/ledger. Reconcile provider records before manual financial correction; corrections are compensating ledger events, never destructive edits.
 
 ## LOT30 v0.31.2 hardening
-- `/v1/operations/metrics` exposes low-cardinality Prometheus HTTP counters/latency totals.
+- `/v1/operations/metrics` exposes low-cardinality Prometheus HTTP counters/latency totals. It requires `Authorization: Bearer $METRICS_TOKEN`; while `METRICS_TOKEN` is unset the route answers 404.
 - Production Compose runs both ingestion and Content Factory workers.
 - `backup_object_storage.sh` / `restore_object_storage.sh` support S3-compatible storage (AWS S3/R2/MinIO) with SHA-256 verification and explicit restore confirmation.
 - `security.yml` gates dependencies with pip-audit and container images with Trivy.

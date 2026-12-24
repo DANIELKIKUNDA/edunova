@@ -2,7 +2,8 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 checks={
 'content_factory_domain':r/'services/api/app/modules/content_factory/domain/model.py',
-'factory_service':r/'services/api/app/modules/content_factory/application/service.py',
+'factory_commands':r/'services/api/app/modules/content_factory/application/commands.py',
+'factory_queries':r/'services/api/app/modules/content_factory/application/queries.py',
 'sql_repository':r/'services/api/app/modules/content_factory/infrastructure/sqlalchemy_repo.py',
 'api_router':r/'services/api/app/modules/content_factory/api/router.py',
 'worker':r/'services/api/app/modules/content_factory/worker.py',
