@@ -70,7 +70,8 @@ test('invalid credentials remain visibly rejected by Flutter Web', async ({ page
   await openLogin(page);
   await enterCredentials(page, 'unknown-phase21@example.test', 'Wrong-Password!');
   await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page.getByText('Connexion impossible. Vérifie tes identifiants et la connexion.')).toBeVisible();
+  // Flutter also repeats the message to screen readers: assert the one shown on the page.
+  await expect(page.locator('flt-semantics').getByText('Connexion impossible. Vérifie tes identifiants et la connexion.').first()).toBeVisible();
   await page.screenshot({
     path: 'certification-results/phase21/flutter-web-invalid-login.png',
     fullPage: true,

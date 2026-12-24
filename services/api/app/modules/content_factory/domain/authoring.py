@@ -1,0 +1,90 @@
+"""What authored study material must satisfy before it is kept: written by a model, accepted by rules."""
+from __future__ import annotations
+
+import re
+
+from .quality import normalized_text
+
+SECTION_CHARS = 6000
+MAX_SECTIONS = 200
+CHOICE_LETTERS = ('A', 'B', 'C', 'D', 'E')
+MIN_QUOTE_CHARS = 20
+EXPRESS_POINTS = 8
+AUTHORED_CONFIDENCE = .90
+_NUMBER = re.compile(r'(?<!\w)\d+(?:[.,]\d+)?')
+
+
+def split_sections(pages):
+    """Consecutive pages grouped up to a size budget; an oversized page is cut, never dropped."""
+    sections, current, size = [], [], 0
+    for page in pages:
+        for start in range(0, len(page['text']), SECTION_CHARS):
+            piece = {'number': page['number'], 'text': page['text'][start:start + SECTION_CHARS]}
+            if current and size + len(piece['text']) > SECTION_CHARS:
+                sections.append(current)
+                current, size = [], 0
+            current.append(piece)
+            size += len(piece['text'])
+    if current:
+        sections.append(current)
+    if len(sections) > MAX_SECTIONS:
+        raise ValueError('factory_source_too_large')
+    return sections
+
+
+def numbers_of(text):
+    return set(_NUMBER.findall(text))
+
+
+def cited_page(section, quote):
+    """The page of the section that really contains the quote, or nothing."""
+    wanted = normalized_text(str(quote or ''))
+    if len(wanted) < MIN_QUOTE_CHARS:
+        return None
+    return next((p['number'] for p in section if wanted in normalized_text(p['text'])), None)
+
+
+def _clean(value):
+    return ' '.join(value.split()) if isinstance(value, str) else ''
+
+
+def grounded_statement(section, item, fields):
+    """The named texts, their exact quote and its page; nothing when a claim is not backed."""
+    if not isinstance(item, dict):
+        return None
+    texts = {name: _clean(item.get(name)) for name in fields}
+    quote = item.get('quote')
+    page = cited_page(section, quote)
+    if page is None or not all(texts.values()):
+        return None
+    if numbers_of(' '.join(texts.values())) - numbers_of(quote):
+        return None
+    return {**texts, 'quote': quote, 'page': page}
+
+
+def grounded_question(section, item):
+    """A question with five different choices, one marked correct, explained from the course."""
+    base = grounded_statement(section, item, ('question', 'explanation'))
+    if base is None:
+        return None
+    raw = item.get('choices')
+    choices = [_clean(c) for c in raw] if isinstance(raw, list) else []
+    correct = _clean(item.get('correct')).upper()
+    if len(choices) != len(CHOICE_LETTERS) or not all(choices) or correct not in CHOICE_LETTERS:
+        return None
+    if len({normalized_text(c) for c in choices}) != len(choices):
+        return None
+    answer = choices[CHOICE_LETTERS.index(correct)]
+    if numbers_of(answer) - numbers_of(base['quote']):
+        return None
+    return {**base, 'choices': choices, 'correct': correct, 'answer': answer}
+
+
+def confirmed_questions(questions, verdicts):
+    """Only the questions a second, blind reading answers with the same single letter."""
+    kept = []
+    for position, question in enumerate(questions, start=1):
+        verdict = verdicts.get(str(position))
+        if isinstance(verdict, list) and [str(v).strip().upper() for v in verdict] == [question['correct']]:
+            kept.append(question)
+    return kept
