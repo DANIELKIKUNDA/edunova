@@ -67,6 +67,9 @@ from app.modules.study_orchestration.application.queries import StudyPlannerQuer
 from app.modules.study_orchestration.application.commands import StudyPlannerCommands
 from app.modules.study_orchestration.infrastructure.sqlalchemy_repo import SqlAlchemyStudyPlannerRepository
 from app.modules.assessment.application.commands import AssessmentCommands
+from app.modules.contributions.application.commands import ContributionCommands
+from app.modules.contributions.application.queries import ContributionQueries
+from app.modules.contributions.infrastructure.sqlalchemy_repo import SqlAlchemyPaperRepository
 from app.modules.assessment.application.queries import AssessmentQueries
 from app.modules.assessment.infrastructure.sqlalchemy_repo import SqlAlchemyAssessmentRepository
 from app.modules.remediation.application.queries import RemediationQueries
@@ -549,6 +552,13 @@ class Runtime:
             audit=self.audit,
         )
 
+
+        # Papers students offer to their promotion; the EduNova team approves them.
+        self.paper_repository = SqlAlchemyPaperRepository(self.sessions)
+        self.contribution_queries = ContributionQueries(self.paper_repository, self.ingestion_storage, self.editorial_queries)
+        self.contribution_commands = ContributionCommands(
+            self.contribution_queries, self.sessions, repo=self.paper_repository, storage=self.ingestion_storage,
+            scanner=self.ingestion_scanner, inspector=self.ingestion_commands.preflight, now=_now, audit=self.audit)
 
         # LOT 13 — industrial pedagogical Content Factory. It consumes only successfully
         # processed LOT 12 artifacts and emits source-grounded drafts with page evidence.
