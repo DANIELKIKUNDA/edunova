@@ -2,25 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import io
-from dataclasses import dataclass
 
 import fitz
 from PIL import Image
 
-from ..domain.model import PreflightReport
-
-
-@dataclass(frozen=True, slots=True)
-class PreflightPolicy:
-    max_file_bytes: int = 80 * 1024 * 1024
-    max_pdf_pages: int = 600
-    max_image_pixels: int = 70_000_000
-    allowed_mime_types: tuple[str, ...] = (
-        "application/pdf",
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-    )
+from ..domain.model import PreflightPolicy, PreflightReport
 
 
 class PreflightValidator:
@@ -28,15 +14,9 @@ class PreflightValidator:
         self.policy = policy or PreflightPolicy()
 
     def inspect(self, payload: bytes, *, filename: str, declared_mime_type: str | None = None) -> PreflightReport:
-        if not payload:
-            raise ValueError("empty_file")
-        if len(payload) > self.policy.max_file_bytes:
-            raise ValueError("file_too_large")
+        self.policy.ensure_acceptable_size(payload)
         mime = self._detect(payload)
-        if mime not in self.policy.allowed_mime_types:
-            raise ValueError("unsupported_file_signature")
-        if declared_mime_type and declared_mime_type not in {mime, "application/octet-stream"}:
-            raise ValueError("declared_mime_mismatch")
+        self.policy.ensure_accepted_type(mime, declared_mime_type)
         checksum = hashlib.sha256(payload).hexdigest()
         if mime == "application/pdf":
             return self._pdf(payload, checksum)
@@ -60,13 +40,9 @@ class PreflightValidator:
         except Exception as exc:
             raise ValueError("invalid_pdf") from exc
         try:
-            if doc.needs_pass:
-                raise ValueError("encrypted_pdf_not_supported")
+            self.policy.ensure_pdf_not_encrypted(doc.needs_pass)
             pages = int(doc.page_count)
-            if pages <= 0:
-                raise ValueError("empty_pdf")
-            if pages > self.policy.max_pdf_pages:
-                raise ValueError("pdf_page_limit_exceeded")
+            self.policy.ensure_pdf_page_count(pages)
             return PreflightReport(
                 detected_mime_type="application/pdf",
                 size_bytes=len(payload),
@@ -84,10 +60,7 @@ class PreflightValidator:
                 width, height = image.size
         except Exception as exc:
             raise ValueError("invalid_image") from exc
-        if width <= 0 or height <= 0:
-            raise ValueError("invalid_image_dimensions")
-        if width * height > self.policy.max_image_pixels:
-            raise ValueError("image_pixel_limit_exceeded")
+        self.policy.ensure_image_dimensions(width, height)
         return PreflightReport(
             detected_mime_type=mime,
             size_bytes=len(payload),

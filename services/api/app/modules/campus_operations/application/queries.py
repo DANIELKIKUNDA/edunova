@@ -39,7 +39,7 @@ class CampusOperationsQueries:
   return x
  def qr_token(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id)
-  if x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
+  x.ensure_open()
   p=self.policy(i);slot=int(self.now().timestamp())//p.qr_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'t':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
  def verify(self,token,i,sid):
   try:
@@ -48,14 +48,14 @@ class CampusOperationsQueries:
    p=json.loads(raw);pol=self.policy(i);slot=int(self.now().timestamp())//pol.qr_ttl_seconds
    if p['i']!=i or p['s']!=sid or p['t'] not in {slot,slot-1}:raise ValueError
    x=self.repo.attendance_session(i,sid)
-   if not x or x.state!=AttendanceSessionState.OPEN or p['e']!=x.qr_epoch or not(x.opens_at<=self.now()<=x.closes_at):raise ValueError
+   if not x or not x.accepts_qr(p['e'],self.now):raise ValueError
    return x,pol
   except Exception:raise ValueError('attendance_qr_invalid_or_expired')
  def proximity_token(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id)
-  if x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
+  x.ensure_open()
   p=self.policy(i)
-  if p.proximity_mode!=ProximityMode.SIGNED_BEACON:raise ValueError('attendance_proximity_not_enabled')
+  p.ensure_proximity_enabled()
   slot=int(self.now().timestamp())//p.proximity_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'p':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.proximity_secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
  def verify_proximity(self,token,i,sid,x,p):
   if p.proximity_mode==ProximityMode.NONE:return True

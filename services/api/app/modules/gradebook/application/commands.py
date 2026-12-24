@@ -5,7 +5,7 @@ from app.modules.campus.application.contracts import MemberRole
 from app.modules.gradebook.application.access import ACADEMIC_STAFF, GradebookAccess
 from app.modules.gradebook.application.ports import CampusAccess
 from app.modules.gradebook.domain.model import *
-from app.modules.gradebook.domain.policies import compute_result
+from app.modules.gradebook.domain.policies import compute_result, ensure_assignment_results_published, ensure_every_result_complete
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -21,7 +21,7 @@ class GradebookCommands:
  def create(self,a,i,o,*,title='Résultats académiques',pass_percent=50):
   self.access.staff(a,i,o)
   if not self.teaching.offering(i,o):raise ValueError('offering_not_found')
-  if self.repo.for_offering(i,o):raise ValueError('gradebook_already_exists')
+  Gradebook.ensure_none_for_offering(self.repo.for_offering(i,o))
   x=Gradebook.create(uuid4().hex,i,o,title,pass_percent,a,self.now());self.repo.save_gradebook(x);self._audit(a,'gradebook.created','gradebook',x.id);return x
  @transactional
  def add_component(self,a,i,gid,*,title,kind,weight_percent,max_score,source_assignment_id=None):
@@ -31,8 +31,7 @@ class GradebookCommands:
   g.ensure_structure_editable()
   c=g.new_component(uuid4().hex,self.repo.components(g.id),title=title,kind=kind,weight_percent=weight_percent,max_score=max_score,source_assignment_id=source_assignment_id,now=self.now())
   if source_assignment_id:
-   ass=self.assignments.assignment(i,source_assignment_id)
-   if not ass or ass.offering_id!=g.offering_id:raise ValueError('gradebook_assignment_source_mismatch')
+   GradeComponent.ensure_source_belongs_to(g,self.assignments.assignment(i,source_assignment_id))
   self.repo.save_component(c);return c
  @transactional
  def open(self,a,i,gid,expected_version):
@@ -52,9 +51,9 @@ class GradebookCommands:
  @transactional
  def import_assignment_results(self,a,i,gid,cid):
   self.repo.lock_gradebook(i,gid);g=self.repo.gradebook(i,gid);c=self.repo.component(i,cid)
-  if not g or not c or c.gradebook_id!=gid or not c.source_assignment_id:raise ValueError('gradebook_assignment_component_required')
+  GradeComponent.ensure_fed_by_assignment(g,c,gid)
   self.access.staff(a,i,g.offering_id);ass=self.assignments.assignment(i,c.source_assignment_id)
-  if not ass or ass.state.value!='results_published':raise ValueError('gradebook_assignment_results_not_published')
+  ensure_assignment_results_published(ass)
   count=0
   for sub in self.assignments.submissions(ass.id):
    grade=self.assignments.grade_for_submission(sub.id)
@@ -99,7 +98,7 @@ class GradebookCommands:
   self.access.staff(a,i,g.offering_id)
   g.ensure_publishable(expected_version)
   off=self.teaching.offering(i,g.offering_id);students=list(self.campus.cohort_student_ids(off.cohort_id))
-  if any(not self._result(g,s).complete for s in students):raise ValueError('gradebook_incomplete_results')
+  ensure_every_result_complete(self._result(g,s) for s in students)
   # Preflight all canonical course registrations before changing the publication state.
   # Otherwise a late eligibility failure can leave a published gradebook with partial student updates.
   if self.delivery:
@@ -115,10 +114,7 @@ class GradebookCommands:
   if not g:raise ValueError('gradebook_not_found')
   m=self.access.member(a,i)
   if m.role not in ACADEMIC_STAFF:raise PermissionError('gradebook_academic_admin_required')
-  y=g.retract(expected_version,reason,self.now())
-  # Retraction must not leave canonical StudentCourseRegistration marked VALIDATED/FAILED.
-  # Until a governed reversal is available, reject this unsafe operation.
-  if self.delivery:raise ValueError('gradebook_canonical_result_reversal_required')
+  y=g.retract(expected_version,reason,self.now(),canonical_results_recorded=bool(self.delivery))
   self.repo.save_gradebook(y,g.row_version);self._audit(a,'gradebook.results.retracted','gradebook',g.id,{'reason':reason.strip()});return y
  def _result(self,g,student):
   return compute_result(g,self.repo.components(g.id),self.repo.marks(g.id,student),student)

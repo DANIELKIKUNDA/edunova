@@ -7,6 +7,8 @@ def use_case_text(path):
     # A directory means the module's use cases: its command and query sides.
     target=ROOT/path
     files=[target/'commands.py',target/'queries.py'] if target.is_dir() else [target]
+    if 'application' in files[0].parts:  # the rules the use cases apply live in the domain
+        files=list(files)+sorted((files[0].parents[list(files[0].parts[::-1]).index('application')]/'domain').glob('*.py'))
     return ''.join(f.read_text(encoding='utf-8') for f in files)
 def has(path,*needles):
     text=use_case_text(path)

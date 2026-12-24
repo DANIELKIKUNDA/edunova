@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.modules.sync.application.policy import SyncPolicy
 from app.modules.sync.application.ports import SyncRepository
 from app.modules.sync.domain.model import PullPage
+from app.modules.sync.domain.policies import ensure_valid_cursor
 
 
 class SyncQueries(SyncPolicy):
@@ -12,8 +13,7 @@ class SyncQueries(SyncPolicy):
     def list_devices(self, *, account_id: str):
         return self.repository.list_devices(account_id=account_id)
     def pull(self, *, account_id: str, device_id: str, cursor: int = 0, limit: int = 200) -> PullPage:
-        if cursor < 0:
-            raise ValueError("invalid_sync_cursor")
+        ensure_valid_cursor(cursor)
         self.repository.assert_device_active(account_id=account_id, device_id=device_id, now=self.now())
         floor = self.repository.retained_floor(account_id=account_id)
         if cursor < floor:

@@ -136,14 +136,9 @@ class AssignmentQueries(AssignmentPolicy):
    out.append({'assignment':x,'criteria':self.repo.criteria(x.id),'my_attempts':len(own),'my_last_submission':last,'my_attachments':self._attachments(last) if last else [],'can_submit':self.can_submit(x,a,len(own)),'result':result})
   return tuple(out)
  def can_submit(self,x,a,attempts):
-  now=self.now()
-  if x.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:return False
-  if x.opens_at and now<x.opens_at:return False
-  if attempts>=x.max_attempts:return False
-  if x.closes_at and now>x.closes_at:
-   grants=self.repo.reopens(x.id) if hasattr(self.repo,'reopens') else ()
-   return any(g.until>=now and (g.student_account_id==a or (not g.student_account_id and not g.group_key)) for g in grants)
-  return True
+  return x.can_submit(a,attempts,lambda:self.reopen_grants(x.id),self.now())
+ def reopen_grants(self,assignment_id):
+  return self.repo.reopens(assignment_id) if hasattr(self.repo,'reopens') else ()
  def check_own_refs(self,i,assignment_id,a,refs):
   """A stored file reference must point to this student's own upload folder."""
   own=f'assignments/{i}/{assignment_id}/{a}/'
@@ -157,5 +152,5 @@ class AssignmentQueries(AssignmentPolicy):
   if a!=s.student_account_id:self.teacher(a,i,x.offering_id)
   if not 0<=index<len(s.attachment_refs):raise ValueError('assignment_attachment_not_found')
   key=key_under(s.attachment_refs[index],f'assignments/{i}/{s.assignment_id}/{s.student_account_id}/')
-  if not key or self.storage is None:raise ValueError('assignment_attachment_not_a_file')
+  Submission.ensure_attachment_is_file(key if self.storage is not None else None)
   return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)

@@ -7,10 +7,12 @@ from datetime import timedelta
 from uuid import uuid4
 import hashlib
 import secrets
-import hmac
 
 from app.modules.identity.application.ports import AccountRepository, PasswordHasher, SessionRepository, TokenIssuer, RecoveryChallengeRepository, VerificationSender
-from app.modules.identity.domain.model import Account, AccountState, AuthTokens, RefreshSession, SessionView, RecoveryChallenge
+from app.modules.identity.domain.model import Account, AuthTokens, RefreshSession, RecoveryChallenge
+from app.modules.identity.domain.policies import (ensure_account_usable, ensure_challenge_usable, ensure_credentials_are_valid,
+    ensure_current_password_is_correct, ensure_display_name_is_long_enough, ensure_login_is_free,
+    ensure_new_password_differs, ensure_password_is_long_enough, ensure_session_can_rotate)
 from app.modules.identity.application.inputs import RegisterInput
 
 
@@ -27,14 +29,12 @@ class IdentityCommands:
         self.verification_sender = verification_sender
     @transactional
     def register(self, data: RegisterInput) -> tuple[Account, AuthTokens]:
-        if len(data.display_name.strip()) < 1:
-            raise ValueError("display_name_too_short")
-        if len(data.password) < 8:
-            raise ValueError("password_too_short")
-        if data.email and self.accounts.find_by_login(data.email):
-            raise ValueError("login_already_exists")
-        if data.phone_number and self.accounts.find_by_login(data.phone_number):
-            raise ValueError("login_already_exists")
+        ensure_display_name_is_long_enough(data.display_name)
+        ensure_password_is_long_enough(data.password)
+        if data.email:
+            ensure_login_is_free(self.accounts.find_by_login(data.email))
+        if data.phone_number:
+            ensure_login_is_free(self.accounts.find_by_login(data.phone_number))
         now = self.now()
         account = Account(
             id=str(uuid4()),
@@ -49,34 +49,29 @@ class IdentityCommands:
     @transactional
     def login(self, *, login: str, password: str, device_name: str | None = None) -> tuple[Account, AuthTokens]:
         account = self.accounts.find_by_login(login)
-        if not account or not self.hasher.verify(account.password_hash, password):
-            raise ValueError("invalid_credentials")
-        if account.state != AccountState.ACTIVE:
-            raise ValueError("account_not_active")
+        ensure_credentials_are_valid(bool(account) and self.hasher.verify(account.password_hash, password))
+        account.ensure_active()
         return account, self._create_session(account, device_name)
     def refresh(self, refresh_token: str, device_name: str | None = None) -> AuthTokens:
         token_hash = self.tokens.hash_refresh(refresh_token)
         old = self.sessions.get_by_hash(token_hash)
         now = self.now()
-        if old and old.revoked_at is not None and old.replaced_by:
+        if old and old.was_rotated():
             # Reuse of a rotated token is treated as credential theft: revoke every session
             # and invalidate access tokens by bumping token_version.
             account = self.accounts.get(old.account_id)
             if account:
                 self.sessions.revoke_all(account.id, now)
-                account.token_version += 1
+                account.invalidate_access_tokens()
                 self.accounts.save(account)
-            raise ValueError("invalid_refresh_token")
-        if not old or not old.is_active(now):
-            raise ValueError("invalid_refresh_token")
+        ensure_session_can_rotate(old, now)
         account = self.accounts.get(old.account_id)
-        if not account or account.state != AccountState.ACTIVE:
-            raise ValueError("account_not_active")
-        old.revoked_at = now
+        ensure_account_usable(account)
+        old.revoke(now)
         tokens = self._create_session(account, device_name or old.device_name)
         new_hash = self.tokens.hash_refresh(tokens.refresh_token)
         replacement = self.sessions.get_by_hash(new_hash)
-        old.replaced_by = replacement.id if replacement else None
+        old.replaced_with(replacement.id if replacement else None)
         self.sessions.save(old)
         return tokens
     @transactional
@@ -84,7 +79,7 @@ class IdentityCommands:
         token_hash = self.tokens.hash_refresh(refresh_token)
         session = self.sessions.get_by_hash(token_hash)
         if session and session.revoked_at is None:
-            session.revoked_at = self.now()
+            session.revoke(self.now())
             self.sessions.save(session)
     @transactional
     def revoke_session(self, *, account_id: str, session_id: str) -> bool:
@@ -95,22 +90,17 @@ class IdentityCommands:
         count = self.sessions.revoke_all(account_id, now)
         account = self.accounts.get(account_id)
         if account:
-            account.token_version += 1
+            account.invalidate_access_tokens()
             self.accounts.save(account)
         return count
     @transactional
     def change_password(self, *, account_id: str, current_password: str, new_password: str) -> None:
         account = self.accounts.get(account_id)
-        if not account or account.state != AccountState.ACTIVE:
-            raise ValueError("account_not_active")
-        if not self.hasher.verify(account.password_hash, current_password):
-            raise ValueError("invalid_current_password")
-        if len(new_password) < 8:
-            raise ValueError("password_too_short")
-        if self.hasher.verify(account.password_hash, new_password):
-            raise ValueError("new_password_must_differ")
-        account.password_hash = self.hasher.hash(new_password)
-        account.token_version += 1
+        ensure_account_usable(account)
+        ensure_current_password_is_correct(self.hasher.verify(account.password_hash, current_password))
+        ensure_password_is_long_enough(new_password)
+        ensure_new_password_differs(self.hasher.verify(account.password_hash, new_password))
+        account.replace_password(self.hasher.hash(new_password))
         self.accounts.save(account)
         self.sessions.revoke_all(account_id, self.now())
     def request_password_recovery(self, login: str) -> str:
@@ -139,23 +129,19 @@ class IdentityCommands:
             raise ValueError("recovery_not_configured")
         challenge = self.recovery.get(challenge_id)
         now = self.now()
-        if not challenge or not challenge.is_active(now):
-            raise ValueError("invalid_or_expired_recovery_challenge")
-        supplied_hash = hashlib.sha256(f"{challenge_id}:{code.strip()}".encode()).hexdigest()
-        if not hmac.compare_digest(challenge.code_hash, supplied_hash):
-            challenge.attempts_left -= 1
+        ensure_challenge_usable(challenge, now)
+        try:
+            challenge.verify_code(code)
+        except ValueError:
             self.recovery.save(challenge)
-            raise ValueError("invalid_recovery_code")
-        if len(new_password) < 8:
-            raise ValueError("password_too_short")
+            raise
+        ensure_password_is_long_enough(new_password)
         account = self.accounts.get(challenge.account_id)
-        if not account or account.state != AccountState.ACTIVE:
-            raise ValueError("account_not_active")
-        account.password_hash = self.hasher.hash(new_password)
-        account.token_version += 1
+        ensure_account_usable(account)
+        account.replace_password(self.hasher.hash(new_password))
         self.accounts.save(account)
         self.sessions.revoke_all(account.id, now)
-        challenge.consumed_at = now
+        challenge.consume(now)
         self.recovery.save(challenge)
     def _create_session(self, account: Account, device_name: str | None) -> AuthTokens:
         now = self.now()

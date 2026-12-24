@@ -1,0 +1,16 @@
+"""Pure tests of the academic delivery rules."""
+from types import SimpleNamespace
+
+import pytest
+
+from app.modules.academic_delivery.domain.policies import ensure_offering_fits_curriculum
+
+
+def test_an_offering_belongs_to_the_curriculum_academic_year():
+    curriculum = SimpleNamespace(program_unit_id="p", effective_academic_year_id="y1")
+    cohort = SimpleNamespace(program_unit_id="p")
+    semester = SimpleNamespace(id="s1", kind="semester", parent_id="y1")
+    ensure_offering_fits_curriculum(cohort, semester, curriculum)
+    with pytest.raises(ValueError, match="academic_delivery_academic_year_mismatch"):
+        ensure_offering_fits_curriculum(cohort, SimpleNamespace(id="s2", kind="semester", parent_id="y2"),
+                                        curriculum)

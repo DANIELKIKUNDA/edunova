@@ -6,6 +6,7 @@ from ..domain.model import (
     DeliveryChannel, EngagementDay, NotificationIntent,
     NotificationPreferences, StreakSummary, next_allowed_utc,
 )
+from ..domain.policies import ensure_push_registration
 from app.modules.engagement.application.queries import EngagementQueries
 from app.shared.application.ports.unit_of_work import transactional
 
@@ -24,10 +25,7 @@ class EngagementCommands:
         return preferences
     @transactional
     def register_push(self, account_id: str, device_id: str, platform: str, token: str) -> None:
-        if platform not in {"android", "ios", "web"}:
-            raise ValueError("unsupported_push_platform")
-        if len(token.strip()) < 16:
-            raise ValueError("invalid_push_token")
+        ensure_push_registration(platform, token)
         self.push_registry.register(account_id, device_id, platform, token.strip())
     @transactional
     def revoke_push(self, account_id: str, device_id: str) -> None:

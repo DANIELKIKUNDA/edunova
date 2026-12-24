@@ -1,5 +1,6 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -34,3 +35,32 @@ class PlatformMembership:
 
     @property
     def permissions(self)->frozenset[str]: return PERMISSIONS[self.role]
+
+    @classmethod
+    def granted(cls, account_id: str, role: PlatformRole, granted_by: str,
+                expected_version: int | None, now: datetime) -> 'PlatformMembership':
+        """A first grant has no previous version to protect."""
+        if expected_version is not None:
+            raise ValueError('unexpected_version')
+        return cls(account_id, role, True, 1, granted_by, now, now)
+
+    def reassigned(self, role: PlatformRole, granted_by: str, expected_version: int | None,
+                   owner_count: Callable[[], int], now: datetime) -> 'PlatformMembership':
+        """Owners cannot demote themselves and the platform always keeps one."""
+        if expected_version is None:
+            raise ValueError('expected_version_required')
+        demotes_owner = self.active and self.role == PlatformRole.OWNER and role != PlatformRole.OWNER
+        if demotes_owner and granted_by == self.account_id:
+            raise ValueError('owner_cannot_self_demote')
+        if demotes_owner and owner_count() <= 1:
+            raise ValueError('last_owner_must_remain')
+        return replace(self, role=role, active=True, row_version=self.row_version + 1,
+                       granted_by=granted_by, updated_at=now)
+
+    def deactivated(self, actor_id: str, owner_count: Callable[[], int],
+                    now: datetime) -> 'PlatformMembership':
+        if self.role == PlatformRole.OWNER and actor_id == self.account_id:
+            raise ValueError('owner_cannot_self_deactivate')
+        if self.active and self.role == PlatformRole.OWNER and owner_count() <= 1:
+            raise ValueError('last_owner_must_remain')
+        return replace(self, active=False, row_version=self.row_version + 1, updated_at=now)

@@ -26,9 +26,9 @@ class CampusOfferService:
 
     def put(self, *, actor_id, offer: CampusOffer, expected_revision: int):
         self._require(actor_id)
-        if expected_revision < 0:
-            raise ValueError("invalid_expected_revision")
-        if offer.revision != expected_revision + 1 or not self.offers.save_if_revision(
+        CampusOffer.ensure_expected_revision(expected_revision)
+        offer.ensure_succeeds(expected_revision)
+        if not self.offers.save_if_revision(
             offer, expected_revision=expected_revision, actor_id=actor_id, now=self.now()
         ):
             raise ValueError("campus_offer_revision_conflict")

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 from hashlib import sha256
-from math import floor
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -73,19 +72,7 @@ class AssessmentQueries:
     a=ET.SubElement(n,'answer',fraction='100' if c in q.correct else '0');ET.SubElement(a,'text').text=c
   return ET.tostring(root,encoding='unicode')
  def select_questions(self,b,questions):
-  eligible=[q for q in questions if (q.approved or not b.approved_only) and q.quality_score>=b.min_quality_score]
-  if not b.bloom_distribution:return sorted(eligible,key=lambda q:(q.difficulty,q.id))[:b.question_count]
-  selected=[]; used=set(); levels=list(b.bloom_distribution.items())
-  quotas={k:floor(b.question_count*v/100) for k,v in levels}
-  remaining=b.question_count-sum(quotas.values())
-  for k,_ in sorted(levels,key=lambda kv:kv[1],reverse=True):
-   if remaining<=0:break
-   quotas[k]+=1;remaining-=1
-  for level,n in quotas.items():
-   pool=sorted((q for q in eligible if q.bloom_level.value==level),key=lambda q:(-q.quality_score,-q.difficulty,q.id))
-   if len(pool)<n:raise ValueError(f'insufficient_bloom_questions:{level}:{n}')
-   for q in pool[:n]:selected.append(q);used.add(q.id)
-  return selected
+  return b.select_questions(questions)
  def resume(self,account_id,attempt_id):
   a=self.repo.attempt(attempt_id)
   if not a or a.account_id!=account_id:raise ValueError('attempt_not_found')

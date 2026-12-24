@@ -11,6 +11,9 @@ from math import isfinite
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.institutional_analytics.application.ports import CampusAccess
 from app.modules.institutional_analytics.domain.model import *
+from app.modules.institutional_analytics.domain.policies import (
+    ensure_comparable_periods, ensure_distinct_periods, ensure_offering_in_dashboard_scope,
+    ensure_valid_snapshot_scope, snapshot_scope)
 
 
 class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
@@ -24,9 +27,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             # _authorize checks assignment; validate tenant AND bound scope.
             off=self.teaching.offering(i,offering_id)
             if not off:raise ValueError('institutional_analytics_offering_not_found')
-            if (academic_period_id and off.academic_period_id!=academic_period_id or
-                cohort_id and off.cohort_id!=cohort_id):
-                raise ValueError('institutional_analytics_scope_mismatch')
+            ensure_offering_in_dashboard_scope(off,academic_period_id,cohort_id)
             data=self.repo.snapshot(i,academic_period_id,cohort_id,offering_id,governed=True)
             audience=self.repo.distinct_active_students(i,academic_period_id,cohort_id,offering_id)
             metrics=self.queries.governed_metrics(data,audience)
@@ -107,9 +108,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         return self._legacy_governed(actor,i,academic_period_id=academic_period_id,
                                      academic_unit_id=unit_id)
     def _snapshot_scope(self,actor,i,*,scope_type,scope_id=None,academic_period_id=None):
-        allowed={'institution','academic_unit','cohort','offering'}
-        if scope_type not in allowed or (scope_type!='institution' and not scope_id) or (scope_type=='institution' and scope_id):
-            raise ValueError('institutional_analytics_invalid_snapshot_scope')
+        ensure_valid_snapshot_scope(scope_type,scope_id)
         kw={'academic_period_id':academic_period_id}
         if scope_type!='institution':kw[{'academic_unit':'academic_unit_id',
                        'cohort':'cohort_id','offering':'offering_id'}[scope_type]]=scope_id
@@ -123,10 +122,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         if member.role == MemberRole.AUDITOR:
             # The auditor may inspect governed analytics, never create a new archive.
             raise PermissionError('institutional_analytics_auditor_read_only')
-        selected=[('academic_unit',academic_unit_id),('cohort',cohort_id),('offering',offering_id)]
-        nonempty=[x for x in selected if x[1] is not None]
-        if len(nonempty)>1:raise ValueError('institutional_analytics_ambiguous_snapshot_scope')
-        scope_type,scope_id=nonempty[0] if nonempty else ('institution',None)
+        scope_type,scope_id=snapshot_scope(academic_unit_id,cohort_id,offering_id)
         self._snapshot_scope(actor,i,scope_type=scope_type,scope_id=scope_id,academic_period_id=academic_period_id)
         payload=self._legacy_governed(actor,i,academic_period_id=academic_period_id,
                  academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
@@ -367,16 +363,12 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         person's result. Same unit and same metric definition are mandatory.
         This is conservative disclosure control, not formal differential privacy.
         """
-        if not previous_period_id or not current_period_id or previous_period_id==current_period_id:
-            raise ValueError('institutional_intelligence_distinct_periods_required')
+        ensure_distinct_periods(previous_period_id,current_period_id)
         for pid in (previous_period_id,current_period_id):
             self.queries.intelligence_scope(actor,i,academic_period_id=pid,academic_unit_id=academic_unit_id)
         previous_period=self.campus.period(i,previous_period_id)
         current_period=self.campus.period(i,current_period_id)
-        if (not previous_period.active or not current_period.active or
-            previous_period.kind!=current_period.kind or
-            previous_period.ends_on>=current_period.starts_on):
-            raise ValueError('institutional_intelligence_incomparable_periods')
+        ensure_comparable_periods(previous_period,current_period)
         old=self.decision_brief(actor,i,academic_period_id=previous_period_id,
             academic_unit_id=academic_unit_id)
         new=self.decision_brief(actor,i,academic_period_id=current_period_id,

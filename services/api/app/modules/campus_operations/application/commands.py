@@ -2,7 +2,6 @@
 from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
 import base64,hashlib,hmac,json,math,os,time,uuid
-from dataclasses import replace
 from datetime import timedelta
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus.application.contracts import MemberRole
@@ -18,30 +17,24 @@ class CampusOperationsCommands:
  def configure_policy(self,a,i,qr_ttl_seconds=15,require_device_binding=True,require_location=False,location_latitude=None,location_longitude=None,radius_meters=80,max_accuracy_meters=50,require_network_proof=False,proximity_mode='none',proximity_ttl_seconds=10):
   m=self.queries.member(a,i)
   if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('attendance_admin_required')
-  if not 5<=qr_ttl_seconds<=60 or not 5<=proximity_ttl_seconds<=30 or not 10<=radius_meters<=1000 or not 5<=max_accuracy_meters<=500 or (require_location and (location_latitude is None or location_longitude is None)):raise ValueError('attendance_policy_invalid')
-  pm=ProximityMode(proximity_mode)
-  old=self.repo.policy(i);x=AttendancePolicy(old.id if old else f'ap_{uuid.uuid4().hex}',i,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,pm,proximity_ttl_seconds,(old.row_version+1 if old else 1),self.now());self.repo.save_policy(x);self._audit(a,'attendance.policy.updated','institution',i,{'qr_ttl':qr_ttl_seconds});return x
+  x=AttendancePolicy.configure(self.repo.policy(i),f'ap_{uuid.uuid4().hex}',i,qr_ttl_seconds=qr_ttl_seconds,require_device_binding=require_device_binding,require_location=require_location,location_latitude=location_latitude,location_longitude=location_longitude,radius_meters=radius_meters,max_accuracy_meters=max_accuracy_meters,require_network_proof=require_network_proof,proximity_mode=proximity_mode,proximity_ttl_seconds=proximity_ttl_seconds,now=self.now());self.repo.save_policy(x);self._audit(a,'attendance.policy.updated','institution',i,{'qr_ttl':qr_ttl_seconds});return x
  @transactional
  def create_attendance(self,a,i,teaching_session_id,opens_at=None,closes_at=None):
   ts=self.teaching.session(i,teaching_session_id)
   if not ts:raise ValueError('teaching_session_not_found')
   self.queries.staff(a,i,ts.offering_id)
-  if self.repo.attendance_for_teaching_session(i,teaching_session_id):raise ValueError('attendance_session_exists')
-  now=self.now();op=opens_at or ts.starts_at;cl=closes_at or min(ts.ends_at,op+timedelta(minutes=30))
-  if cl<=op:raise ValueError('attendance_window_invalid')
-  x=AttendanceSession(f'att_{uuid.uuid4().hex}',i,teaching_session_id,ts.offering_id,AttendanceSessionState.DRAFT,op,cl,0,1,a,now,now);self.repo.save_session(x);return x
+  AttendanceSession.ensure_none_exists(self.repo.attendance_for_teaching_session(i,teaching_session_id))
+  x=AttendanceSession.plan(f'att_{uuid.uuid4().hex}',i,teaching_session_id,ts,opens_at=opens_at,closes_at=closes_at,created_by=a,now=self.now());self.repo.save_session(x);return x
  @transactional
  def open(self,a,i,sid,expected_version):
   x=self.repo.attendance_session(i,sid)
   if not x:raise ValueError('attendance_session_not_found')
   self.queries.staff(a,i,x.offering_id)
-  if x.row_version!=expected_version or x.state!=AttendanceSessionState.DRAFT:raise ValueError('attendance_invalid_transition')
-  y=replace(x,state=AttendanceSessionState.OPEN,qr_epoch=x.qr_epoch+1,row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version);self._audit(a,'attendance.opened','attendance_session',sid);return y
+  y=x.open(expected_version,self.now());self.repo.save_session(y,x.row_version);self._audit(a,'attendance.opened','attendance_session',sid);return y
  @transactional
  def close(self,a,i,sid,expected_version):
   x=self.queries.session(i,sid);self.queries.staff(a,i,x.offering_id)
-  if x.row_version!=expected_version or x.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_invalid_transition')
-  y=replace(x,state=AttendanceSessionState.CLOSED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_session(y,x.row_version)
+  y=x.close(expected_version,self.now());self.repo.save_session(y,x.row_version)
   off=self.teaching.offering(i,x.offering_id);now=self.now()
   if off:
    for student_id in self.campus.cohort_student_ids(off.cohort_id):
@@ -55,7 +48,7 @@ class CampusOperationsCommands:
  @transactional
  def bind_device(self,a,i,device_id):
   m=self.queries.member(a,i)
-  if m.role!=MemberRole.STUDENT or len(device_id.strip())<8:raise ValueError('attendance_device_invalid')
+  AttendanceRecord.ensure_device_bindable(m.role,device_id)
   existing=self.repo.bound_device(i,a)
   if existing and existing!=device_id:raise PermissionError('attendance_device_change_requires_admin')
   self.repo.bind_device(i,a,device_id,self.now());return {'bound':True,'device_id':device_id}
@@ -67,7 +60,7 @@ class CampusOperationsCommands:
   off=self.teaching.offering(i,x.offering_id)
   if not off or a not in self.campus.cohort_student_ids(off.cohort_id):raise PermissionError('attendance_enrollment_required')
   if self.delivery:self.delivery.assert_student_eligible(a,i,x.offering_id)
-  if self.repo.record(sid,a):raise ValueError('attendance_already_recorded')
+  AttendanceRecord.ensure_not_recorded(self.repo.record(sid,a))
   risk=0;ev=[]
   if p.require_device_binding:
    bound=self.repo.bound_device(i,a)
@@ -85,8 +78,8 @@ class CampusOperationsCommands:
  @transactional
  def review(self,a,i,sid,student_account_id,status,decision,reason,expected_version):
   x=self.queries.session(i,sid);self.queries.staff(a,i,x.offering_id);r=self.repo.record(sid,student_account_id)
-  if not r or r.row_version!=expected_version or not reason.strip():raise ValueError('attendance_review_invalid')
-  y=replace(r,status=AttendanceStatus(status),review=AttendanceReview(decision),evidence=(r.evidence+';review:'+reason.strip()).strip(';'),row_version=r.row_version+1,updated_at=self.now());self.repo.save_record(y,r.row_version);self._audit(a,'attendance.reviewed','attendance_record',r.id,{'decision':decision,'reason':reason});return y
+  AttendanceRecord.ensure_reviewable(r,expected_version,reason)
+  y=r.reviewed(status,decision,reason,self.now());self.repo.save_record(y,r.row_version);self._audit(a,'attendance.reviewed','attendance_record',r.id,{'decision':decision,'reason':reason});return y
  @transactional
  def create_announcement(self,a,i,title,body,audience='institution',offering_id=None,publish_at=None):
   m=self.queries.member(a,i)
@@ -94,24 +87,22 @@ class CampusOperationsCommands:
   if m.role==MemberRole.TEACHER:
    if not offering_id:raise PermissionError('announcement_teacher_offering_required')
    self.queries.staff(a,i,offering_id)
-  if audience not in {'institution','students','teachers','offering'} or audience=='offering' and not offering_id or not title.strip() or not body.strip():raise ValueError('announcement_invalid')
-  now=self.now();pa=publish_at or now;state=AnnouncementState.PUBLISHED if pa<=now else AnnouncementState.SCHEDULED
-  x=Announcement(f'an_{uuid.uuid4().hex}',i,offering_id,title.strip(),body.strip(),audience,state,pa,now if state==AnnouncementState.PUBLISHED else None,a,1,now,now);self.repo.save_announcement(x);self._audit(a,'announcement.created','announcement',x.id,{'audience':audience,'state':state.value});
+  x=Announcement.compose(f'an_{uuid.uuid4().hex}',i,offering_id,title=title,body=body,audience=audience,publish_at=publish_at,created_by=a,clock=self.now);state=x.state;self.repo.save_announcement(x);self._audit(a,'announcement.created','announcement',x.id,{'audience':audience,'state':state.value});
   if state==AnnouncementState.PUBLISHED:
    for target in self.queries.announcement_targets(i,x):self.queries.notify(target,title.strip(),body.strip(),f'announcement:{x.id}',f'/campus/announcements/{x.id}')
   return x
  @transactional
  def retract_announcement(self,a,i,id,reason,expected_version):
   x=self.repo.announcement(i,id)
-  if not x or x.row_version!=expected_version or x.state not in {AnnouncementState.PUBLISHED,AnnouncementState.SCHEDULED} or not reason.strip():raise ValueError('announcement_retract_invalid')
+  Announcement.ensure_retractable(x,expected_version,reason)
   self.queries.staff(a,i,x.offering_id) if x.offering_id else self.queries.member(a,i)
-  y=replace(x,state=AnnouncementState.RETRACTED,row_version=x.row_version+1,updated_at=self.now());self.repo.save_announcement(y,x.row_version);self._audit(a,'announcement.retracted','announcement',id,{'reason':reason});return y
+  y=x.retract(self.now());self.repo.save_announcement(y,x.row_version);self._audit(a,'announcement.retracted','announcement',id,{'reason':reason});return y
  @transactional
  def announcements(self,a,i):
   m=self.queries.member(a,i);items=self.repo.announcements(i);now=self.now();result=[]
   for x in items:
-   if x.state==AnnouncementState.SCHEDULED and x.publish_at<=now:
-    x=replace(x,state=AnnouncementState.PUBLISHED,published_at=now,row_version=x.row_version+1,updated_at=now);self.repo.save_announcement(x,x.row_version-1)
+   if x.is_due(now):
+    x=x.publish(now);self.repo.save_announcement(x,x.row_version-1)
     for target in self.queries.announcement_targets(i,x):self.queries.notify(target,x.title,x.body,f'announcement:{x.id}',f'/campus/announcements/{x.id}')
    if x.state!=AnnouncementState.PUBLISHED:continue
    if x.audience=='students' and m.role!=MemberRole.STUDENT:continue
@@ -125,32 +116,31 @@ class CampusOperationsCommands:
  @transactional
  def submit_absence(self,a,i,sid,reason,evidence_uri=None):
   m=self.queries.member(a,i)
-  if m.role!=MemberRole.STUDENT or not reason.strip():raise ValueError('absence_request_invalid')
+  AbsenceRequest.ensure_submittable(m.role,reason)
   sess=self.repo.attendance_session(i,sid)
   if not sess:raise ValueError('attendance_session_not_found')
   off=self.teaching.offering(i,sess.offering_id)
   if not off or a not in self.campus.cohort_student_ids(off.cohort_id):raise PermissionError('attendance_enrollment_required')
   if self.delivery:self.delivery.assert_student_eligible(a,i,x.offering_id)
-  if self.repo.absence_for_student_session(sid,a):raise ValueError('absence_request_exists')
+  AbsenceRequest.ensure_none_exists(self.repo.absence_for_student_session(sid,a))
   now=self.now();x=AbsenceRequest(f'abs_{uuid.uuid4().hex}',i,sid,a,reason.strip(),evidence_uri,AbsenceRequestState.PENDING,None,None,1,now,now);self.repo.save_absence(x);self._audit(a,'absence.submitted','absence_request',x.id);return x
  @transactional
  def decide_absence(self,a,i,id,decision,reason,expected_version):
   x=self.repo.absence_request(i,id)
-  if not x or x.row_version!=expected_version or x.state!=AbsenceRequestState.PENDING or decision not in {'approved','rejected'} or not reason.strip():raise ValueError('absence_decision_invalid')
+  AbsenceRequest.ensure_decidable(x,expected_version,decision,reason)
   sess=self.repo.attendance_session(i,x.attendance_session_id);self.queries.staff(a,i,sess.offering_id)
-  now=self.now();y=replace(x,state=AbsenceRequestState(decision),decision_reason=reason.strip(),decided_by=a,row_version=x.row_version+1,updated_at=now);self.repo.save_absence(y,x.row_version)
+  now=self.now();y=x.decide(decision,reason,a,now);self.repo.save_absence(y,x.row_version)
   if decision=='approved':
    r=self.repo.record(x.attendance_session_id,x.student_account_id)
    if r:
-    z=replace(r,status=AttendanceStatus.JUSTIFIED,review=AttendanceReview.CONFIRMED,evidence=(r.evidence+';absence_approved:'+id).strip(';'),row_version=r.row_version+1,updated_at=now);self.repo.save_record(z,r.row_version)
+    z=r.justified_by_absence(id,now);self.repo.save_record(z,r.row_version)
   self._audit(a,'absence.decided','absence_request',id,{'decision':decision,'reason':reason});self.queries.notify(x.student_account_id,'Justificatif d’absence',f'Décision : {decision}. {reason}',f'absence:{id}:{decision}',f'/campus/absences/{id}');return y
  @transactional
  def create_event(self,a,i,kind,title,starts_at,ends_at,details='',location=None,offering_id=None,cohort_id=None,source_ref=None):
   m=self.queries.member(a,i)
   if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}:raise PermissionError('calendar_staff_required')
   if offering_id:self.queries.staff(a,i,offering_id)
-  if ends_at<=starts_at or not title.strip():raise ValueError('calendar_event_invalid')
-  now=self.now();x=CalendarEvent(f'cev_{uuid.uuid4().hex}',i,offering_id,cohort_id,CalendarEventKind(kind),title.strip(),details.strip(),starts_at,ends_at,location,CalendarEventState.SCHEDULED,source_ref,1,a,now,now);self.repo.save_event(x);self._audit(a,'calendar.created','calendar_event',x.id,{'kind':kind});
+  x=CalendarEvent.schedule(f'cev_{uuid.uuid4().hex}',i,offering_id,cohort_id,kind=kind,title=title,details=details,starts_at=starts_at,ends_at=ends_at,location=location,source_ref=source_ref,created_by=a,clock=self.now);self.repo.save_event(x);self._audit(a,'calendar.created','calendar_event',x.id,{'kind':kind});
   if cohort_id:
    for student_id in self.campus.cohort_student_ids(cohort_id):
     self.queries.notify(student_id,title.strip(),details.strip() or title.strip(),f'calendar:{x.id}',f'/campus/calendar/{x.id}')
@@ -158,12 +148,12 @@ class CampusOperationsCommands:
  @transactional
  def update_event_state(self,a,i,id,state,reason,expected_version):
   x=self.repo.event(i,id)
-  if not x or x.row_version!=expected_version or state not in {'cancelled','completed'} or not reason.strip():raise ValueError('calendar_transition_invalid')
+  CalendarEvent.ensure_transition_allowed(x,expected_version,state,reason)
   if x.offering_id:self.queries.staff(a,i,x.offering_id)
   else:
    m=self.queries.member(a,i)
    if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('calendar_admin_required')
-  y=replace(x,state=CalendarEventState(state),row_version=x.row_version+1,updated_at=self.now());self.repo.save_event(y,x.row_version);self._audit(a,'calendar.state_changed','calendar_event',id,{'state':state,'reason':reason});return y
+  y=x.moved_to(state,self.now());self.repo.save_event(y,x.row_version);self._audit(a,'calendar.state_changed','calendar_event',id,{'state':state,'reason':reason});return y
  @transactional
  def operations_dashboard(self,a,i):
   m=self.queries.member(a,i)

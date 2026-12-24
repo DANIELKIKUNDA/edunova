@@ -11,6 +11,7 @@ from ..domain.model import (
     ExtractionMethod,
     ProcessedDocument,
 )
+from ..domain.policies import document_kind
 from .chunking import build_chunks
 from .ports import PageOcr, PdfExtractor
 from .structure import build_sections
@@ -34,17 +35,14 @@ class PremiumDocumentPipeline:
             raise FileNotFoundError(path)
         fingerprint = _sha256(path)
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        if mime == "application/pdf" or path.suffix.lower() == ".pdf":
+        kind = document_kind(mime, path.suffix.lower())
+        if kind is DocumentKind.PDF:
             pages, metadata = self.pdf.extract(path)
-            kind = DocumentKind.PDF
-        elif mime.startswith("image/") or path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}:
+        else:
             if self.ocr is None:
                 raise RuntimeError("OCR is disabled for image documents")
             pages = (self.ocr.extract(path, page_number=1),)
             metadata = {}
-            kind = DocumentKind.IMAGE
-        else:
-            raise ValueError(f"Unsupported document type: {mime}")
         sections = build_sections(pages)
         chunks = build_chunks(pages, sections)
         questions = extract_question_candidates(pages)

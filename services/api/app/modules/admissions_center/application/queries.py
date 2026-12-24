@@ -2,6 +2,7 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
+from app.modules.admissions_center.domain.policies import ensure_campaign_has_room
 from app.modules.applications.application.contracts import ApplicationState, DocumentState
 from app.modules.campus.application.contracts import MemberRole
 WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
@@ -16,7 +17,7 @@ class AdmissionCenterQueries:
   x=self.repo.get(rid)
   if not x or not self.catalog:return
   app=self.apps.get(x.application_id);campaign=self.catalog.campaign_any(app.campaign_id)
-  if campaign and campaign.capacity is not None and self.repo.count_state_for_campaign(app.campaign_id,ReviewState.ADMITTED,self.apps)>=campaign.capacity:raise ValueError('admission_campaign_capacity_reached')
+  ensure_campaign_has_room(campaign,lambda:self.repo.count_state_for_campaign(app.campaign_id,ReviewState.ADMITTED,self.apps))
  def candidate_status(self,account,aid):
   app=self.apps.get(aid)
   if not app or app.account_id!=account:raise ValueError('application_not_found')

@@ -39,6 +39,12 @@ class LibraryCourse:
     active_version_id: str | None
     updated_at: datetime
 
+    def required_version_id(self) -> str:
+        """A course can only be delivered once a version has been activated."""
+        if not self.active_version_id:
+            raise ValueError("library_course_has_no_active_version")
+        return self.active_version_id
+
 
 @dataclass(frozen=True)
 class CourseVersion:

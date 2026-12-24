@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 
@@ -65,6 +65,25 @@ class IngestionBatch:
     cancelled_at: datetime | None = None
     manifest_json: str | None = None
 
+    @staticmethod
+    def draft(id: str, name: str, created_by: str, defaults: BatchDefaults, now: datetime) -> IngestionBatch:
+        if len(name.strip()) < 3:
+            raise ValueError("batch_name_too_short")
+        return IngestionBatch(id, name.strip(), created_by, BatchState.DRAFT, defaults, 1, None, now, now)
+
+    def ensure_manifest_open(self) -> None:
+        """Files can be added or removed only before the batch is launched."""
+        if self.state != BatchState.DRAFT:
+            raise ValueError("batch_manifest_frozen")
+
+    def ensure_room_for_file(self, document_count: int, max_files: int) -> None:
+        if document_count >= max_files:
+            raise ValueError("batch_file_limit_exceeded")
+
+    def ensure_manifest_frozen(self) -> None:
+        if not self.manifest_sha256 or not self.manifest_json:
+            raise ValueError("batch_manifest_not_frozen")
+
 
 @dataclass(frozen=True, slots=True)
 class IngestionDocument:
@@ -88,6 +107,14 @@ class IngestionDocument:
     updated_at: datetime
     editorial_item_id: str | None = None
 
+    def ensure_in_batch(self, batch_id: str) -> None:
+        if self.batch_id != batch_id:
+            raise ValueError("document_not_in_batch")
+
+    def ensure_stored(self) -> None:
+        if not self.storage_key:
+            raise ValueError("document_has_no_storage")
+
 
 @dataclass(frozen=True, slots=True)
 class IngestionJob:
@@ -107,6 +134,18 @@ class IngestionJob:
     last_error: str | None
     created_at: datetime
     updated_at: datetime
+
+    @property
+    def attempts_exhausted(self) -> bool:
+        return self.attempt >= self.max_attempts
+
+    def failed(self, error: str, now: datetime) -> IngestionJob:
+        """Retry with exponential backoff (30 s doubling, 30 min cap) until attempts run out."""
+        exhausted = self.attempts_exhausted
+        delay = min(1800, 30 * (2 ** max(0, self.attempt - 1)))
+        return replace(self, state=JobState.DEAD_LETTER if exhausted else JobState.RETRY, lease_owner=None,
+                       lease_expires_at=None, heartbeat_at=None, next_run_at=now + timedelta(seconds=delay),
+                       last_error=error[:4000], completed_at=now if exhausted else None, updated_at=now)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +178,53 @@ class PreflightReport:
     width_px: int | None = None
     height_px: int | None = None
     warnings: tuple[str, ...] = ()
+
+    def ensure_image(self) -> None:
+        """Only images can be assembled into a scanned bundle."""
+        if not self.detected_mime_type.startswith("image/"):
+            raise ValueError("image_bundle_requires_images")
+
+
+@dataclass(frozen=True, slots=True)
+class PreflightPolicy:
+    max_file_bytes: int = 80 * 1024 * 1024
+    max_pdf_pages: int = 600
+    max_image_pixels: int = 70_000_000
+    allowed_mime_types: tuple[str, ...] = (
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    )
+
+    def ensure_acceptable_size(self, payload: bytes) -> None:
+        if not payload:
+            raise ValueError("empty_file")
+        if len(payload) > self.max_file_bytes:
+            raise ValueError("file_too_large")
+
+    def ensure_accepted_type(self, detected: str, declared: str | None) -> None:
+        """The signature must be allowed and must not contradict the declared type."""
+        if detected not in self.allowed_mime_types:
+            raise ValueError("unsupported_file_signature")
+        if declared and declared not in {detected, "application/octet-stream"}:
+            raise ValueError("declared_mime_mismatch")
+
+    def ensure_pdf_not_encrypted(self, needs_password: bool) -> None:
+        if needs_password:
+            raise ValueError("encrypted_pdf_not_supported")
+
+    def ensure_pdf_page_count(self, pages: int) -> None:
+        if pages <= 0:
+            raise ValueError("empty_pdf")
+        if pages > self.max_pdf_pages:
+            raise ValueError("pdf_page_limit_exceeded")
+
+    def ensure_image_dimensions(self, width: int, height: int) -> None:
+        if width <= 0 or height <= 0:
+            raise ValueError("invalid_image_dimensions")
+        if width * height > self.max_image_pixels:
+            raise ValueError("image_pixel_limit_exceeded")
 
 
 @dataclass(frozen=True, slots=True)

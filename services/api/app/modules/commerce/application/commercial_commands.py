@@ -16,16 +16,8 @@ class CommercialCommands:
     @transactional
     def create_license(self,*,institution_id,actor_id,plan_code,seats,price_cdf,duration_days=365,grace_days=14):
         self.queries.admin(institution_id,actor_id)
-        if price_cdf != 0:
-            raise ValueError('verified_payment_required_for_paid_campus_license')
-        if not isinstance(seats, int) or isinstance(seats, bool) or not 1 <= seats <= 100000:
-            raise ValueError('invalid_license_seats')
-        if not isinstance(price_cdf, int) or isinstance(price_cdf, bool) or price_cdf < 0:
-            raise ValueError('invalid_license_price')
-        if not 1 <= duration_days <= 3660 or not 0 <= grace_days <= 90:
-            raise ValueError('invalid_license_duration')
-        if not isinstance(plan_code, str) or not plan_code.strip() or plan_code != plan_code.strip() or len(plan_code)>128 or any(ord(c)<32 or ord(c)==127 for c in plan_code):
-            raise ValueError('invalid_plan_code')
+        CampusLicense.ensure_complimentary(price_cdf)
+        CampusLicense.ensure_valid_terms(seats=seats,price_cdf=price_cdf,duration_days=duration_days,grace_days=grace_days,plan_code=plan_code)
         now=self.now()
         lic=CampusLicense(str(uuid4()),institution_id,plan_code,LicenseState.ACTIVE,seats,price_cdf,now,now+timedelta(days=duration_days),now+timedelta(days=duration_days+grace_days),actor_id,now)
         self.repo.save_license(lic)
@@ -37,22 +29,9 @@ class CommercialCommands:
     def renew_license(self, *, institution_id, actor_id, renewal_reference, plan_code, seats, price_cdf, duration_days=365, grace_days=14):
         """Administrative provisioning only; never initiates or confirms a payment."""
         self.queries.admin(institution_id, actor_id)
-        if price_cdf != 0:
-            raise ValueError('verified_payment_required_for_paid_campus_renewal')
-        if (not isinstance(renewal_reference, str) or not 1 <= len(renewal_reference) <= 128
-            or renewal_reference != renewal_reference.strip()
-            or any(ord(char) < 32 or ord(char) == 127 for char in renewal_reference)):
-            raise ValueError('invalid_renewal_reference')
-        if not isinstance(seats, int) or isinstance(seats, bool) or not 1 <= seats <= 100000:
-            raise ValueError('invalid_license_seats')
-        if not isinstance(price_cdf, int) or isinstance(price_cdf, bool) or price_cdf < 0:
-            raise ValueError('invalid_license_price')
-        if not 1 <= duration_days <= 3660 or not 0 <= grace_days <= 90:
-            raise ValueError('invalid_license_duration')
-        if (not isinstance(plan_code, str) or not plan_code.strip()
-            or plan_code != plan_code.strip() or len(plan_code)>128
-            or any(ord(c)<32 or ord(c)==127 for c in plan_code)):
-            raise ValueError('invalid_plan_code')
+        CampusLicense.ensure_complimentary_renewal(price_cdf, renewal_reference)
+        CampusLicense.ensure_valid_terms(seats=seats, price_cdf=price_cdf, duration_days=duration_days,
+                                         grace_days=grace_days, plan_code=plan_code)
         now = self.now()
         license_id = str(uuid5(NAMESPACE_URL, f'edunova:campus-renewal:{institution_id}:{renewal_reference}'))
         lic = self.repo.renew_license_atomic(
@@ -79,7 +58,7 @@ class CommercialCommands:
         self.queries.admin(institution_id,actor_id); r=RevenueShareRule(str(uuid4()),partner_id,institution_id,product_code,share_bps,self.now(),None); self.repo.save_rule(r); return r
     @transactional
     def record_revenue_share(self,*,institution_id,account_id,product_code,reference_id,gross_cdf):
-        if gross_cdf<=0:raise ValueError('invalid_gross_amount')
+        ensure_positive_gross(gross_cdf)
         rule=self.repo.active_rule(institution_id,product_code,self.now())
         if not rule:return None
         partner=(gross_cdf*rule.share_bps)//10000; platform=gross_cdf-partner; now=self.now()
@@ -90,7 +69,7 @@ class CommercialCommands:
         return {'gross_cdf':gross_cdf,'partner_cdf':partner,'platform_cdf':platform,'partner_id':rule.partner_id,'duplicate':False}
     @transactional
     def record_refund(self,*,institution_id,account_id,product_code,reference_id,original_reference_id,gross_cdf):
-        if gross_cdf<=0:raise ValueError('invalid_refund_amount')
+        ensure_positive_refund(gross_cdf)
         rule=self.repo.active_rule(institution_id,product_code,self.now());now=self.now()
         if not rule:return None
         partner=(gross_cdf*rule.share_bps)//10000
@@ -102,7 +81,7 @@ class CommercialCommands:
     @transactional
     def settle_partner(self,*,actor_id,institution_id,partner_id,period_start,period_end):
         self.queries.admin(institution_id,actor_id)
-        if period_end<=period_start:raise ValueError('invalid_settlement_period')
+        PartnerSettlement.ensure_period(period_start,period_end)
         rows=self.repo.partner_entries(partner_id,period_start,period_end)
         gross=sum(x.amount_cdf for x in rows if x.kind in {LedgerKind.PAYMENT,LedgerKind.REFUND})
         partner=-sum(x.amount_cdf for x in rows if x.kind==LedgerKind.PARTNER_SHARE)-sum(x.amount_cdf for x in rows if x.kind==LedgerKind.ADJUSTMENT)

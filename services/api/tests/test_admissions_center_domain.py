@@ -1,0 +1,23 @@
+"""Pure domain rules of the admissions center."""
+from datetime import UTC, datetime
+
+import pytest
+
+from app.modules.admissions_center.domain.model import AdmissionCommittee, AdmissionReview, ReviewState
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def review(state=ReviewState.IN_REVIEW):
+    return AdmissionReview('r', 'a', 'i', state, None, None, 1, NOW, NOW)
+
+
+def test_admission_requires_a_complete_file():
+    with pytest.raises(ValueError, match='admission_review_not_decidable'):
+        review().decided(ReviewState.ADMITTED, None, NOW)
+    assert review(ReviewState.COMPLETE).decided(ReviewState.ADMITTED, None, NOW).decided_at == NOW
+
+
+def test_quorum_counts_the_chair_once():
+    with pytest.raises(ValueError, match='admission_committee_quorum_exceeds_members'):
+        AdmissionCommittee.convene('c', 'i', 'k', 'n', 'chair', ['chair'], 2, NOW)

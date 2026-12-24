@@ -30,6 +30,16 @@ class CampusOffer:
         ):
             raise ValueError("invalid_campus_offer")
 
+    @staticmethod
+    def ensure_expected_revision(expected_revision: int) -> None:
+        if expected_revision < 0:
+            raise ValueError("invalid_expected_revision")
+
+    def ensure_succeeds(self, expected_revision: int) -> None:
+        """A new version of an offer takes the revision right after the one it replaces."""
+        if self.revision != expected_revision + 1:
+            raise ValueError("campus_offer_revision_conflict")
+
     @property
     def purchasable(self) -> bool:
         return self.active and self.price_cdf > 0

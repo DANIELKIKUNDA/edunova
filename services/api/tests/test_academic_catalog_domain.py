@@ -1,0 +1,17 @@
+"""Pure tests of the curriculum rules."""
+from types import SimpleNamespace
+
+import pytest
+
+from app.modules.academic_catalog.domain.policies import ensure_prerequisite_keeps_graph_acyclic
+
+
+def test_a_prerequisite_cannot_close_a_cycle():
+    existing = [SimpleNamespace(course_id="b", required_course_id="a")]
+    with pytest.raises(ValueError, match="academic_catalog_prerequisite_cycle"):
+        ensure_prerequisite_keeps_graph_acyclic(["a", "b"], existing, "a", "b")
+
+
+def test_a_course_is_not_its_own_prerequisite():
+    with pytest.raises(ValueError, match="academic_catalog_self_prerequisite"):
+        ensure_prerequisite_keeps_graph_acyclic(["a"], [], "a", "a")

@@ -10,6 +10,8 @@ from math import isfinite
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.institutional_analytics.application.ports import CampusAccess
 from app.modules.institutional_analytics.domain.model import *
+from app.modules.institutional_analytics.domain.policies import (
+    ensure_cohort_in_period, ensure_offering_in_intelligence_scope, ensure_single_intelligence_axis)
 
 
 class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
@@ -74,8 +76,7 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
         m=self.authorize(actor,i,offering_id)
         if m.role not in self.INTELLIGENCE_ROLES:
             raise PermissionError('institutional_intelligence_decision_staff_required')
-        if academic_unit_id and (offering_id or cohort_id):
-            raise ValueError('institutional_intelligence_ambiguous_scope')
+        ensure_single_intelligence_axis(academic_unit_id,offering_id,cohort_id)
         if academic_period_id and not self.campus.period(i,academic_period_id):
             raise ValueError('institutional_intelligence_period_not_found')
         if academic_unit_id:
@@ -84,14 +85,11 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
         if cohort_id:
             co=self.campus.cohort(i,cohort_id)
             if not co or not co.active:raise ValueError('institutional_intelligence_cohort_not_found')
-            if academic_period_id and co.academic_period_id!=academic_period_id:
-                raise ValueError('institutional_intelligence_scope_mismatch')
+            ensure_cohort_in_period(co,academic_period_id)
         if offering_id:
             off=self.teaching.offering(i,offering_id)
             if not off:raise ValueError('institutional_intelligence_offering_not_found')
-            if (academic_period_id and off.academic_period_id!=academic_period_id or
-                cohort_id and off.cohort_id!=cohort_id):
-                raise ValueError('institutional_intelligence_scope_mismatch')
+            ensure_offering_in_intelligence_scope(off,academic_period_id,cohort_id)
         if m.role==MemberRole.FACULTY_ADMIN:
             if not m.unit_id or not academic_unit_id:
                 raise PermissionError('institutional_intelligence_faculty_unit_required')

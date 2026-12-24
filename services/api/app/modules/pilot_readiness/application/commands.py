@@ -4,6 +4,7 @@ from app.shared.application.ports.unit_of_work import transactional
 import hashlib, secrets
 from datetime import UTC, datetime, timedelta
 from app.modules.pilot_readiness.domain.model import PilotCheck, PilotInvitation
+from app.modules.pilot_readiness.domain.policies import consumed_invitation
 
 
 class PilotReadinessCommands:
@@ -19,8 +20,7 @@ class PilotReadinessCommands:
         self._invites[digest]=inv; return raw
     def consume_invitation(self,raw:str):
         digest=hashlib.sha256(raw.encode()).hexdigest(); inv=self._invites.get(digest)
-        if not inv or inv.used or inv.expires_at<=self.now(): raise ValueError('invalid_or_expired_invitation')
-        used=PilotInvitation(inv.token,inv.institution_id,inv.role,inv.expires_at,True); self._invites[digest]=used; return used
+        used=consumed_invitation(inv,self.now); self._invites[digest]=used; return used
     def track(self,name:str,actor_id:str|None=None,metadata:dict|None=None):
         safe={k:v for k,v in (metadata or {}).items() if k not in {'email','phone','document_text','message'}}
         event={'name':name,'actor_id':actor_id,'metadata':safe,'at':self.now().isoformat()}; self._events.append(event); return event

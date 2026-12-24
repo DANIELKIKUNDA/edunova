@@ -2,25 +2,25 @@
 from __future__ import annotations
 import hashlib,json,re
 from dataclasses import replace
-from datetime import UTC,datetime,timedelta
+from datetime import UTC,datetime
 from uuid import uuid4
 from app.shared.application.ports.unit_of_work import transactional
 from app.modules.editorial.application.contracts import EditorialRole
 from ..domain.model import *
+from ..domain.policies import ensure_document_processed, usable_pages
 from .quality import audit_assets
 
 
 class ContentFactoryCommands:
     PIPELINE='content-factory-v1.1'; PROMPT='factory-governance-v2'
     PIPELINE='content-factory-v1.1'; PROMPT='factory-governance-v2'
-    DEFAULT_ASSETS=('outline','summary_express','summary_detailed','flashcard','quiz','rag_chunk','concept')
+    DEFAULT_ASSETS=DEFAULT_ASSETS
     def __init__(self,queries,unit_of_work,repo,ingestion_repo,ingestion_storage,now=lambda:datetime.now(UTC),audit=None,lease_seconds=300,max_attempts=3): self.queries=queries; self.unit_of_work=unit_of_work; self.repo=repo; self.ingestion_repo=ingestion_repo; self.storage=ingestion_storage; self.now=now; self.audit=audit; self.lease_seconds=lease_seconds; self.max_attempts=max_attempts
     @transactional
     def create_run(self,actor_id,document_id,requested_assets=None):
         self.queries.member(actor_id,EditorialRole.EDITOR); result=self.ingestion_repo.get_result_for_document(document_id); doc=self.ingestion_repo.get_document(document_id)
-        if not result or not doc: raise ValueError('processed_ingestion_document_required')
-        assets=tuple(sorted(set(requested_assets or self.DEFAULT_ASSETS))); invalid=set(assets)-{x.value for x in AssetKind}
-        if invalid: raise ValueError('unsupported_factory_asset')
+        ensure_document_processed(result,doc)
+        assets=planned_assets(requested_assets or self.DEFAULT_ASSETS)
         assets_json=json.dumps(assets,separators=(',',':')); existing=self.repo.find_idempotent(document_id,self.PIPELINE,assets_json)
         if existing:return existing
         batch=self.ingestion_repo.get_batch(doc.batch_id); context=json.dumps({'faculty_domain':batch.defaults.faculty_domain,'program':batch.defaults.program,'level':batch.defaults.level,'semester':batch.defaults.semester,'risk':batch.defaults.risk,'rights_status':batch.defaults.rights_status},sort_keys=True,separators=(',',':'))
@@ -28,12 +28,10 @@ class ContentFactoryCommands:
     def process(self,actor_id,run_id):
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
         if run.state==FactoryState.READY_FOR_REVIEW:return run
-        if run.state not in {FactoryState.QUEUED,FactoryState.FAILED}: raise ValueError('factory_run_not_processable')
-        now=self.now(); run=replace(run,state=FactoryState.PROCESSING,started_at=run.started_at or now,updated_at=now,lease_owner=actor_id,lease_expires_at=now+timedelta(seconds=self.lease_seconds),attempt=run.attempt+1,last_error=None); self.repo.save_run(run)  # committed first: the claim survives a failure
+        run=run.claimed(actor_id,self.now(),self.lease_seconds); self.repo.save_run(run)  # committed first: the claim survives a failure
         try:
             result=self.ingestion_repo.get_result_for_document(run.ingestion_document_id); raw=json.loads(self.storage.read(result.artifact_key).decode('utf-8')); pages=raw.get('pages') or []
-            normalized=[{'number':int(p.get('number',i+1)),'text':' '.join(str(p.get('text','')).split())} for i,p in enumerate(pages) if str(p.get('text','')).strip()]
-            if not normalized: raise ValueError('factory_source_has_no_usable_text')
+            normalized=usable_pages(pages)
             # Assets, evidence, gates and the final state are committed together.
             with self.unit_of_work.transaction():
                 requested=set(json.loads(run.requested_assets_json)); generated=[]
@@ -49,8 +47,7 @@ class ContentFactoryCommands:
     def cancel(self,actor_id,run_id):
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
         if run.state in {FactoryState.READY_FOR_REVIEW,FactoryState.CANCELLED}: return run
-        if run.state==FactoryState.PROCESSING: raise ValueError('factory_run_processing_cannot_cancel_without_worker_ack')
-        run=replace(run,state=FactoryState.CANCELLED,updated_at=self.now(),completed_at=self.now(),lease_owner=None,lease_expires_at=None); self.repo.save_run(run); self._audit(actor_id,'content_factory.run.cancelled',run.id,{}); return run
+        run=run.cancelled(self.now()); self.repo.save_run(run); self._audit(actor_id,'content_factory.run.cancelled',run.id,{}); return run
     def _generate(self,pages,requested):
         alltext=' '.join(p['text'] for p in pages); first=pages[0]; last=pages[-1]; sentences=[s.strip() for s in re.split(r'(?<=[.!?])\s+',alltext) if len(s.strip())>25]; sentences=sentences or [alltext[:1000]]
         if 'outline' in requested:

@@ -1,13 +1,11 @@
 """Write side of student success: each command is one transaction."""
-from dataclasses import replace
 from uuid import uuid4
 from hashlib import sha256
-from datetime import date
 import json
-from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment
+from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment,follow_up_note
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.student_success.application.ports import CampusAccess
-from app.modules.student_success.application.queries import StudentSuccessQueries, CATEGORIES, SEVERITIES, TRANSITIONS
+from app.modules.student_success.application.queries import StudentSuccessQueries
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -19,20 +17,18 @@ class StudentSuccessCommands:
  @transactional
  def create(self,a,i,sid,category,severity,description):
   self.queries._staff(a,i);self.queries._student(i,sid)
-  if category not in CATEGORIES or severity not in SEVERITIES:raise ValueError('success_invalid_category_or_severity')
-  if not 10<=len(description.strip())<=2000:raise ValueError('success_description_length')
-  n=self.now();c=SuccessCase(uuid4().hex,i,sid,category,severity,description.strip(),'open',None,a,n,n,1)
+  n=self.now();c=SuccessCase.open(uuid4().hex,i,sid,category,severity,description,a,n)
   self.repo.save_with_event(c,SuccessEvent(uuid4().hex,c.id,a,'created','',n));return c
  @transactional
  def transition(self,a,i,cid,state,expected_version,note,assigned_to=None):
   self.queries._staff(a,i);c=self.queries.get(a,i,cid)
-  if c.version!=expected_version:raise ValueError('success_case_concurrent_modification')
-  if state not in TRANSITIONS[c.state]:raise ValueError('success_invalid_transition')
-  if state=='closed' and self.repo.active_plan(cid):raise ValueError('success_active_plan_blocks_case_closure')
-  if not 5<=len(note.strip())<=2000:raise ValueError('success_note_required')
+  c.ensure_version(expected_version)
+  c.ensure_can_move_to(state)
+  c.ensure_closure_allowed(state,self.repo.active_plan(cid) if state=='closed' else None)
+  note=follow_up_note(note)
   if assigned_to is not None:self.queries._staff(assigned_to,i)
-  n=self.now();new=replace(c,state=state,assigned_to=assigned_to if assigned_to is not None else c.assigned_to,version=c.version+1,updated_at=n)
-  self.repo.save_with_event(new,SuccessEvent(uuid4().hex,c.id,a,state,note.strip(),n),expected_version);return new
+  n=self.now();new=c.moved_to(state,assigned_to,n)
+  self.repo.save_with_event(new,SuccessEvent(uuid4().hex,c.id,a,state,note,n),expected_version);return new
  @transactional
  def scan(self,a,i,sid):
   self.queries._staff(a,i);stu=self.queries._student(i,sid)
@@ -54,33 +50,22 @@ class StudentSuccessCommands:
  @transactional
  def create_plan(self,a,i,cid,objective,target_date=None):
   self.queries._staff(a,i);c=self.queries.get(a,i,cid)
-  if c.state=='closed':raise ValueError('success_closed_case_plan_forbidden')
-  if self.repo.active_plan(cid):raise ValueError('success_active_plan_exists')
-  if not 10<=len(objective.strip())<=2000:raise ValueError('success_objective_length')
-  if target_date:
-   try: date.fromisoformat(target_date)
-   except ValueError: raise ValueError('success_invalid_target_date')
-  n=self.now();p=SuccessPlan(uuid4().hex,cid,i,c.student_id,objective.strip(),'active',target_date,a,n,n,1)
-  self.repo.save_plan_with_event(p,SuccessEvent(uuid4().hex,cid,a,'plan_created',objective.strip(),n));return p
+  c.ensure_accepts_plan(self.repo.active_plan(cid))
+  n=self.now();p=SuccessPlan.start(uuid4().hex,c,i,objective,target_date,a,n)
+  self.repo.save_plan_with_event(p,SuccessEvent(uuid4().hex,cid,a,'plan_created',p.objective,n));return p
  @transactional
  def add_action(self,a,i,cid,title,assigned_to,due_date=None):
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid);self.queries._staff(assigned_to,i)
-  if not 5<=len(title.strip())<=500:raise ValueError('success_action_title_length')
-  if due_date:
-   try: date.fromisoformat(due_date)
-   except ValueError: raise ValueError('success_invalid_due_date')
-  n=self.now();x=SuccessAction(uuid4().hex,p.id,title.strip(),assigned_to,due_date,'pending',None,n,None,1)
-  self.repo.add_action_with_event(x,SuccessEvent(uuid4().hex,cid,a,'action_added',title.strip(),n));return x
+  n=self.now();x=SuccessAction.plan(uuid4().hex,p.id,title,assigned_to,due_date,n)
+  self.repo.add_action_with_event(x,SuccessEvent(uuid4().hex,cid,a,'action_added',x.title,n));return x
  @transactional
  def complete_action(self,a,i,cid,aid,expected_version,note):
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid);x=self.repo.get_action(aid)
   if not x or x.plan_id!=p.id:raise ValueError('success_action_not_found')
-  if x.version!=expected_version:raise ValueError('success_action_concurrent_modification')
-  if x.state!='pending':raise ValueError('success_action_not_pending')
+  x.ensure_completable(expected_version)
   if a!=x.assigned_to and self.queries._member(a,i).role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('success_action_completion_forbidden')
-  if not 5<=len(note.strip())<=2000:raise ValueError('success_note_required')
-  n=self.now();new=replace(x,state='completed',completion_note=note.strip(),completed_at=n,version=x.version+1)
-  self.repo.save_action_with_event(new,SuccessEvent(uuid4().hex,cid,a,'action_completed',note.strip(),n),expected_version);return new
+  n=self.now();new=x.complete(note,n)
+  self.repo.save_action_with_event(new,SuccessEvent(uuid4().hex,cid,a,'action_completed',new.completion_note,n),expected_version);return new
  @transactional
  def reassess_plan(self,a,i,cid):
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid);stu=self.queries._student(i,p.student_id)
@@ -105,8 +90,6 @@ class StudentSuccessCommands:
  @transactional
  def close_plan(self,a,i,cid,expected_version,note):
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid)
-  if p.version!=expected_version:raise ValueError('success_plan_concurrent_modification')
-  if any(x.state=='pending' for x in self.repo.actions(p.id)):raise ValueError('success_plan_pending_actions')
-  if not 5<=len(note.strip())<=2000:raise ValueError('success_note_required')
-  n=self.now();new=replace(p,state='completed',updated_at=n,version=p.version+1)
+  p.ensure_version(expected_version)
+  n=self.now();new=p.complete(self.repo.actions(p.id),note,n)
   self.repo.save_plan_with_event(new,SuccessEvent(uuid4().hex,cid,a,'plan_completed',note.strip(),n),expected_version);return new

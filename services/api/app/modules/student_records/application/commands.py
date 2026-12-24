@@ -7,7 +7,9 @@ from app.modules.campus.application.contracts import MemberRole
 from app.modules.student_records.domain.model import *
 from app.shared.application.ports.unit_of_work import transactional
 from app.modules.student_records.domain.policies import (
-    CLOSED_REGISTRATIONS, REGISTRATION_TRANSITIONS, STUDENT_TRANSITIONS,
+    ensure_academic_year_progresses, ensure_active_record, ensure_administrative_reason, ensure_admitted,
+    ensure_cohort_fits_campaign, ensure_cohort_follows_admitted_curriculum, ensure_cohort_has_curriculum,
+    ensure_compatible_cohort, ensure_no_existing_record, ensure_previous_registration_closed,
 )
 
 WRITE = {MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN}
@@ -22,14 +24,13 @@ class StudentRecordCommands:
  @transactional
  def matriculate(self,a,i,review_id,cohort_id):
   self._auth(a,i);applicant=self.admissions.admitted_applicant(i,review_id)
-  if not applicant:raise ValueError('student_admitted_review_required')
+  ensure_admitted(applicant)
   old=self.repo.by_admission(review_id)
   if old:return old
   co=self.access.cohort(i,cohort_id)
-  if not applicant.program_unit_id or not co or not co.active:raise ValueError('student_valid_campaign_cohort_required')
-  if co.program_unit_id!=applicant.program_unit_id or co.academic_period_id!=applicant.academic_year_id:raise ValueError('student_cohort_campaign_mismatch')
-  if self.academic.cohort_curriculum_id(i,cohort_id)!=applicant.curriculum_id:raise ValueError('student_cohort_curriculum_mismatch')
-  if self.repo.by_account(i,applicant.account_id):raise ValueError('student_record_already_exists')
+  ensure_cohort_fits_campaign(applicant,co)
+  ensure_cohort_follows_admitted_curriculum(self.academic.cohort_curriculum_id(i,cohort_id),applicant)
+  ensure_no_existing_record(self.repo.by_account(i,applicant.account_id))
   # Every refusal of Campus happens before the first write.
   self.campus.ensure_can_admit(a,i,applicant.account_id)
   slug=self.access.public_institution(i).slug;year=self.access.period(i,applicant.academic_year_id);prefix=f'{slug[:8].upper()}-{year.starts_on.year}'
@@ -40,26 +41,24 @@ class StudentRecordCommands:
  def change_state(self,a,i,sid,expected,state,note=None):
   self._auth(a,i);s=self.repo.get(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
-  if s.row_version!=expected:raise ValueError('student_record_concurrent_modification')
-  target=StudentState(state)
-  if target not in STUDENT_TRANSITIONS[s.state]:raise ValueError('student_invalid_state_transition')
-  n=self.now();y=replace(s,state=target,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self._event(a,y,'state_changed',s.state,note);self._audit(a,'student.state_changed',y,{'from':s.state.value,'to':target.value});return y
+  s.ensure_version(expected)
+  y=s.change_state(state,self.now());self.repo.save(y,s.row_version);self._event(a,y,'state_changed',s.state,note);self._audit(a,'student.state_changed',y,{'from':s.state.value,'to':y.state.value});return y
  @transactional
  def register_academic_year(self,a,i,sid,cohort_id):
   self._auth(a,i);s=self.repo.get(sid)
-  if not s or s.institution_id!=i or s.state!=StudentState.ACTIVE:raise ValueError('student_active_record_required')
+  ensure_active_record(s,i)
   co=self.access.cohort(i,cohort_id)
-  if not co or not co.active or co.program_unit_id!=s.program_unit_id:raise ValueError('student_compatible_cohort_required')
+  ensure_compatible_cohort(co,s)
   curriculum_id=self.academic.cohort_curriculum_id(i,cohort_id)
-  if not curriculum_id:raise ValueError('student_cohort_curriculum_required')
+  ensure_cohort_has_curriculum(curriculum_id)
   old=self.repo.registration(sid,co.academic_period_id)
   if old:return old
   regs=self.repo.registrations(sid)
-  if regs and regs[-1].state not in {RegistrationState.COMPLETED,RegistrationState.WITHDRAWN}:raise ValueError('student_previous_registration_must_be_closed')
+  ensure_previous_registration_closed(regs)
   if regs:
    previous=self.access.period(i,regs[-1].academic_year_id)
    current=self.access.period(i,co.academic_period_id)
-   if previous and current and current.starts_on<=previous.starts_on:raise ValueError('student_academic_year_must_progress')
+   ensure_academic_year_progresses(previous,current)
   self.campus.ensure_can_enroll(a,i,s.account_id)
   n=self.now();reg=AcademicRegistration(uuid4().hex,sid,i,co.academic_period_id,cohort_id,curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg)
   y=replace(s,cohort_id=cohort_id,curriculum_id=curriculum_id,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self.campus.enroll_student(a,i,account_id=s.account_id,cohort_id=cohort_id);self._event(a,y,'academic_year_registered',s.state,cohort_id);self._audit(a,'student.academic_year_registered',y,{'cohort_id':cohort_id,'academic_year_id':co.academic_period_id});return reg
@@ -67,25 +66,22 @@ class StudentRecordCommands:
  def correct_identity(self,a,i,sid,expected,reason,**changes):
   self._auth(a,i);s=self.repo.get(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
-  if s.row_version!=expected:raise ValueError('student_record_concurrent_modification')
-  allowed={'given_names','family_name','birth_date','nationality_code','email','phone_number'};changes={k:v for k,v in changes.items() if k in allowed and v is not None and v!=getattr(s,k)}
-  if not changes:raise ValueError('student_identity_no_change')
+  s.ensure_version(expected)
+  changes=s.identity_changes(changes)
   before={k:getattr(s,k) for k in changes};n=self.now();y=replace(s,**changes,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self._history(a,y,'identity_correction',reason,before,changes);self._event(a,y,'identity_corrected',s.state,reason);self._audit(a,'student.identity_corrected',y,{'fields':sorted(changes)});return y
  @transactional
  def change_registration_state(self,a,i,sid,registration_id,expected,state,reason):
-  if not reason or len(reason.strip())<3:raise ValueError('student_administrative_reason_required')
+  ensure_administrative_reason(reason)
   self._auth(a,i);s=self.repo.get(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
   reg=next((x for x in self.repo.registrations(sid) if x.id==registration_id),None)
   if not reg or reg.institution_id!=i:raise ValueError('student_registration_not_found')
-  if reg.row_version!=expected:raise ValueError('student_registration_concurrent_modification')
-  target=RegistrationState(state)
-  if target not in REGISTRATION_TRANSITIONS[reg.state]:raise ValueError('student_invalid_registration_transition')
-  y=replace(reg,state=target,row_version=reg.row_version+1);self.repo.save_registration(y,reg.row_version);self._history(a,s,'registration_state_changed',reason,{'registration_id':reg.id,'state':reg.state.value},{'registration_id':reg.id,'state':target.value});self._event(a,s,'registration_state_changed',s.state,f'{reg.state.value}->{target.value}: {reason}');self._audit(a,'student.registration_state_changed',s,{'registration_id':reg.id,'from':reg.state.value,'to':target.value});return y
+  reg.ensure_version(expected)
+  y=reg.change_state(state);target=y.state;self.repo.save_registration(y,reg.row_version);self._history(a,s,'registration_state_changed',reason,{'registration_id':reg.id,'state':reg.state.value},{'registration_id':reg.id,'state':target.value});self._event(a,s,'registration_state_changed',s.state,f'{reg.state.value}->{target.value}: {reason}');self._audit(a,'student.registration_state_changed',s,{'registration_id':reg.id,'from':reg.state.value,'to':target.value});return y
  def _snapshot_courses(self,s,reg):
   courses=self.academic.courses(reg.curriculum_id);rows=[StudentCourseRegistration(uuid4().hex,reg.id,s.id,c.id,c.semester,c.code,c.title,c.credits,CourseRegistrationState.ENROLLED,self.now()) for c in courses];self.repo.save_course_registrations(rows);return rows
  def _history(self,a,s,action,reason,before=None,after=None):
-  if not reason or len(reason.strip())<3:raise ValueError('student_administrative_reason_required')
+  ensure_administrative_reason(reason)
   h=StudentAdministrativeHistory(uuid4().hex,s.id,s.institution_id,a,action,reason.strip(),json.dumps(before,sort_keys=True,default=str) if before is not None else None,json.dumps(after,sort_keys=True,default=str) if after is not None else None,self.now());self.repo.add_administrative_history(h);return h
  def _event(self,a,s,event,old=None,note=None):self.repo.event(StudentEvent(uuid4().hex,s.id,a,event,old.value if hasattr(old,'value') else old,s.state.value,note,self.now()))
  def _audit(self,a,action,s,meta=None):

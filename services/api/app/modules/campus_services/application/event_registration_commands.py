@@ -8,6 +8,7 @@ No parallel calendar or autonomous invitation subsystem is introduced.
 import uuid
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.queries import CampusServicesQueries
+from app.modules.campus_services.domain.policies import ensure_event_capacity, ensure_event_version
 
 
 class CampusEventRegistrationCommands:
@@ -23,10 +24,8 @@ class CampusEventRegistrationCommands:
     @transactional
     def configure(self, account, institution, event_id, expected_version, capacity):
         self.services.staff(account, institution)
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_event_version_invalid')
-        if type(capacity) is not int or not 0 <= capacity <= 5000:
-            raise ValueError('campus_event_capacity_invalid')
+        ensure_event_version(expected_version)
+        ensure_event_capacity(capacity)
         self.queries.visible(account, institution, event_id)
         result = self.repo.configure(institution, event_id, expected_version, capacity, self.now())
         self._audit(account, 'campus.event.capacity_updated', event_id)
@@ -46,8 +45,7 @@ class CampusEventRegistrationCommands:
         member = self.queries.member(account, institution)
         if member.role == MemberRole.AUDITOR:
             raise PermissionError('campus_event_auditor_read_only')
-        if type(expected_version) is not int or expected_version < 1:
-            raise ValueError('campus_event_version_invalid')
+        ensure_event_version(expected_version)
         # Do not require calendar visibility: someone leaving a cohort must still
         # be able to cancel their own existing registration, never another's.
         result = self.repo.cancel(institution, event_id, account, expected_version, self.now())

@@ -1,7 +1,10 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from math import floor
+# Margin for slow connections after the official end of an exam.
+LATE_ANSWER_TOLERANCE = timedelta(seconds=30)
 class QuestionType(StrEnum): SINGLE='single'; MULTIPLE='multiple'; TRUE_FALSE='true_false'; SHORT='short'; EXERCISE='exercise'
 class AttemptState(StrEnum): ACTIVE='active'; SUBMITTED='submitted'; GRADED='graded'; ABANDONED='abandoned'
 class BloomLevel(StrEnum): REMEMBER='remember'; UNDERSTAND='understand'; APPLY='apply'; ANALYZE='analyze'; EVALUATE='evaluate'; CREATE='create'
@@ -18,6 +21,11 @@ class ExamQuestion:
         if kind in {QuestionType.SINGLE, QuestionType.MULTIPLE} and len(choices) < 2:
             raise ValueError('choices_required')
         return kind
+
+    @staticmethod
+    def ensure_gift_has_answer(correct) -> None:
+        if not correct:
+            raise ValueError('gift_answer_missing')
 
     def mark(self, values) -> int:
         """All-or-nothing: the exact set of expected answers earns the points."""
@@ -41,6 +49,33 @@ class ExamBlueprint:
                 raise ValueError('bloom_distribution_must_equal_100')
         return ExamBlueprint(id, title[:180], course_id, duration_minutes, question_count, pass_percent,
                              shuffle, True, 1, distribution, min_quality_score)
+
+    def select_questions(self, questions) -> list:
+        """Apply the approval and quality gates, then the Bloom quotas."""
+        eligible = [q for q in questions
+                    if (q.approved or not self.approved_only) and q.quality_score >= self.min_quality_score]
+        if not self.bloom_distribution:
+            return sorted(eligible, key=lambda q: (q.difficulty, q.id))[:self.question_count]
+        selected = []
+        levels = list(self.bloom_distribution.items())
+        quotas = {k: floor(self.question_count * v / 100) for k, v in levels}
+        remaining = self.question_count - sum(quotas.values())
+        for k, _ in sorted(levels, key=lambda kv: kv[1], reverse=True):
+            if remaining <= 0:
+                break
+            quotas[k] += 1
+            remaining -= 1
+        for level, n in quotas.items():
+            pool = sorted((q for q in eligible if q.bloom_level.value == level),
+                          key=lambda q: (-q.quality_score, -q.difficulty, q.id))
+            if len(pool) < n:
+                raise ValueError(f'insufficient_bloom_questions:{level}:{n}')
+            selected.extend(pool[:n])
+        return selected
+
+    def ensure_enough_questions(self, questions) -> None:
+        if len(questions) < self.question_count:
+            raise ValueError('insufficient_approved_questions')
 @dataclass(frozen=True)
 class AttemptAnswer:
     question_id:str; values:tuple[str,...]; marked_for_review:bool=False
@@ -54,8 +89,12 @@ class ExamAttempt:
         if self.row_version != row_version:
             raise ValueError('assessment_version_conflict')
 
-    def with_answer(self, question_id, values, marked, row_version) -> 'ExamAttempt':
+    def with_answer(self, question_id, values, marked, row_version, now) -> 'ExamAttempt':
         self.ensure_open(row_version)
+        # Some databases return naive timestamps; they are stored in UTC.
+        deadline = self.expires_at if self.expires_at.tzinfo else self.expires_at.replace(tzinfo=UTC)
+        if now > deadline + LATE_ANSWER_TOLERANCE:
+            raise ValueError('attempt_expired')
         if question_id not in self.question_ids:
             raise ValueError('question_not_in_attempt')
         answers = {x.question_id: x for x in self.answers}

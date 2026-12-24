@@ -26,6 +26,9 @@ from app.modules.commerce.domain.model import (
     WebhookEvent,
 )
 from app.modules.commerce.application.checkout_results import CheckoutResult
+from app.modules.commerce.domain.payment_policy import (
+    ensure_known_payment_reference, ensure_known_plan, ensure_phone_number_given, ensure_supported_provider,
+)
 
 
 class CommerceCommands:
@@ -62,18 +65,14 @@ class CommerceCommands:
         existing = self.payments.get_by_idempotency(account_id, idempotency_key)
         if existing:
             requested_phone = phone_number.strip()
-            if existing.plan_code != plan_code or existing.provider != provider_name or existing.phone_number != requested_phone:
-                raise ValueError("idempotency_key_conflict")
+            existing.ensure_same_request(plan_code, provider_name, requested_phone)
             return CheckoutResult(existing, existing.metadata.get("action_type", "prompt"), existing.metadata.get("action_value"), existing.metadata.get("user_message", ""))
 
         plan = self.catalog.get(plan_code)
-        if not plan:
-            raise ValueError("unknown_plan")
+        ensure_known_plan(plan)
         provider = self.providers.get(provider_name)
-        if not provider:
-            raise ValueError("unsupported_payment_provider")
-        if not phone_number.strip():
-            raise ValueError("phone_number_required")
+        ensure_supported_provider(provider)
+        ensure_phone_number_given(phone_number)
 
         now = self.now()
         payment = PaymentIntent(
@@ -99,25 +98,20 @@ class CommerceCommands:
         self.payments.save(payment)
         return CheckoutResult(payment, start.action_type, start.action_value, start.user_message)
     def process_webhook(self, *, provider_name: str, event: WebhookEvent) -> PaymentIntent:
-        if event.provider != provider_name:
-            raise ValueError("provider_mismatch")
+        event.ensure_from(provider_name)
         if self.inbox.has_seen(event.dedupe_key):
             payment = self.payments.get_by_provider_reference(event.provider, event.provider_reference)
-            if not payment:
-                raise ValueError("unknown_payment_reference")
+            ensure_known_payment_reference(payment)
             return payment
 
         payment = self.payments.get_by_provider_reference(event.provider, event.provider_reference)
-        if not payment:
-            raise ValueError("unknown_payment_reference")
-        if payment.amount != event.amount:
-            raise ValueError("payment_amount_mismatch")
+        ensure_known_payment_reference(payment)
+        payment.ensure_amount_matches(event.amount)
 
         now = self.now()
         if event.state == PaymentState.SUCCEEDED:
             plan = self.catalog.get(payment.plan_code)
-            if not plan:
-                raise ValueError("unknown_plan")
+            ensure_known_plan(plan)
             receipt = Receipt(
                 id=str(uuid4()),
                 payment_id=payment.id,

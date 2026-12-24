@@ -1,0 +1,23 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from app.modules.service_desk.domain.model import RequestState, ServiceRequest
+
+NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
+
+
+def request():
+    return ServiceRequest.submit("r", "i", "s", "a", "transcript", "Subject", "", lambda: NOW)
+
+
+def test_request_follows_its_workflow():
+    with pytest.raises(ValueError, match="service_request_invalid_transition"):
+        request().ensure_can_move_to(RequestState.FULFILLED)
+    with pytest.raises(ValueError, match="service_request_reason_required"):
+        request().moved_to(RequestState.REJECTED, " ", NOW)
+
+
+def test_only_approved_requests_are_fulfilled():
+    with pytest.raises(ValueError, match="service_request_not_approved"):
+        request().fulfilled("doc", "0" * 64, 1, NOW)
