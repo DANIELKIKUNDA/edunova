@@ -21,7 +21,7 @@ def me(auth:AuthContext=Depends(current_auth)):
 def dashboard(auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.platform_governance_queries.dashboard(auth.account_id))
 @router.get('/members')
 def members(auth:AuthContext=Depends(current_auth)):
- wrap(lambda:runtime.platform_governance_queries.require(auth.account_id,'platform.roles.manage'));return [out(x) for x in runtime.platform_governance_repo.list()]
+ return [out(x) for x in wrap(lambda:runtime.platform_governance_queries.memberships(auth.account_id))]
 @router.put('/members/{account_id}')
 def grant(account_id:str,req:GrantIn,auth:AuthContext=Depends(current_auth)):return out(wrap(lambda:runtime.platform_governance_commands.grant(auth.account_id,account_id,req.role,req.expected_version)))
 @router.post('/members/{account_id}/deactivate')

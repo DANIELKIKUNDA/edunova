@@ -39,12 +39,12 @@ def overview(iid:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:
 def add_unit(iid:str,req:UnitIn,auth:AuthContext=Depends(current_auth)):return unit(wrap(lambda:runtime.campus_commands.add_unit(auth.account_id,iid,**req.model_dump())))
 @router.get('/institutions/{iid}/units')
 def units(iid:str,auth:AuthContext=Depends(current_auth)):
- wrap(lambda:runtime.campus_queries.membership(auth.account_id,iid));return [unit(x) for x in runtime.campus_repo.list_units(iid)]
+ return [unit(x) for x in wrap(lambda:runtime.campus_queries.units_of(auth.account_id,iid))]
 @router.post('/institutions/{iid}/periods')
 def add_period(iid:str,req:PeriodIn,auth:AuthContext=Depends(current_auth)):return period(wrap(lambda:runtime.campus_commands.add_period(auth.account_id,iid,**req.model_dump())))
 @router.get('/institutions/{iid}/periods')
 def periods(iid:str,auth:AuthContext=Depends(current_auth)):
- wrap(lambda:runtime.campus_queries.membership(auth.account_id,iid));return [period(x) for x in runtime.campus_repo.list_periods(iid)]
+ return [period(x) for x in wrap(lambda:runtime.campus_queries.periods_of(auth.account_id,iid))]
 @router.post('/institutions/{iid}/members/invitations')
 def invite(iid:str,req:InviteIn,auth:AuthContext=Depends(current_auth)):return member(wrap(lambda:runtime.campus_commands.invite_member(auth.account_id,iid,**req.model_dump())))
 @router.post('/institutions/{iid}/members/accept')
@@ -60,7 +60,7 @@ def members(iid:str,auth:AuthContext=Depends(current_auth)):
 def add_cohort(iid:str,req:CohortIn,auth:AuthContext=Depends(current_auth)):return cohort(wrap(lambda:runtime.campus_commands.create_cohort(auth.account_id,iid,**req.model_dump())))
 @router.get('/institutions/{iid}/cohorts')
 def cohorts(iid:str,auth:AuthContext=Depends(current_auth)):
- wrap(lambda:runtime.campus_queries.membership(auth.account_id,iid));return [cohort(x) for x in runtime.campus_repo.list_cohorts(iid)]
+ return [cohort(x) for x in wrap(lambda:runtime.campus_queries.cohorts_of(auth.account_id,iid))]
 @router.post('/institutions/{iid}/cohorts/{cid}/enrollments')
 def enroll(iid:str,cid:str,req:EnrollIn,auth:AuthContext=Depends(current_auth)):
  x=wrap(lambda:runtime.campus_commands.enroll(auth.account_id,iid,cohort_id=cid,student_account_id=req.student_account_id));return {'id':x.id,'cohort_id':x.cohort_id,'student_account_id':x.student_account_id,'active':x.active}

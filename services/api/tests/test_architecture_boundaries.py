@@ -100,3 +100,20 @@ def test_contracts_publish_values_never_entities_or_tables():
             if not (immutable or enumeration or inspect.isfunction(value)):
                 wrong.append(f"{module}.{name}")
     assert not wrong, wrong
+
+
+def test_interfaces_never_reach_a_repository_directly():
+    """Routers and workers go through queries and commands, which carry the
+    authorization; `runtime.<something>_repo` in an interface bypasses it."""
+    import re
+
+    modules = Path(__file__).resolve().parents[1] / "app" / "modules"
+    interfaces = [*modules.glob("*/api/**/*.py"), *modules.glob("*/worker.py")]
+    assert interfaces
+    found = [
+        f"{path.relative_to(modules)}:{number} {match.group(0)}"
+        for path in interfaces
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for match in re.finditer(r"runtime\.\w*(?:repo|repository)\b", line)
+    ]
+    assert not found, found

@@ -13,13 +13,13 @@ def _session(x):return {'id':x.id,'course_id':x.course_id,'target_concept_id':x.
 def start(req:StartIn,auth:AuthContext=Depends(current_auth)):return _session(runtime.tutor_commands.start(auth.account_id,req.course_id,req.target_concept_id,req.subject_domain,req.high_stakes))
 @router.post('/sessions/{sid}/turns')
 def turn(sid:str,req:TurnIn,auth:AuthContext=Depends(current_auth)):
- x=runtime.tutor_repo.session(auth.account_id,sid)
+ x=runtime.tutor_queries.session(auth.account_id,sid)
  if not x:raise HTTPException(404,'tutor_session_not_found')
  try:t=runtime.tutor_commands.decide(x,req.question,tuple(TutorEvidence(e.concept_id,e.mastery,e.error_count,e.bloom_level) for e in req.evidence),tuple(req.prerequisites),req.source_count,req.wants_answer,req.mutation_id)
  except ValueError as e:raise HTTPException(409 if 'conflict' in str(e) else 422,str(e)) from e
  d=t.decision;return {'turn_id':t.id,'move':d.move.value,'reason':d.reason,'target_concept_id':d.target_concept_id,'bloom_target':d.bloom_target,'hint_level':d.hint_level,'requires_sources':d.requires_sources,'next_action':d.next_action,'evidence':list(t.evidence)}
 @router.get('/sessions/{sid}')
 def get(sid:str,auth:AuthContext=Depends(current_auth)):
- x=runtime.tutor_repo.session(auth.account_id,sid)
+ x=runtime.tutor_queries.session(auth.account_id,sid)
  if not x:raise HTTPException(404,'tutor_session_not_found')
- return {**_session(x),'turns':[{'id':t.id,'question':t.question,'move':t.decision.move.value,'reason':t.decision.reason} for t in runtime.tutor_repo.turns(auth.account_id,sid)]}
+ return {**_session(x),'turns':[{'id':t.id,'question':t.question,'move':t.decision.move.value,'reason':t.decision.reason} for t in runtime.tutor_queries.turns(auth.account_id,sid)]}

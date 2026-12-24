@@ -30,11 +30,11 @@ def progress(req:ProgressReq,auth:AuthContext=Depends(current_auth)):
 @router.post('/errors')
 def error(req:ErrorReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience_commands.add_error(auth.account_id,req.course_id,req.chapter_id,req.source_type,req.source_id,req.prompt,req.correct_answer); return {'id':x.id,'next_review_at':x.next_review_at}
 @router.get('/errors')
-def errors(auth:AuthContext=Depends(current_auth)): return [{'id':x.id,'course_id':x.course_id,'chapter_id':x.chapter_id,'prompt':x.prompt,'attempts':x.attempts,'next_review_at':x.next_review_at} for x in runtime.learning_repository.unresolved_errors(auth.account_id)]
+def errors(auth:AuthContext=Depends(current_auth)): return [{'id':x.id,'course_id':x.course_id,'chapter_id':x.chapter_id,'prompt':x.prompt,'attempts':x.attempts,'next_review_at':x.next_review_at} for x in runtime.learning_experience_queries.unresolved_errors(auth.account_id)]
 @router.post('/flashcards/review')
 def review(req:ReviewReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience_commands.review(auth.account_id,req.card_id,req.course_id,req.chapter_id,req.quality); return {'card_id':x.card_id,'repetitions':x.repetitions,'interval_days':x.interval_days,'ease_factor':x.ease_factor,'due_at':x.due_at}
 @router.get('/flashcards/due')
-def due(auth:AuthContext=Depends(current_auth)): return [{'card_id':x.card_id,'course_id':x.course_id,'chapter_id':x.chapter_id,'due_at':x.due_at} for x in runtime.learning_repository.due_cards(auth.account_id,runtime.learning_experience_queries.now())]
+def due(auth:AuthContext=Depends(current_auth)): return [{'card_id':x.card_id,'course_id':x.course_id,'chapter_id':x.chapter_id,'due_at':x.due_at} for x in runtime.learning_experience_queries.due_cards(auth.account_id)]
 
 @router.post('/errors/{error_id}/review')
 def review_error(error_id:str,req:ErrorReviewReq,auth:AuthContext=Depends(current_auth)):
