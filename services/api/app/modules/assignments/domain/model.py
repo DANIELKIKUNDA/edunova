@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 class AssignmentState(StrEnum):DRAFT='draft';SCHEDULED='scheduled';PUBLISHED='published';CLOSED='closed';GRADING='grading';RESULTS_PUBLISHED='results_published';ARCHIVED='archived'
@@ -6,18 +7,100 @@ class SubmissionState(StrEnum):DRAFT='draft';SUBMITTED='submitted';LATE='late';R
 class AssignmentKind(StrEnum):INDIVIDUAL='individual';GROUP='group'
 class QuestionKind(StrEnum):MCQ='mcq';TRUE_FALSE='true_false';NUMERIC='numeric';SYMBOLIC='symbolic';OPEN='open'
 class ReviewState(StrEnum):NEEDS_REVIEW='needs_review';CLEARED='cleared';ESCALATED='escalated'
+_TRANSITIONS={
+ AssignmentState.DRAFT:{AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.ARCHIVED},
+ AssignmentState.SCHEDULED:{AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.ARCHIVED},
+ AssignmentState.PUBLISHED:{AssignmentState.CLOSED,AssignmentState.GRADING},
+ AssignmentState.CLOSED:{AssignmentState.GRADING,AssignmentState.PUBLISHED},
+ AssignmentState.GRADING:{AssignmentState.RESULTS_PUBLISHED,AssignmentState.CLOSED},
+ AssignmentState.RESULTS_PUBLISHED:{AssignmentState.GRADING,AssignmentState.ARCHIVED},
+ AssignmentState.ARCHIVED:set()}
 @dataclass(frozen=True,slots=True)
 class Assignment:
  id:str;institution_id:str;offering_id:str;title:str;instructions:str;kind:AssignmentKind;opens_at:datetime|None;due_at:datetime;closes_at:datetime|None;max_attempts:int;max_score:float;state:AssignmentState;row_version:int;created_by:str;created_at:datetime;updated_at:datetime
+
+ @staticmethod
+ def create(id,institution_id,offering_id,*,title,instructions,kind,opens_at,due_at,closes_at,max_attempts,max_score,created_by,now):
+  if not title.strip() or max_attempts<1 or max_score<=0:raise ValueError('assignment_invalid')
+  if opens_at and opens_at>=due_at:raise ValueError('assignment_invalid_dates')
+  if closes_at and closes_at<due_at:raise ValueError('assignment_invalid_dates')
+  return Assignment(id,institution_id,offering_id,title.strip(),instructions.strip(),AssignmentKind(kind),opens_at,due_at,closes_at,max_attempts,float(max_score),AssignmentState.DRAFT,1,created_by,now,now)
+ def ensure_version(self,expected_version):
+  if self.row_version!=expected_version:raise ValueError('assignment_concurrent_modification')
+ def _moved_to(self,state,now):
+  return replace(self,state=state,row_version=self.row_version+1,updated_at=now)
+ def new_criterion(self,id,position,*,label,description,max_points,now):
+  if self.state!=AssignmentState.DRAFT:raise ValueError('assignment_rubric_locked')
+  if not label.strip() or max_points<=0:raise ValueError('assignment_invalid_criterion')
+  return RubricCriterion(id,self.institution_id,self.id,position,label.strip(),description.strip(),float(max_points),now)
+ def new_auto_item(self,id,*,kind,prompt,expected_answer,points,tolerance,now):
+  if self.state!=AssignmentState.DRAFT:raise ValueError('assignment_autograde_locked')
+  kind=QuestionKind(kind)
+  if not prompt.strip() or not expected_answer.strip() or points<=0:raise ValueError('assignment_invalid_auto_item')
+  return AutoGradeItem(id,self.institution_id,self.id,kind,prompt.strip(),expected_answer.strip(),float(points),tolerance,now)
+ def publish(self,expected_version,criteria,now):
+  self.ensure_version(expected_version)
+  total=sum(c.max_points for c in criteria)
+  if total and abs(total-self.max_score)>1e-6:raise ValueError('assignment_rubric_total_mismatch')
+  return self._moved_to(AssignmentState.SCHEDULED if self.opens_at and self.opens_at>now else AssignmentState.PUBLISHED,now)
+ def transition(self,to_state,expected_version,now):
+  self.ensure_version(expected_version)
+  target=AssignmentState(to_state)
+  if target not in _TRANSITIONS[self.state]:raise ValueError('assignment_invalid_transition')
+  return self._moved_to(target,now)
+ def ensure_submission_window(self,student_account_id,group_key,grants,now):
+  """Open state and dates; after closing only a live reopening lets a learner in."""
+  if self.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:raise ValueError('assignment_not_open')
+  if self.opens_at and now<self.opens_at:raise ValueError('assignment_not_open')
+  if self.closes_at and now>self.closes_at and not any(g.covers(student_account_id,group_key,now) for g in grants):raise ValueError('assignment_closed')
+ def ensure_group_member(self,student_account_id,group_key,group):
+  if self.kind!=AssignmentKind.GROUP:return
+  if not group_key:raise ValueError('assignment_group_required')
+  if not group or student_account_id not in group.member_account_ids:raise PermissionError('assignment_group_membership_required')
+ def new_submission(self,id,student_account_id,*,previous_attempts,group_key,text_content,attachment_refs,now):
+  if previous_attempts>=self.max_attempts:raise ValueError('assignment_attempt_limit')
+  refs=tuple(attachment_refs)
+  if not text_content.strip() and not refs:raise ValueError('assignment_empty_submission')
+  state=SubmissionState.LATE if now>self.due_at else SubmissionState.SUBMITTED
+  return Submission(id,self.institution_id,self.id,student_account_id,group_key,previous_attempts+1,text_content.strip(),refs,state,now,1,now,now)
+ def new_group(self,id,group_key,members,now):
+  if self.kind!=AssignmentKind.GROUP:raise ValueError('assignment_not_group')
+  ids=tuple(dict.fromkeys(z.strip() for z in members if z.strip()))
+  if not group_key.strip() or len(ids)<2:raise ValueError('assignment_invalid_group')
+  return AssignmentGroup(id,self.institution_id,self.id,group_key.strip(),ids,False,now)
+ def ensure_score(self,score):
+  if not 0<=score<=self.max_score:raise ValueError('assignment_invalid_score')
+ def new_reopening(self,id,*,until,reason,student_account_id,group_key,granted_by,now):
+  if until<=now or not reason.strip() or (student_account_id and group_key):raise ValueError('assignment_invalid_reopen')
+  return ReopenGrant(id,self.institution_id,self.id,student_account_id,group_key,until,reason.strip(),granted_by,now)
+ def ensure_results_publishable(self,expected_version,submissions,grades):
+  self.ensure_version(expected_version)
+  if self.state!=AssignmentState.GRADING:raise ValueError('assignment_results_require_grading')
+  if not submissions:raise ValueError('assignment_results_no_submissions')
+  if any(g is None or g.final_score is None for g in grades):raise ValueError('assignment_results_incomplete_grading')
+ def ensure_results_retractable(self,expected_version,reason):
+  self.ensure_version(expected_version)
+  if self.state!=AssignmentState.RESULTS_PUBLISHED or not reason.strip():raise ValueError('assignment_invalid_result_retraction')
 @dataclass(frozen=True,slots=True)
 class RubricCriterion:
  id:str;institution_id:str;assignment_id:str;position:int;label:str;description:str;max_points:float;created_at:datetime
 @dataclass(frozen=True,slots=True)
 class Submission:
  id:str;institution_id:str;assignment_id:str;student_account_id:str;group_key:str|None;attempt_no:int;text_content:str;attachment_refs:tuple[str,...];state:SubmissionState;submitted_at:datetime|None;row_version:int;created_at:datetime;updated_at:datetime
+
+ def graded(self,now):
+  return replace(self,state=SubmissionState.GRADED,row_version=self.row_version+1,updated_at=now)
 @dataclass(frozen=True,slots=True)
 class GradingDecision:
  id:str;institution_id:str;submission_id:str;proposed_score:float|None;final_score:float|None;feedback:str;criterion_scores:tuple[str,...];confidence:float|None;proposal_source:str;validated_by:str|None;created_at:datetime;updated_at:datetime
+
+ @staticmethod
+ def validated(new_id,previous,submission,final_score,feedback,validated_by,now):
+  """The teacher's score wins; the proposal it came from stays traceable."""
+  old=previous
+  return GradingDecision(old.id if old else new_id,submission.institution_id,submission.id,old.proposed_score if old else None,float(final_score),
+   feedback if feedback is not None else (old.feedback if old else ''),old.criterion_scores if old else (),old.confidence if old else None,
+   old.proposal_source if old else 'human',validated_by,old.created_at if old else now,now)
 @dataclass(frozen=True,slots=True)
 class SimilarityFlag:
  id:str;institution_id:str;assignment_id:str;submission_a_id:str;submission_b_id:str;score:float;review_state:str;created_at:datetime
@@ -28,9 +111,22 @@ class AssignmentGroup:
 @dataclass(frozen=True,slots=True)
 class AutoGradeItem:
  id:str;institution_id:str;assignment_id:str;kind:QuestionKind;prompt:str;expected_answer:str;points:float;tolerance:float|None;created_at:datetime
+
+ def accepts(self,answer,symbolically_equal):
+  """True or False, or None when only a person can judge the answer."""
+  got=str(answer).strip()
+  if self.kind in {QuestionKind.MCQ,QuestionKind.TRUE_FALSE}:return got.casefold()==self.expected_answer.strip().casefold()
+  if self.kind==QuestionKind.NUMERIC:
+   try:return math.isclose(float(got),float(self.expected_answer),abs_tol=self.tolerance or 1e-9,rel_tol=0)
+   except ValueError:return False
+  if self.kind==QuestionKind.SYMBOLIC:return symbolically_equal(got,self.expected_answer)
+  return None
 @dataclass(frozen=True,slots=True)
 class ReopenGrant:
  id:str;institution_id:str;assignment_id:str;student_account_id:str|None;group_key:str|None;until:datetime;reason:str;granted_by:str;created_at:datetime
+
+ def covers(self,student_account_id,group_key,now):
+  return self.until>=now and (self.student_account_id==student_account_id or bool(self.group_key and self.group_key==group_key) or (not self.student_account_id and not self.group_key))
 @dataclass(frozen=True,slots=True)
 class StudentResult:
  assignment_id:str;submission_id:str;final_score:float;max_score:float;feedback:str;published:bool
