@@ -123,26 +123,31 @@ class IdentityCommands:
         self.recovery.save(challenge)
         self.verification_sender.send(destination=destination, channel=channel, code=code)
         return challenge_id
-    @transactional
     def confirm_password_recovery(self, *, challenge_id: str, code: str, new_password: str) -> None:
         if self.recovery is None:
             raise ValueError("recovery_not_configured")
-        challenge = self.recovery.get(challenge_id)
-        now = self.now()
-        ensure_challenge_usable(challenge, now)
-        try:
-            challenge.verify_code(code)
-        except ValueError:
-            self.recovery.save(challenge)
-            raise
-        ensure_password_is_long_enough(new_password)
-        account = self.accounts.get(challenge.account_id)
-        ensure_account_usable(account)
-        account.replace_password(self.hasher.hash(new_password))
-        self.accounts.save(account)
-        self.sessions.revoke_all(account.id, now)
-        challenge.consume(now)
-        self.recovery.save(challenge)
+        refused: ValueError | None = None
+        with self.unit_of_work.transaction():
+            challenge = self.recovery.get(challenge_id)
+            now = self.now()
+            ensure_challenge_usable(challenge, now)
+            try:
+                challenge.verify_code(code)
+            except ValueError as error:
+                # Commit the consumed attempt first: raising here would roll it back.
+                self.recovery.save(challenge)
+                refused = error
+            else:
+                ensure_password_is_long_enough(new_password)
+                account = self.accounts.get(challenge.account_id)
+                ensure_account_usable(account)
+                account.replace_password(self.hasher.hash(new_password))
+                self.accounts.save(account)
+                self.sessions.revoke_all(account.id, now)
+                challenge.consume(now)
+                self.recovery.save(challenge)
+        if refused:
+            raise refused
     def _create_session(self, account: Account, device_name: str | None) -> AuthTokens:
         now = self.now()
         access_token, expires_in = self.tokens.issue_access(account, now)

@@ -95,7 +95,9 @@ class CampusOperationsCommands:
  def retract_announcement(self,a,i,id,reason,expected_version):
   x=self.repo.announcement(i,id)
   Announcement.ensure_retractable(x,expected_version,reason)
-  self.queries.staff(a,i,x.offering_id) if x.offering_id else self.queries.member(a,i)
+  if x.offering_id:self.queries.staff(a,i,x.offering_id)
+  # An institution-wide announcement belongs to the administration, as at creation.
+  elif self.queries.member(a,i).role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('announcement_staff_required')
   y=x.retract(self.now());self.repo.save_announcement(y,x.row_version);self._audit(a,'announcement.retracted','announcement',id,{'reason':reason});return y
  @transactional
  def announcements(self,a,i):
@@ -121,7 +123,7 @@ class CampusOperationsCommands:
   if not sess:raise ValueError('attendance_session_not_found')
   off=self.teaching.offering(i,sess.offering_id)
   if not off or a not in self.campus.cohort_student_ids(off.cohort_id):raise PermissionError('attendance_enrollment_required')
-  if self.delivery:self.delivery.assert_student_eligible(a,i,x.offering_id)
+  if self.delivery:self.delivery.assert_student_eligible(a,i,sess.offering_id)
   AbsenceRequest.ensure_none_exists(self.repo.absence_for_student_session(sid,a))
   now=self.now();x=AbsenceRequest(f'abs_{uuid.uuid4().hex}',i,sid,a,reason.strip(),evidence_uri,AbsenceRequestState.PENDING,None,None,1,now,now);self.repo.save_absence(x);self._audit(a,'absence.submitted','absence_request',x.id);return x
  @transactional
