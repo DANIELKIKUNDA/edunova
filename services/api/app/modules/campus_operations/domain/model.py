@@ -2,7 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
-from math import asin,cos,radians,sin,sqrt
+from math import asin,cos,radians,sin,sqrt, isfinite
 class AttendanceSessionState(StrEnum): DRAFT='draft'; OPEN='open'; CLOSED='closed'; CANCELLED='cancelled'
 class AttendanceStatus(StrEnum): PRESENT='present'; LATE='late'; ABSENT='absent'; JUSTIFIED='justified'
 class AttendanceReview(StrEnum): CLEAR='clear'; NEEDS_REVIEW='needs_review'; CONFIRMED='confirmed'; REJECTED='rejected'
@@ -21,6 +21,9 @@ def distance_meters(latitude,longitude,other_latitude,other_longitude):
  dlat=radians(latitude-other_latitude);dlon=radians(longitude-other_longitude)
  aa=sin(dlat/2)**2+cos(radians(other_latitude))*cos(radians(latitude))*sin(dlon/2)**2
  return 2*EARTH_RADIUS_METERS*asin(sqrt(aa))
+def coordinates_are_plausible(latitude,longitude):
+ """NaN compares false with everything, so it would pass every distance check."""
+ return all(v is None or (isfinite(v) and abs(v)<=limit) for v,limit in ((latitude,90),(longitude,180)))
 @dataclass(frozen=True,slots=True)
 class ScanAssessment:
  risk_score:int; evidence:tuple[str,...]
@@ -32,7 +35,7 @@ class AttendancePolicy:
 
  @staticmethod
  def configure(previous,new_id,institution_id,*,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,proximity_mode,proximity_ttl_seconds,now):
-  if not 5<=qr_ttl_seconds<=60 or not 5<=proximity_ttl_seconds<=30 or not 10<=radius_meters<=1000 or not 5<=max_accuracy_meters<=500 or (require_location and (location_latitude is None or location_longitude is None)):raise ValueError('attendance_policy_invalid')
+  if not 5<=qr_ttl_seconds<=60 or not 5<=proximity_ttl_seconds<=30 or not 10<=radius_meters<=1000 or not 5<=max_accuracy_meters<=500 or (require_location and (location_latitude is None or location_longitude is None)) or not coordinates_are_plausible(location_latitude,location_longitude):raise ValueError('attendance_policy_invalid')
   return AttendancePolicy(previous.id if previous else new_id,institution_id,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,ProximityMode(proximity_mode),proximity_ttl_seconds,(previous.row_version+1 if previous else 1),now)
  def assess_scan(self,*,device_id,bound_device,proximity_verified,latitude,longitude,accuracy_m):
   """A doubtful scan is still recorded, for a person to review. `bound_device` and
@@ -45,6 +48,7 @@ class AttendancePolicy:
   if self.proximity_mode==ProximityMode.SIGNED_BEACON and not proximity_verified():risk+=RISK_PROXIMITY;ev.append('signed_proximity_failed')
   if self.require_location:
    if None in (latitude,longitude,accuracy_m,self.location_latitude,self.location_longitude):risk+=RISK_LOCATION_MISSING;ev.append('location_missing')
+   elif not (coordinates_are_plausible(latitude,longitude) and isfinite(accuracy_m) and accuracy_m>=0):risk+=RISK_LOCATION_MISSING;ev.append('location_invalid')
    else:
     if accuracy_m>self.max_accuracy_meters:risk+=RISK_LOCATION_ACCURACY;ev.append('location_accuracy_low')
     dist=distance_meters(latitude,longitude,self.location_latitude,self.location_longitude)

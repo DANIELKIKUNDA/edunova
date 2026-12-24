@@ -22,6 +22,7 @@ class TrustGovernanceCommands:
     @transactional
     def begin_mfa_enrollment(self,account_id:str):
         if self.mfa_vault is None: raise ValueError('mfa_not_configured')
+        ensure_enrollment_can_start(self.repo.get_mfa(account_id))
         secret=self.mfa_vault.new_secret(); x=MfaCredential(account_id,self.mfa_vault.encrypt(secret),False,self.now(),None); self.repo.save_mfa(x); self._ledger(account_id,'security.mfa.enrollment_started','account',account_id,{}); return secret
     @transactional
     def confirm_mfa(self,account_id:str,code:str,at:int|None=None):

@@ -18,11 +18,14 @@ def privacy(req:PrivacyIn,auth:AuthContext=Depends(current_auth)):
  x=runtime.trust_governance_commands.request_privacy_action(account_id=auth.account_id,kind=req.kind); return {'id':x.id,'kind':x.kind.value,'state':x.state.value,'requested_at':x.requested_at}
 @router.get('/security-ledger/verify')
 def verify(auth:AuthContext=Depends(current_auth)):
+ try: runtime.platform_governance_queries.require(auth.account_id,'platform.security.read')
+ except PermissionError as e: raise HTTPException(status_code=403,detail=str(e))
  return {'valid':runtime.trust_governance_queries.verify_ledger()}
 class MfaCodeIn(BaseModel): code:str=Field(min_length=6,max_length=6)
 @router.post('/mfa/enroll')
 def mfa_enroll(auth:AuthContext=Depends(current_auth)):
- secret=runtime.trust_governance_commands.begin_mfa_enrollment(auth.account_id)
+ try: secret=runtime.trust_governance_commands.begin_mfa_enrollment(auth.account_id)
+ except ValueError as e: raise HTTPException(status_code=409 if str(e)=='mfa_already_enabled' else 422,detail=str(e))
  return {'secret':secret,'type':'totp','issuer':'EduNova','account_id':auth.account_id}
 @router.post('/mfa/confirm')
 def mfa_confirm(req:MfaCodeIn,auth:AuthContext=Depends(current_auth)):
