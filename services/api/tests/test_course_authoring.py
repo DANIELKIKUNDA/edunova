@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 
-from app.modules.content_factory.application.authoring import AuthoredStudyMaterial, CHECK_PROMPT
+from app.modules.content_factory.application.authoring import (
+    AuthoredStudyMaterial, CHECK_PROMPT, SUPPORT_PROMPT)
 from app.modules.content_factory.application.ports import Written
 from app.modules.content_factory.domain.authoring import (
-    SECTION_CHARS, confirmed_questions, grounded_question, grounded_statement, split_sections)
+    SECTION_CHARS, confirmed_questions, grounded_exercise, grounded_question, grounded_statement, split_sections)
 from app.modules.content_factory.domain.model import FactoryState
 from app.runtime import runtime
 
@@ -22,6 +23,11 @@ def question(**changes):
             'quote': QUOTE, **changes}
 
 
+def exercise(**changes):
+    return {'question': 'Explique le role de la membrane.', 'answer': 'Elle controle les echanges.',
+            'format': 'ouverte', 'points': 3, 'quote': QUOTE, **changes}
+
+
 class Writer:
     def __init__(self, verdict='B'):
         self.verdict = verdict
@@ -29,13 +35,15 @@ class Writer:
 
     def write(self, *, system_prompt, user_prompt):
         self.prompts.append(user_prompt)
+        if system_prompt == SUPPORT_PROMPT:
+            return Written(json.dumps({'1': self.verdict == 'B'}), 10, 2)
         if system_prompt == CHECK_PROMPT:
             return Written(json.dumps({'1': [self.verdict]}), 10, 2)
         return Written('```json\n' + json.dumps({
             'points': [{'text': 'La membrane regule les echanges.', 'quote': QUOTE},
                        {'text': 'Affirmation inventee.', 'quote': 'Un passage absent du cours fourni.'}],
             'flashcards': [{'front': 'Role de la membrane ?', 'back': 'Controler les echanges.', 'quote': QUOTE}],
-            'questions': [question()]}) + '\n```', 100, 50)
+            'questions': [question()], 'exercises': [exercise()]}) + '\n```', 100, 50)
 
 
 def test_only_what_the_course_backs_is_kept():
@@ -82,3 +90,12 @@ def test_a_processed_course_becomes_authored_material_ready_for_review(monkeypat
     by_kind = {a.kind.value: json.loads(a.payload_json) for a in assets}
     assert by_kind['quiz']['type'] == 'mcq' and len(by_kind['quiz']['choices']) == 5
     assert 'inventee' not in by_kind['summary_detailed']['text']
+
+
+def test_written_exercises_keep_their_marks_and_need_a_second_reading():
+    assert grounded_exercise(SECTION, exercise())['points'] == 3
+    for wrong in ({'points': 0}, {'points': '3'}, {'format': 'qcm'}, {'answer': ''}):
+        assert grounded_exercise(SECTION, exercise(**wrong)) is None
+    kept = list(AuthoredStudyMaterial(Writer()).assets(SECTION, {'exercise'}))
+    assert [p[0] for p in kept] == ['exercise']
+    assert list(AuthoredStudyMaterial(Writer('A')).assets(SECTION, {'exercise'})) == []

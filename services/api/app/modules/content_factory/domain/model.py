@@ -22,6 +22,9 @@ WORKER_SCAN_LIMIT=200
 
 DEFAULT_ASSETS=('outline','summary_express','summary_detailed','flashcard','quiz','rag_chunk','concept')
 
+# Written exercises need a writer; the deterministic baseline has none to offer.
+AUTHORED_DEFAULT_ASSETS=DEFAULT_ASSETS+('exercise',)
+
 def planned_assets(requested):
     """Requested families, deduplicated and ordered; only known kinds can be produced."""
     assets=tuple(sorted(set(requested or DEFAULT_ASSETS))); invalid=set(assets)-{x.value for x in AssetKind}
