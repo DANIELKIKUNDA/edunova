@@ -22,3 +22,13 @@ def test_a_wrong_recovery_code_consumes_an_attempt():
         challenge.verify_code('000000')
     assert challenge.attempts_left == 4
     challenge.verify_code(' 123456 ')
+
+
+def test_a_session_is_revoked_only_once_and_only_by_its_account():
+    from datetime import UTC, datetime
+    from app.modules.identity.domain.model import RefreshSession
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    session = RefreshSession('s', 'a', 'h', now, None)
+    assert session.can_be_revoked_by('a') and not session.can_be_revoked_by('b')
+    session.revoke(now)
+    assert not session.can_be_revoked_by('a')

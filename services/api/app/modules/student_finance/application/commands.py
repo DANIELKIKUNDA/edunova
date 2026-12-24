@@ -72,12 +72,12 @@ class StudentFinanceCommands:
   # In-memory test repositories retain the legacy interface.
   if callable(getattr(type(self.repo),'post_payment_atomic',None)):
    now=self.now();rid=uuid4().hex
-   receipt=FinanceReceipt(rid,i,student_id,'RCT-'+rid[:12].upper(),amount_minor,currency,method,external_reference,a,now,False)
+   receipt=FinanceReceipt.issue(rid,i,student_id,amount_minor,currency,method,external_reference,a,now)
    posted=self.repo.post_payment_atomic(receipt,note)
    self._audit(a,'finance.payment.posted',posted.id,{'amount_minor':amount_minor,'currency':currency})
    return posted
   allocations=allocate_payment(self.repo.charges(student_id),amount_minor,currency)
-  now=self.now();rid=uuid4().hex;r=FinanceReceipt(rid,i,student_id,'RCT-'+rid[:12].upper(),amount_minor,currency,method,external_reference,a,now,False);self.repo.add_receipt(r)
+  now=self.now();rid=uuid4().hex;r=FinanceReceipt.issue(rid,i,student_id,amount_minor,currency,method,external_reference,a,now);self.repo.add_receipt(r)
   for c,alloc in allocations:
    self.repo.update_charge_paid(c.id,c.paid_minor+alloc);self.repo.add_ledger(LedgerEntry(uuid4().hex,i,student_id,TxKind.PAYMENT,alloc,currency,r.reference,c.id,a,note,now))
   self._audit(a,'finance.payment.posted',r.id,{'amount_minor':amount_minor,'currency':currency});return r

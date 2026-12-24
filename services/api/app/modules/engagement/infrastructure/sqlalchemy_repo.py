@@ -111,7 +111,8 @@ class SqlAlchemyEngagementRepository:
             r=s.scalar(select(EngagementDayRow).where(EngagementDayRow.account_id==account_id,EngagementDayRow.day_key==day.day_key))
             if r is None:
                 r=EngagementDayRow(account_id=account_id,day_key=day.day_key,active_minutes=0,completed_tasks=0,quiz_questions=0,flashcards_reviewed=0); s.add(r)
-            r.active_minutes=max(r.active_minutes or 0,day.active_minutes); r.completed_tasks=max(r.completed_tasks or 0,day.completed_tasks); r.quiz_questions=max(r.quiz_questions or 0,day.quiz_questions); r.flashcards_reviewed=max(r.flashcards_reviewed or 0,day.flashcards_reviewed); s.commit()
+            merged=EngagementDay(day.day_key,r.active_minutes or 0,r.completed_tasks or 0,r.quiz_questions or 0,r.flashcards_reviewed or 0).merged_with(day)
+            r.active_minutes=merged.active_minutes; r.completed_tasks=merged.completed_tasks; r.quiz_questions=merged.quiz_questions; r.flashcards_reviewed=merged.flashcards_reviewed; s.commit()
     def recent_days(self, account_id, limit=60):
         with self.session_factory() as s:
             rows=s.scalars(select(EngagementDayRow).where(EngagementDayRow.account_id==account_id).order_by(EngagementDayRow.day_key.desc()).limit(limit)).all()

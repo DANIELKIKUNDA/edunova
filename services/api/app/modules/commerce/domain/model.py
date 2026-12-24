@@ -23,6 +23,34 @@ class EntitlementState(StrEnum):
     SUSPENDED = "suspended"
 
 
+def success_already_settled(state) -> bool:
+    """True when a success is repeated; a reversed payment never succeeds again."""
+    if state == PaymentState.SUCCEEDED:
+        return True
+    if state == PaymentState.REVERSED:
+        raise ValueError("reversed_payment_cannot_succeed")
+    return False
+
+
+def reversal_already_settled(state) -> bool:
+    """True when a reversal is repeated; only a succeeded payment can be reversed."""
+    if state == PaymentState.REVERSED:
+        return True
+    if state != PaymentState.SUCCEEDED:
+        raise ValueError("only succeeded payment can be reversed")
+    return False
+
+
+def terminal_event_applies(state) -> bool:
+    """A late failed, canceled or expired event never downgrades a settled payment."""
+    return state not in {PaymentState.SUCCEEDED, PaymentState.REVERSED}
+
+
+def renewal_anchor(current_until: datetime | None, now: datetime) -> datetime:
+    """A renewal is added after the running period, never earlier than now."""
+    return current_until if current_until and current_until > now else now
+
+
 @dataclass(frozen=True)
 class Money:
     amount: int
@@ -98,10 +126,8 @@ class PaymentIntent:
         self.updated_at = now
 
     def mark_reversed(self, now: datetime) -> bool:
-        if self.state == PaymentState.REVERSED:
+        if reversal_already_settled(self.state):
             return False
-        if self.state != PaymentState.SUCCEEDED:
-            raise ValueError("only succeeded payment can be reversed")
         self.state = PaymentState.REVERSED
         self.updated_at = now
         return True
@@ -135,12 +161,22 @@ class Entitlement:
         )
 
     def activate(self, *, payment_id: str, duration_days: int, now: datetime) -> None:
-        anchor = now
-        if self.premium_until and self.premium_until > now:
-            anchor = self.premium_until
+        anchor = renewal_anchor(self.premium_until, now)
         self.premium_until = anchor + timedelta(days=duration_days)
         self.state = EntitlementState.PREMIUM
         self.source_payment_id = payment_id
+        self.updated_at = now
+
+    def follow_latest_grant(self, *, payment_id: str | None, ends_at: datetime | None, now: datetime) -> None:
+        """The right follows the latest non-reversed grant; without one the account is free."""
+        if ends_at is None:
+            self.premium_until = None
+            self.state = EntitlementState.FREE
+            self.source_payment_id = None
+        else:
+            self.premium_until = ends_at
+            self.state = EntitlementState.PREMIUM if ends_at > now else EntitlementState.EXPIRED
+            self.source_payment_id = payment_id
         self.updated_at = now
 
     def reverse_if_source(self, *, payment_id: str, now: datetime) -> bool:
@@ -172,23 +208,50 @@ class AiWallet:
         self.updated_at = now
 
     def grant_purchased(self, credits: int, now: datetime) -> None:
-        if credits <= 0:
-            raise ValueError("credits must be > 0")
+        self.ensure_positive_credits(credits)
+        self.credit_purchased(credits, now)
+
+    def credit_purchased(self, credits: int, now: datetime) -> None:
+        """Settlement of a paid product: the catalogue already bounds the amount (zero allowed)."""
         self.purchased_balance += credits
         self.lifetime_granted += credits
         self.updated_at = now
 
-    def consume(self, credits: int, now: datetime) -> None:
+    @staticmethod
+    def ensure_positive_credits(credits: int) -> None:
         if credits <= 0:
             raise ValueError("credits must be > 0")
-        if self.balance < credits:
+
+    @staticmethod
+    def ensure_can_spend(wallet: "AiWallet | None", credits: int) -> None:
+        """An account without a wallet has nothing to spend."""
+        if wallet is None or wallet.balance < credits:
             raise ValueError("insufficient_ai_credits")
-        from_included = min(self.included_balance, credits)
-        self.included_balance -= from_included
-        remaining = credits - from_included
-        self.purchased_balance -= remaining
+
+    def reserve(self, credits: int, now: datetime) -> tuple[int, int]:
+        """Takes included credits first and returns the (included, purchased) split."""
+        included = min(self.included_balance, credits)
+        purchased = credits - included
+        self.included_balance -= included
+        self.purchased_balance -= purchased
+        self.updated_at = now
+        return included, purchased
+
+    def release(self, included: int, purchased: int, now: datetime) -> None:
+        """Gives reserved credits back to the balance each came from."""
+        self.included_balance += included
+        self.purchased_balance += purchased
+        self.updated_at = now
+
+    def record_spent(self, credits: int, now: datetime) -> None:
         self.lifetime_spent += credits
         self.updated_at = now
+
+    def consume(self, credits: int, now: datetime) -> None:
+        self.ensure_positive_credits(credits)
+        self.ensure_can_spend(self, credits)
+        self.reserve(credits, now)
+        self.record_spent(credits, now)
 
 
 @dataclass(frozen=True)
@@ -280,6 +343,16 @@ class SubscriptionGrant:
         if self.ends_at <= self.starts_at:
             raise ValueError("grant end must be after start")
 
+    @classmethod
+    def for_payment(cls, *, payment_id: str, account_id: str, duration_days: int,
+                    current_until: datetime | None, now: datetime) -> "SubscriptionGrant":
+        anchor = renewal_anchor(current_until, now)
+        return cls(
+            id=f"grant-{payment_id}", payment_id=payment_id, account_id=account_id,
+            duration_days=duration_days, granted_at=now, starts_at=anchor,
+            ends_at=anchor + timedelta(days=duration_days),
+        )
+
     @property
     def active(self) -> bool:
         return self.reversed_at is None
@@ -309,6 +382,19 @@ class AiCreditReservation:
     created_at: datetime
     expires_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def hold(cls, *, id: str, account_id: str, credits: int, split: tuple[int, int],
+             now: datetime, ttl_seconds: int) -> "AiCreditReservation":
+        return cls(id=id, account_id=account_id, credits=credits, included_credits=split[0],
+                   purchased_credits=split[1], state=AiReservationState.RESERVED, created_at=now,
+                   expires_at=now + timedelta(seconds=ttl_seconds), updated_at=now)
+
+    @staticmethod
+    def ensure_open(reservation) -> None:
+        """Only a reservation still held can be committed or released."""
+        if not reservation or reservation.state != AiReservationState.RESERVED:
+            raise ValueError("invalid_ai_reservation")
 
     def __post_init__(self) -> None:
         if self.credits <= 0 or self.included_credits < 0 or self.purchased_credits < 0:

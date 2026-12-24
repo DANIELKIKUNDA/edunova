@@ -31,3 +31,20 @@ def rank_models(request: AssistantRequest, profiles: tuple[ModelProfile, ...]) -
 
 def choose_model(request: AssistantRequest, profiles: tuple[ModelProfile, ...]) -> RouteDecision:
     return rank_models(request, profiles)[0]
+
+
+def ensure_valid_budget_units(units: int) -> None:
+    if units < 0:
+        raise ValueError("invalid_ai_budget_units")
+
+
+def charged_within_daily_budget(used: int, units: int, daily_limit: int) -> int:
+    """The new daily total; spending past the cap is refused."""
+    if used + units > daily_limit:
+        raise ValueError("ai_daily_budget_exhausted")
+    return used + units
+
+
+def relevance_score(score: float, best_score: float) -> float:
+    """Rank relative to the best hit, kept between 0.01 and 1."""
+    return min(1.0, max(0.01, score / best_score))

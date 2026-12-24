@@ -29,3 +29,31 @@ def test_an_offer_revision_follows_the_previous_one():
 def test_a_checkout_needs_a_usable_idempotency_key():
     with pytest.raises(ValueError, match="invalid_idempotency_key"):
         CampusPaidOrder.ensure_checkout_request("short", "0990000000")
+
+
+def test_a_settled_payment_is_never_downgraded_or_revived():
+    from app.modules.commerce.domain.model import (
+        PaymentState, reversal_already_settled, success_already_settled, terminal_event_applies)
+    assert success_already_settled("succeeded") and not success_already_settled(PaymentState.FAILED)
+    with pytest.raises(ValueError, match="reversed_payment_cannot_succeed"):
+        success_already_settled("reversed")
+    with pytest.raises(ValueError, match="only succeeded payment can be reversed"):
+        reversal_already_settled("pending")
+    assert not terminal_event_applies("succeeded") and terminal_event_applies("pending")
+
+
+def test_reserved_ai_credits_go_back_where_they_came_from():
+    from app.modules.commerce.domain.model import AiWallet
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    wallet = AiWallet("a", included_balance=2, purchased_balance=3)
+    assert wallet.reserve(4, now) == (2, 2)
+    wallet.release(2, 2, now)
+    assert (wallet.included_balance, wallet.purchased_balance) == (2, 3)
+    with pytest.raises(ValueError, match="insufficient_ai_credits"):
+        AiWallet.ensure_can_spend(None, 1)
+
+
+def test_suspended_licences_are_not_extended():
+    from types import SimpleNamespace
+    with pytest.raises(ValueError, match="license_suspended_or_canceled"):
+        CampusLicense.ensure_extendable(SimpleNamespace(state="suspended"))

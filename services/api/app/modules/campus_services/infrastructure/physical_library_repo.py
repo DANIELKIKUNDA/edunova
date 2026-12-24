@@ -4,12 +4,15 @@ Lock each physical copy before checking circulation; the partial unique active-l
 index is the final database invariant, including across concurrent writers.
 PostgreSQL locking must be validated separately on production-class infrastructure.
 """
-from datetime import UTC, timedelta
+from datetime import UTC
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
-from app.modules.campus_services.domain.physical_library import PhysicalBook, PhysicalCopy, PhysicalLoan, PhysicalLibraryPolicy
+from app.modules.campus_services.domain.physical_library import (PhysicalBook, PhysicalCopy, PhysicalLoan,
+    PhysicalLibraryPolicy, ensure_copy_can_circulate, ensure_copy_restorable,
+    ensure_no_overdue_loan_blocks_borrowing, ensure_no_overdue_loan_blocks_renewal)
+from app.modules.campus_services.domain.policies import ensure_loan_incident_condition
 
 
 def _aware(dt):
@@ -225,19 +228,17 @@ class SqlPhysicalLibraryRepository:
                     PhysicalLoanRow.institution_id == loan.institution_id,
                     PhysicalLoanRow.borrower_account_id == loan.borrower_account_id,
                     PhysicalLoanRow.returned_at.is_(None))
-                if session.scalar(select(func.count()).select_from(active.subquery())) >= policy.max_open_loans:
-                    raise ValueError('campus_library_borrower_quota_exceeded')
-                if session.scalar(select(PhysicalLoanRow.id).where(
+                policy.ensure_borrow_quota_left(
+                    session.scalar(select(func.count()).select_from(active.subquery())))
+                ensure_no_overdue_loan_blocks_borrowing(session.scalar(select(PhysicalLoanRow.id).where(
                     PhysicalLoanRow.institution_id == loan.institution_id,
                     PhysicalLoanRow.borrower_account_id == loan.borrower_account_id,
                     PhysicalLoanRow.returned_at.is_(None),
-                    PhysicalLoanRow.due_at <= now).limit(1)) is not None:
-                    raise ValueError('campus_library_overdue_loans_block_borrow')
+                    PhysicalLoanRow.due_at <= now).limit(1)) is not None)
                 copy = session.scalar(select(PhysicalCopyRow).where(
                     PhysicalCopyRow.institution_id == loan.institution_id,
                     PhysicalCopyRow.id == loan.copy_id).with_for_update())
-                if copy is None or not copy.active or copy.condition != 'serviceable':
-                    raise ValueError('campus_library_copy_unavailable')
+                ensure_copy_can_circulate(self._copy(copy) if copy else None)
                 held = session.scalar(select(PhysicalLoanRow.id).where(
                     PhysicalLoanRow.institution_id == loan.institution_id,
                     PhysicalLoanRow.copy_id == loan.copy_id,
@@ -245,7 +246,7 @@ class SqlPhysicalLibraryRepository:
                 if held is not None:
                     raise ValueError('campus_library_copy_unavailable')
                 data = {k: getattr(loan, k) for k in loan.__dataclass_fields__}
-                data['due_at'] = now + timedelta(days=policy.loan_days)
+                data['due_at'] = policy.due_date(now)
                 row = PhysicalLoanRow(**data)
                 session.add(row)
                 session.flush()
@@ -276,9 +277,7 @@ class SqlPhysicalLibraryRepository:
                 PhysicalLoanRow.institution_id == institution,
                 PhysicalLoanRow.borrower_account_id == borrower,
                 PhysicalLoanRow.returned_at.is_(None))).all()
-            if any(_aware(row.due_at) <= now for row in active):
-                return frozenset()
-            return frozenset(row.id for row in active if row.renewal_count < policy.max_renewals)
+            return policy.renewable_loan_ids(tuple(self._loan(row) for row in active), now)
 
     def renew_loan(self, institution, loan_id, borrower, version, now):
         with self.sf.begin() as session:
@@ -294,19 +293,15 @@ class SqlPhysicalLibraryRepository:
                 raise ValueError('campus_library_loan_not_found')
             if current.row_version != version or current.returned_at is not None:
                 raise ValueError('campus_library_loan_concurrent_modification')
-            if _aware(current.due_at) <= now:
-                raise ValueError('campus_library_loan_overdue_no_renewal')
-            if current.renewal_count >= policy.max_renewals:
-                raise ValueError('campus_library_renewal_limit_reached')
+            policy.ensure_loan_renewable(_aware(current.due_at), current.renewal_count, now)
             # No renewal when another borrowed volume is already overdue.
-            if session.scalar(select(PhysicalLoanRow.id).where(
+            ensure_no_overdue_loan_blocks_renewal(session.scalar(select(PhysicalLoanRow.id).where(
                 PhysicalLoanRow.institution_id == institution,
                 PhysicalLoanRow.borrower_account_id == borrower,
                 PhysicalLoanRow.id != loan_id,
                 PhysicalLoanRow.returned_at.is_(None),
-                PhysicalLoanRow.due_at <= now).limit(1)) is not None:
-                raise ValueError('campus_library_overdue_loans_block_renewal')
-            current.due_at += timedelta(days=policy.renewal_days)
+                PhysicalLoanRow.due_at <= now).limit(1)) is not None)
+            current.due_at = policy.renewed_due_date(current.due_at)
             current.renewal_count += 1
             current.last_renewed_at = now
             current.row_version += 1
@@ -334,8 +329,7 @@ class SqlPhysicalLibraryRepository:
         A stale version cannot close a new loan or reactivate an invalid copy.
         Locks are scoped by tenant and verified in a single transaction.
         """
-        if condition not in ('lost', 'damaged'):
-            raise ValueError('campus_library_incident_invalid')
+        ensure_loan_incident_condition(condition)
         with self.sf.begin() as session:
             current = session.scalar(select(PhysicalLoanRow).where(
                 PhysicalLoanRow.institution_id == institution,
@@ -345,8 +339,7 @@ class SqlPhysicalLibraryRepository:
             copy = session.scalar(select(PhysicalCopyRow).where(
                 PhysicalCopyRow.institution_id == institution,
                 PhysicalCopyRow.id == current.copy_id).with_for_update())
-            if copy is None or not copy.active or copy.condition != 'serviceable':
-                raise ValueError('campus_library_copy_unavailable')
+            ensure_copy_can_circulate(self._copy(copy) if copy else None)
             current.returned_at = now
             current.closure_reason = condition
             current.row_version += 1
@@ -364,8 +357,7 @@ class SqlPhysicalLibraryRepository:
                 PhysicalCopyRow.id == copy_id).with_for_update())
             if copy is None or copy.row_version != version:
                 raise ValueError('campus_library_copy_concurrent_modification')
-            if copy.condition != 'damaged' or copy.active:
-                raise ValueError('campus_library_copy_not_restorable')
+            ensure_copy_restorable(self._copy(copy))
             open_loan = session.scalar(select(PhysicalLoanRow.id).where(
                 PhysicalLoanRow.institution_id == institution,
                 PhysicalLoanRow.copy_id == copy_id,

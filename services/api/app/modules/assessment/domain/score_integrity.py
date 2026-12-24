@@ -154,3 +154,10 @@ def verified_snapshot_auto_sum(result, attempt, curriculum_course_id):
     if not verified_auto_sum(result, attempt, catalog, curriculum_course_id, snap['pass_percent']):
         return empty
     return True, {qid: points for qid, (_, points) in catalog.items()}
+
+
+def ensure_auto_sum_evidence(result, attempt, catalog, blueprint):
+    """A grade is stored only with complete automatic-sum evidence for its own attempt."""
+    if (not attempt or not blueprint or result.attempt_id != attempt.id or
+        not verified_auto_sum(result, attempt, catalog, blueprint.course_id, blueprint.pass_percent)):
+        raise ValueError('assessment_auto_sum_integrity_required')

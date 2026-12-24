@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from threading import Lock
 from uuid import uuid4
 
+from app.modules.assistant.domain.policies import charged_within_daily_budget, ensure_valid_budget_units
+
 
 class InMemoryDailyAiBudgetGate:
     """Process-local budget gate for tests/development.
@@ -18,14 +20,11 @@ class InMemoryDailyAiBudgetGate:
         self._reservations: dict[str, tuple[str, int, bool]] = {}
 
     def reserve(self, units: int) -> str:
-        if units < 0:
-            raise ValueError("invalid_ai_budget_units")
+        ensure_valid_budget_units(units)
         day = datetime.now(UTC).date().isoformat()
         with self._lock:
             used = self._used.get(day, 0)
-            if used + units > self.daily_limit_units:
-                raise ValueError("ai_daily_budget_exhausted")
-            self._used[day] = used + units
+            self._used[day] = charged_within_daily_budget(used, units, self.daily_limit_units)
             rid = uuid4().hex
             self._reservations[rid] = (day, units, True)
             return rid
@@ -61,8 +60,7 @@ class RedisDailyAiBudgetGate:
         return f"{self.prefix}:{datetime.now(UTC).date().isoformat()}"
 
     def reserve(self, units: int) -> str:
-        if units < 0:
-            raise ValueError("invalid_ai_budget_units")
+        ensure_valid_budget_units(units)
         key = self._day_key()
         # One script makes increment + limit decision atomic across workers.
         script = """

@@ -101,3 +101,11 @@ class MaintenanceTicket:
             raise ValueError('campus_maintenance_description_invalid')
         return cls(id, institution_id, resource_id, reported_by, description.strip(),
                    MaintenanceState.REPORTED, '', 1, now, now)
+
+
+# action -> (status the ticket must have, status it takes)
+MAINTENANCE_TRANSITIONS = {
+    'start': (MaintenanceState.REPORTED, MaintenanceState.IN_PROGRESS),
+    'resolve': (MaintenanceState.IN_PROGRESS, MaintenanceState.RESOLVED),
+    'dismiss': (MaintenanceState.REPORTED, MaintenanceState.DISMISSED),
+}

@@ -64,3 +64,67 @@ class PlatformMembership:
         if self.active and self.role == PlatformRole.OWNER and owner_count() <= 1:
             raise ValueError('last_owner_must_remain')
         return replace(self, active=False, row_version=self.row_version + 1, updated_at=now)
+
+
+# Central operations ------------------------------------------------------------
+
+# The only institution roles the platform may grant, change or revoke.
+INSTITUTION_ADMIN_ROLES = ('admin', 'academic_admin', 'faculty_admin')
+TICKET_PRIORITIES = ('low', 'normal', 'high', 'critical')
+TICKET_STATES = ('open', 'in_progress', 'resolved', 'closed')
+NEW_TICKET_STATE = 'open'
+_SUPPORT_ASSIGNEE_ROLES = (PlatformRole.OWNER, PlatformRole.PLATFORM_ADMIN, PlatformRole.SUPPORT_OPERATOR)
+
+
+def ensure_institution_admin_role(role: str) -> None:
+    if role not in INSTITUTION_ADMIN_ROLES:
+        raise ValueError('invalid_admin_role')
+
+
+def ensure_institution_accepts_assignments(state: str) -> None:
+    if state != 'active':
+        raise ValueError('institution_not_active')
+
+
+def ensure_account_assignable(account_state: str | None) -> None:
+    if account_state != 'active':
+        raise ValueError('account_not_active')
+
+
+def ensure_membership_not_protected(current_role: str) -> None:
+    """Owners, rectors and non-administrators are out of the platform's reach."""
+    if current_role not in INSTITUTION_ADMIN_ROLES:
+        raise ValueError('protected_membership')
+
+
+def ensure_ticket_priority(priority: str) -> None:
+    if priority not in TICKET_PRIORITIES:
+        raise ValueError('invalid_priority')
+
+
+def ensure_ticket_state(state: str) -> None:
+    if state not in TICKET_STATES:
+        raise ValueError('invalid_ticket_state')
+
+
+def ensure_ticket_transition(current: str, requested: str) -> None:
+    if current == 'closed' and requested != 'closed':
+        raise ValueError('closed_ticket_immutable')
+    if requested == 'closed' and current not in ('resolved', 'closed'):
+        raise ValueError('ticket_must_be_resolved_before_closing')
+
+
+def ensure_assignee_account_active(account_state: str | None) -> None:
+    if account_state != 'active':
+        raise ValueError('assignee_not_active')
+
+
+def ensure_assignee_handles_support(active: bool, role: str | None) -> None:
+    if not active or role not in _SUPPORT_ASSIGNEE_ROLES:
+        raise ValueError('assignee_not_support_operator')
+
+
+def ensure_institution_can_change_state(current_state: str) -> None:
+    """Archiving is final."""
+    if current_state == 'archived':
+        raise ValueError('archived_institution_cannot_be_reactivated')

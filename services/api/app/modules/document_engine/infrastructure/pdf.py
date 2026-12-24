@@ -6,6 +6,7 @@ from pathlib import Path
 import fitz
 
 from ..domain.model import ExtractedPage, ExtractionMethod, TextSpan
+from ..domain.policies import has_enough_native_text, merge_native_and_ocr
 from .ocr import TesseractOcr
 from .text import normalize_text, remove_repeating_page_margins
 
@@ -22,7 +23,7 @@ class PdfTextExtractor:
             for index in range(document.page_count):
                 page = document.load_page(index)
                 native_text, spans = self._native(page, index + 1)
-                if len(native_text.replace("\n", "").strip()) >= self.native_threshold_chars:
+                if has_enough_native_text(native_text, self.native_threshold_chars):
                     pages.append(ExtractedPage(index + 1, native_text, tuple(spans), ExtractionMethod.NATIVE_TEXT))
                     continue
                 if self.ocr is None:
@@ -32,20 +33,7 @@ class PdfTextExtractor:
                 with tempfile.NamedTemporaryFile(suffix=".png", delete=True) as tmp:
                     pix.save(tmp.name)
                     ocr_page = self.ocr.extract(Path(tmp.name), page_number=index + 1)
-                if native_text and ocr_page.text:
-                    # Keep the richer OCR text but mark hybrid so quality reporting is honest.
-                    chosen = ocr_page if len(ocr_page.text) >= len(native_text) else ExtractedPage(
-                        index + 1,
-                        native_text,
-                        tuple(spans),
-                        ExtractionMethod.HYBRID,
-                        ocr_page.confidence,
-                    )
-                    if chosen.method is ExtractionMethod.OCR:
-                        chosen = ExtractedPage(chosen.number, chosen.text, tuple(spans), ExtractionMethod.HYBRID, chosen.confidence)
-                    pages.append(chosen)
-                else:
-                    pages.append(ocr_page)
+                pages.append(merge_native_and_ocr(index + 1, native_text, tuple(spans), ocr_page))
             cleaned_texts = remove_repeating_page_margins([item.text for item in pages])
             pages = [
                 ExtractedPage(

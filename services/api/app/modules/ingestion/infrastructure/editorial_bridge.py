@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.modules.editorial.application.contracts import ContentKind, RiskLevel, RightsStatus
+from app.modules.ingestion.domain.policies import ensure_same_source_context, source_ocr_confidence
 
 
 class EditorialIngestionBridge:
@@ -16,10 +17,8 @@ class EditorialIngestionBridge:
     def create_from_processed_document(self, *, actor_id, batch, document, processed, artifact_key: str) -> str:
         item = self.queries.find_item_by_source_fingerprint(document.checksum_sha256)
         if item is not None:
-            expected=(batch.defaults.content_kind,batch.defaults.faculty_domain,batch.defaults.program,batch.defaults.level,batch.defaults.semester,batch.defaults.risk,batch.defaults.rights_status)
             actual=(item.kind.value,item.faculty_domain,item.program,item.level,item.semester,item.risk.value,item.rights_status.value)
-            if actual!=expected:
-                raise ValueError("duplicate_source_context_mismatch")
+            ensure_same_source_context(batch.defaults, actual)
         if item is None:
             item = self.commands.create_item(
                 actor_id=actor_id,
@@ -53,6 +52,6 @@ class EditorialIngestionBridge:
             current = self.queries.item(item.id)
             self.commands.add_revision(actor_id=actor_id,item_id=item.id,payload=payload,source_fingerprint=document.checksum_sha256,ai_generated=False,prompt_version=None,note=f"Ingestion industrielle LOT 12 — {document.filename}",expected_version=current.row_version)
         if self.queries.source_by_checksum(document.checksum_sha256) is None:
-            confidence = processed.quality.mean_ocr_confidence if (processed.quality.pages_ocr or processed.quality.pages_hybrid) else None
+            confidence = source_ocr_confidence(processed.quality)
             self.commands.add_source(actor_id=actor_id,item_id=item.id,filename=document.filename,checksum_sha256=document.checksum_sha256,mime_type=document.detected_mime_type,size_bytes=document.size_bytes,storage_locator=document.storage_key,ocr_confidence=confidence)
         return item.id

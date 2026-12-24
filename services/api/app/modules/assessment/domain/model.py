@@ -128,6 +128,28 @@ class ExamAttempt:
                             chapters, tuple(results), by_bloom)
         closed = replace(self, state=AttemptState.GRADED, submitted_at=now, row_version=self.row_version + 1)
         return closed, result
+def _as_utc(moment):
+    # Some databases return naive timestamps; they are stored in UTC.
+    return moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+def ensure_attempt_finalizable(stored, graded, already_graded):
+    """`graded` must be the single next version of the still active `stored` attempt.
+    `already_graded` is only asked once everything else holds."""
+    if (not stored or stored.state!=AttemptState.ACTIVE or
+        stored.account_id!=graded.account_id or
+        stored.blueprint_id!=graded.blueprint_id or
+        stored.row_version!=graded.row_version-1 or
+        stored.question_ids!=list(graded.question_ids) or
+        graded.state!=AttemptState.GRADED or
+        not graded.submitted_at or
+        _as_utc(graded.submitted_at)<_as_utc(stored.started_at) or
+        already_graded()):
+        raise ValueError('assessment_finalization_conflict')
+
+def ensure_result_recordable(stored, already_graded):
+    """A result may only be added to a graded attempt that has none: a grade is never rewritten."""
+    if not stored or stored.state!=AttemptState.GRADED or already_graded():
+        raise ValueError('assessment_finalization_conflict')
 @dataclass(frozen=True)
 class QuestionResult:
     question_id:str; earned:int; possible:int; correct:bool; explanation:str; source_pages:tuple[int,...]; chapter_id:str|None; bloom_level:str='understand'; learning_objective:str=''

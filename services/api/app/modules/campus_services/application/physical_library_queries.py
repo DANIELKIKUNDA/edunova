@@ -7,11 +7,6 @@ from app.modules.campus_services.domain.physical_library import PhysicalBook, Ph
 
 _ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
 _READ_ALL = _ADMINS | {MemberRole.AUDITOR}
-# Fixed v1.0 library circulation policy. Tenant-customisable policies remain future work.
-LOAN_DAYS = 21
-MAX_OPEN_LOANS = 3
-MAX_RENEWALS = 2
-RENEWAL_DAYS = 14
 
 
 class PhysicalLibraryQueries:

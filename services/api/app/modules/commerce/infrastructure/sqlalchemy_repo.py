@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,7 +18,11 @@ from app.modules.commerce.domain.model import (
     Receipt,
     SubscriptionGrant,
     WebhookEvent,
+    reversal_already_settled,
+    success_already_settled,
+    terminal_event_applies,
 )
+from app.modules.commerce.domain.payment_policy import ensure_known_payment_reference
 from app.shared.infrastructure.database import Base
 
 
@@ -196,6 +200,14 @@ def _utc(dt):
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
+def _wallet(r: AiWalletRow) -> AiWallet:
+    return AiWallet(account_id=r.account_id,included_balance=r.included_balance,purchased_balance=r.purchased_balance,lifetime_granted=r.lifetime_granted,lifetime_spent=r.lifetime_spent,updated_at=_utc(r.updated_at))
+
+def _store_wallet(r: AiWalletRow, w: AiWallet) -> None:
+    """Writes a domain decision back to the row the caller holds locked."""
+    r.included_balance, r.purchased_balance = w.included_balance, w.purchased_balance
+    r.lifetime_granted, r.lifetime_spent, r.updated_at = w.lifetime_granted, w.lifetime_spent, w.updated_at
+
 def _payment(r: PaymentIntentRow) -> PaymentIntent:
     return PaymentIntent(id=r.id,account_id=r.account_id,plan_code=r.plan_code,amount=Money(r.amount_cdf),phone_number=r.phone_number,idempotency_key=r.idempotency_key,state=PaymentState(r.state),provider=r.provider,provider_reference=r.provider_reference,created_at=_utc(r.created_at),updated_at=_utc(r.updated_at),expires_at=_utc(r.expires_at),failure_reason=r.failure_reason,metadata=json.loads(r.metadata_json or "{}"))
 
@@ -219,29 +231,23 @@ class SqlAlchemyCommerceSettlement:
             .where(SubscriptionGrantRow.account_id == account_id, SubscriptionGrantRow.reversed_at.is_(None))
             .order_by(SubscriptionGrantRow.ends_at.desc())
         ).all()
-        if not active:
-            ent.premium_until = None
-            ent.state = EntitlementState.FREE.value
-            ent.source_payment_id = None
-            ent.updated_at = now
-            return
-        latest = active[0]
-        ent.premium_until = latest.ends_at
-        ent.state = EntitlementState.PREMIUM.value if _utc(latest.ends_at) > now else EntitlementState.EXPIRED.value
-        ent.source_payment_id = latest.payment_id
-        ent.updated_at = now
+        latest = active[0] if active else None
+        decided = Entitlement(account_id=account_id)
+        decided.follow_latest_grant(
+            payment_id=latest.payment_id if latest else None,
+            ends_at=_utc(latest.ends_at) if latest else None, now=now)
+        ent.premium_until = decided.premium_until
+        ent.state = decided.state.value
+        ent.source_payment_id = decided.source_payment_id
+        ent.updated_at = decided.updated_at
 
     def apply_success(self, *, payment: PaymentIntent, plan, receipt: Receipt, event: WebhookEvent, now) -> bool:
-        from datetime import timedelta
         with self.session_factory.begin() as session:
             row = session.scalar(select(PaymentIntentRow).where(PaymentIntentRow.id == payment.id).with_for_update())
-            if row is None:
-                raise ValueError("unknown_payment_reference")
-            if row.state == PaymentState.SUCCEEDED.value:
+            ensure_known_payment_reference(row)
+            if success_already_settled(row.state):
                 self._mark_event(session, event)
                 return False
-            if row.state == PaymentState.REVERSED.value:
-                raise ValueError("reversed_payment_cannot_succeed")
             row.state = PaymentState.SUCCEEDED.value
             row.updated_at = now
 
@@ -255,22 +261,23 @@ class SqlAlchemyCommerceSettlement:
                 if existing_grant is None:
                     ent = session.get(EntitlementRow, payment.account_id)
                     current_until = _utc(ent.premium_until) if ent else None
-                    anchor = current_until if current_until and current_until > now else now
-                    grant = SubscriptionGrantRow(
-                        id=f"grant-{payment.id}", payment_id=payment.id, account_id=payment.account_id,
-                        duration_days=plan.duration_days, granted_at=now, starts_at=anchor,
-                        ends_at=anchor + timedelta(days=plan.duration_days), reversed_at=None,
-                    )
-                    session.add(grant)
-                wallet.included_balance = plan.included_ai_credits
-                wallet.lifetime_granted += plan.included_ai_credits
-                wallet.updated_at = now
+                    g = SubscriptionGrant.for_payment(
+                        payment_id=payment.id, account_id=payment.account_id,
+                        duration_days=plan.duration_days, current_until=current_until, now=now)
+                    session.add(SubscriptionGrantRow(
+                        id=g.id, payment_id=g.payment_id, account_id=g.account_id,
+                        duration_days=g.duration_days, granted_at=g.granted_at, starts_at=g.starts_at,
+                        ends_at=g.ends_at, reversed_at=g.reversed_at,
+                    ))
+                credited = _wallet(wallet)
+                credited.set_cycle_allowance(plan.included_ai_credits, now)
+                _store_wallet(wallet, credited)
                 session.flush()
                 self._recalculate_entitlement(session, payment.account_id, now)
             else:
-                wallet.purchased_balance += plan.included_ai_credits
-                wallet.lifetime_granted += plan.included_ai_credits
-                wallet.updated_at = now
+                credited = _wallet(wallet)
+                credited.credit_purchased(plan.included_ai_credits, now)
+                _store_wallet(wallet, credited)
 
             existing_receipt = session.scalar(select(ReceiptRow).where(ReceiptRow.payment_id == receipt.payment_id))
             if existing_receipt is None:
@@ -281,13 +288,10 @@ class SqlAlchemyCommerceSettlement:
     def apply_reversal(self, *, payment: PaymentIntent, event: WebhookEvent, now) -> bool:
         with self.session_factory.begin() as session:
             row = session.scalar(select(PaymentIntentRow).where(PaymentIntentRow.id == payment.id).with_for_update())
-            if row is None:
-                raise ValueError("unknown_payment_reference")
-            if row.state == PaymentState.REVERSED.value:
+            ensure_known_payment_reference(row)
+            if reversal_already_settled(row.state):
                 self._mark_event(session, event)
                 return False
-            if row.state != PaymentState.SUCCEEDED.value:
-                raise ValueError("only succeeded payment can be reversed")
             row.state = PaymentState.REVERSED.value
             row.updated_at = now
             grant = session.scalar(select(SubscriptionGrantRow).where(SubscriptionGrantRow.payment_id == payment.id).with_for_update())
@@ -301,75 +305,61 @@ class SqlAlchemyCommerceSettlement:
     def apply_terminal(self, *, payment: PaymentIntent, event: WebhookEvent, now) -> None:
         with self.session_factory.begin() as session:
             row = session.scalar(select(PaymentIntentRow).where(PaymentIntentRow.id == payment.id).with_for_update())
-            if row is None:
-                raise ValueError("unknown_payment_reference")
-            # A late FAILED/CANCELED/EXPIRED event must never downgrade a settled payment.
-            if row.state not in {PaymentState.SUCCEEDED.value, PaymentState.REVERSED.value}:
+            ensure_known_payment_reference(row)
+            if terminal_event_applies(row.state):
                 row.state = payment.state.value
                 row.updated_at = now
                 row.failure_reason = payment.failure_reason
             self._mark_event(session, event)
 
     def consume_ai_credits(self, *, account_id: str, credits: int, now) -> int:
-        if credits <= 0:
-            raise ValueError("credits must be > 0")
+        AiWallet.ensure_positive_credits(credits)
         with self.session_factory.begin() as session:
-            wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
-            if wallet is None:
-                raise ValueError("insufficient_ai_credits")
-            balance = wallet.included_balance + wallet.purchased_balance
-            if balance < credits:
-                raise ValueError("insufficient_ai_credits")
-            from_included = min(wallet.included_balance, credits)
-            wallet.included_balance -= from_included
-            wallet.purchased_balance -= (credits - from_included)
-            wallet.lifetime_spent += credits
-            wallet.updated_at = now
-            return wallet.included_balance + wallet.purchased_balance
+            row = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
+            wallet = _wallet(row) if row is not None else None
+            AiWallet.ensure_can_spend(wallet, credits)
+            wallet.consume(credits, now)
+            _store_wallet(row, wallet)
+            return wallet.balance
 
     def reserve_ai_credits(self, *, account_id: str, credits: int, now, ttl_seconds: int = 120):
-        from datetime import timedelta
         from uuid import uuid4
-        if credits <= 0:
-            raise ValueError("credits must be > 0")
+        AiWallet.ensure_positive_credits(credits)
         with self.session_factory.begin() as session:
-            wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
-            if wallet is None or wallet.included_balance + wallet.purchased_balance < credits:
-                raise ValueError("insufficient_ai_credits")
-            included = min(wallet.included_balance, credits)
-            purchased = credits - included
-            wallet.included_balance -= included
-            wallet.purchased_balance -= purchased
-            wallet.updated_at = now
-            rid = str(uuid4())
-            session.add(AiCreditReservationRow(id=rid,account_id=account_id,credits=credits,included_credits=included,purchased_credits=purchased,state=AiReservationState.RESERVED.value,created_at=now,expires_at=now+timedelta(seconds=ttl_seconds),updated_at=now))
-            return AiCreditReservation(id=rid,account_id=account_id,credits=credits,included_credits=included,purchased_credits=purchased,state=AiReservationState.RESERVED,created_at=now,expires_at=now+timedelta(seconds=ttl_seconds),updated_at=now)
+            row = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
+            wallet = _wallet(row) if row is not None else None
+            AiWallet.ensure_can_spend(wallet, credits)
+            split = wallet.reserve(credits, now)
+            _store_wallet(row, wallet)
+            r = AiCreditReservation.hold(id=str(uuid4()), account_id=account_id, credits=credits, split=split, now=now, ttl_seconds=ttl_seconds)
+            session.add(AiCreditReservationRow(id=r.id,account_id=r.account_id,credits=r.credits,included_credits=r.included_credits,purchased_credits=r.purchased_credits,state=r.state.value,created_at=r.created_at,expires_at=r.expires_at,updated_at=r.updated_at))
+            return r
 
     def commit_ai_reservation(self, *, reservation_id: str, now) -> int:
         with self.session_factory.begin() as session:
             r = session.scalar(select(AiCreditReservationRow).where(AiCreditReservationRow.id == reservation_id).with_for_update())
-            if r is None or r.state != AiReservationState.RESERVED.value:
-                raise ValueError("invalid_ai_reservation")
+            AiCreditReservation.ensure_open(r)
             wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == r.account_id).with_for_update())
             if wallet is None:
                 raise ValueError("ai_wallet_missing")
             r.state = AiReservationState.COMMITTED.value; r.updated_at = now
-            wallet.lifetime_spent += r.credits; wallet.updated_at = now
-            return wallet.included_balance + wallet.purchased_balance
+            decided = _wallet(wallet)
+            decided.record_spent(r.credits, now)
+            _store_wallet(wallet, decided)
+            return decided.balance
 
     def release_ai_reservation(self, *, reservation_id: str, now) -> int:
         with self.session_factory.begin() as session:
             r = session.scalar(select(AiCreditReservationRow).where(AiCreditReservationRow.id == reservation_id).with_for_update())
-            if r is None or r.state != AiReservationState.RESERVED.value:
-                raise ValueError("invalid_ai_reservation")
+            AiCreditReservation.ensure_open(r)
             wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == r.account_id).with_for_update())
             if wallet is None:
                 raise ValueError("ai_wallet_missing")
-            wallet.included_balance += r.included_credits
-            wallet.purchased_balance += r.purchased_credits
-            wallet.updated_at = now
+            decided = _wallet(wallet)
+            decided.release(r.included_credits, r.purchased_credits, now)
+            _store_wallet(wallet, decided)
             r.state = AiReservationState.RELEASED.value; r.updated_at = now
-            return wallet.included_balance + wallet.purchased_balance
+            return decided.balance
 
     @staticmethod
     def _mark_event(session, event: WebhookEvent) -> None:
@@ -377,7 +367,7 @@ class SqlAlchemyCommerceSettlement:
             session.add(WebhookInboxRow(dedupe_key=event.dedupe_key,provider=event.provider,event_id=event.event_id,received_at=event.received_at))
 
 # LOT 29 — Campus licensing, commercial ledger and partner revenue sharing.
-from app.modules.commerce.domain.commercial import CampusLicense, LicenseState, CommercialLedgerEntry, LedgerKind, RevenuePartner, PartnerState, RevenueShareRule, PartnerSettlement
+from app.modules.commerce.domain.commercial import renewal_period, CampusLicense, LicenseState, CommercialLedgerEntry, LedgerKind, RevenuePartner, PartnerState, RevenueShareRule, PartnerSettlement
 
 class CampusLicenseRow(Base):
     __tablename__='campus_licenses'
@@ -403,31 +393,26 @@ class SqlAlchemyCommercialRepository:
         with self.sf() as s:s.add(CampusLicenseRow(id=x.id,institution_id=x.institution_id,plan_code=x.plan_code,state=x.state.value,seats=x.seats,price_cdf=x.price_cdf,starts_at=x.starts_at,ends_at=x.ends_at,grace_until=x.grace_until,created_by=x.created_by,created_at=x.created_at));s.commit()
     def renew_license_atomic(self, *, institution_id, license_id, plan_code, seats, price_cdf, duration_days, grace_days, actor_id, now):
         """One transaction for licence and ledger; repeat references cannot extend twice."""
-        if seats < 1 or price_cdf < 0:
-            raise ValueError('invalid_campus_license')
+        CampusLicense.ensure_renewable_terms(seats, price_cdf)
         with self.sf() as session:
             existing = session.get(CampusLicenseRow, license_id)
             if existing:
-                if (existing.institution_id != institution_id or existing.plan_code != plan_code
-                    or existing.seats != seats or existing.price_cdf != price_cdf
-                    or existing.ends_at - existing.starts_at != timedelta(days=duration_days)
-                    or existing.grace_until - existing.ends_at != timedelta(days=grace_days)):
-                    raise ValueError('renewal_reference_conflict')
+                CampusLicense.ensure_same_renewal(
+                    existing, institution_id=institution_id, plan_code=plan_code, seats=seats,
+                    price_cdf=price_cdf, duration_days=duration_days, grace_days=grace_days)
                 row = existing
             else:
                 previous = session.scalar(select(CampusLicenseRow).where(
                     CampusLicenseRow.institution_id == institution_id
                 ).order_by(CampusLicenseRow.ends_at.desc()))
-                # Extend the paid period, not the grace window. Never extend suspended
-                # or cancelled rights without an explicit separate governance decision.
-                if previous and previous.state in {'suspended', 'canceled'}:
-                    raise ValueError('license_suspended_or_canceled')
-                start = max(now, _utc(previous.ends_at)) if previous else now
-                end = start + timedelta(days=duration_days)
+                CampusLicense.ensure_extendable(previous)
+                start, end, grace_until = renewal_period(
+                    now=now, previous_ends_at=_utc(previous.ends_at) if previous else None,
+                    duration_days=duration_days, grace_days=grace_days)
                 row = CampusLicenseRow(
                     id=license_id, institution_id=institution_id, plan_code=plan_code,
-                    state='active', seats=seats, price_cdf=price_cdf, starts_at=start,
-                    ends_at=end, grace_until=end + timedelta(days=grace_days),
+                    state=LicenseState.ACTIVE.value, seats=seats, price_cdf=price_cdf, starts_at=start,
+                    ends_at=end, grace_until=grace_until,
                     created_by=actor_id, created_at=now,
                 )
                 session.add(row)
@@ -478,8 +463,7 @@ class SqlAlchemyCommercialRepository:
         with self.sf() as s:
             r=s.get(PartnerSettlementRow,settlement_id)
             if not r:raise ValueError('settlement_not_found')
-            if r.status==to_state:return self.get_settlement(settlement_id)
-            if r.status not in from_states:raise ValueError('invalid_settlement_transition')
+            if not PartnerSettlement.transition_needed(r.status,from_states,to_state):return self.get_settlement(settlement_id)
             r.status=to_state;s.commit()
         return self.get_settlement(settlement_id)
     def update_license_state(self,license_id,state):

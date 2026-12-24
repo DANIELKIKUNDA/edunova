@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.modules.academic_delivery.domain.model import PublishedCourseResult
 from app.modules.academic_delivery.domain.policies import ensure_offering_fits_curriculum
 
 
@@ -14,3 +15,11 @@ def test_an_offering_belongs_to_the_curriculum_academic_year():
     with pytest.raises(ValueError, match="academic_delivery_academic_year_mismatch"):
         ensure_offering_fits_curriculum(cohort, SimpleNamespace(id="s2", kind="semester", parent_id="y2"),
                                         curriculum)
+
+
+def test_a_published_result_is_immutable():
+    result = PublishedCourseResult("r", "i", "s", "a", "cr", "cc", "o", "g", 50.0, True, "h", "u", None)
+    result.ensure_replays(result)
+    with pytest.raises(ValueError, match="academic_delivery_published_result_already_recorded"):
+        result.ensure_replays(SimpleNamespace(institution_id="i", student_id="s", gradebook_id="g",
+                                              evidence_hash="other"))

@@ -5,7 +5,7 @@ from hmac import compare_digest,new as hmac_new
 from json import dumps
 from uuid import uuid4
 from app.modules.payment_gateway.domain.model import *
-from app.modules.payment_gateway.domain.policies import callback_already_settled, ensure_pollable, ensure_same_request
+from app.modules.payment_gateway.domain.policies import callback_already_settled, ensure_pollable, ensure_same_event, ensure_same_request
 from app.modules.student_finance.application.access import FINANCE_READ,FINANCE_WRITE
 
 
@@ -40,7 +40,7 @@ class PaymentGatewayCommands:
    return result
   old_event=self.repo.event(provider,event_id)
   if old_event:
-   if old_event.payment_intent_id!=intent_id or old_event.payload_sha256!=sha256(raw).hexdigest():raise PermissionError('payment_provider_event_replay_conflict')
+   ensure_same_event(old_event,intent_id,sha256(raw).hexdigest())
    return self.repo.get(intent_id)
   x=self.repo.get(intent_id)
   if not x or x.provider!=provider:raise ValueError('payment_intent_not_found')
@@ -49,7 +49,7 @@ class PaymentGatewayCommands:
   now=self.now();self.repo.add_attempt(PaymentAttempt(uuid4().hex,x.id,provider,'callback',self.repo.next_attempt_no(x.id),status,str(provider_reference or ''),now))
   if status=='succeeded':
    # Provider success is the only event allowed to create a finance receipt.
-   receipt=self.finance.payment('provider:'+provider,x.institution_id,x.student_id,x.amount_minor,x.currency,'mobile_money',provider_reference or x.merchant_reference,'provider:'+provider,internal=True)
+   receipt=self.finance.payment('provider:'+provider,x.institution_id,x.student_id,x.amount_minor,x.currency,'mobile_money',x.finance_reference(provider_reference),'provider:'+provider,internal=True)
    x=x.succeeded(provider_reference,receipt.id,now)
   else:x=x.failed(provider_reference,str(payload.get('failure_code') or 'provider_failed'),now)
   self.repo.save(x);self.repo.mark_event(provider,event_id);self._audit('provider:'+provider,'payment.'+x.status.value,x.id);return x

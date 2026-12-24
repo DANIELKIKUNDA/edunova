@@ -7,6 +7,9 @@ class TxKind(StrEnum): CHARGE='charge';PAYMENT='payment';SCHOLARSHIP='scholarshi
 class CashState(StrEnum): OPEN='open';CLOSED='closed'
 class SponsorState(StrEnum): DRAFT='draft';ACTIVE='active';CLOSED='closed'
 SUPPORTED_CURRENCIES=frozenset({'CDF','USD'})
+def charge_state(amount_minor,paid_minor):
+ """A charge is paid once covered, partial as soon as something was paid."""
+ return ChargeState.PAID if paid_minor>=amount_minor else ChargeState.PARTIAL if paid_minor else ChargeState.OPEN
 @dataclass(frozen=True)
 class FeeSchedule:
  id:str;institution_id:str;program_unit_id:str;academic_year_id:str;name:str;currency:str;state:ScheduleState;row_version:int;created_by:str;created_at:datetime;published_at:datetime|None
@@ -39,6 +42,11 @@ class LedgerEntry:
 @dataclass(frozen=True)
 class FinanceReceipt:
  id:str;institution_id:str;student_id:str;reference:str;amount_minor:int;currency:str;payment_method:str;external_reference:str|None;issued_by:str;issued_at:datetime;reversed:bool=False
+
+ @staticmethod
+ def issue(id,institution_id,student_id,amount_minor,currency,payment_method,external_reference,issued_by,now):
+  """The receipt number derives from its identifier."""
+  return FinanceReceipt(id,institution_id,student_id,'RCT-'+id[:12].upper(),amount_minor,currency,payment_method,external_reference,issued_by,now,False)
 
  def ensure_refundable(self,reason):
   if self.reversed:raise ValueError('finance_receipt_already_reversed')

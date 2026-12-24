@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.modules.official_documents.domain.model import DocumentState
-from app.modules.official_documents.domain.policies import ensure_replaceable, revocation_reason
+from app.modules.official_documents.domain.policies import ensure_active_document_revoked, ensure_replaceable, revocation_reason
 
 
 def test_a_duplicate_is_never_duplicated():
@@ -17,3 +17,9 @@ def test_a_revocation_is_justified():
     assert revocation_reason("  erreur de saisie ") == "erreur de saisie"
     with pytest.raises(ValueError, match="official_document_revocation_reason_invalid"):
         revocation_reason("abc")
+
+
+def test_only_an_issued_document_is_revoked():
+    ensure_active_document_revoked(1)
+    with pytest.raises(ValueError, match="official_document_not_active"):
+        ensure_active_document_revoked(0)

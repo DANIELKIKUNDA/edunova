@@ -6,6 +6,10 @@ import pytest
 from app.modules.assessment.domain.model import (
     AttemptState, ExamAttempt, ExamBlueprint, ExamQuestion, QuestionType,
 )
+from types import SimpleNamespace
+
+from app.modules.assessment.domain.model import ensure_attempt_finalizable, ensure_result_recordable
+from app.modules.assessment.domain.score_integrity import ensure_auto_sum_evidence
 
 NOW = datetime(2026, 12, 24, tzinfo=UTC)
 
@@ -58,3 +62,32 @@ def test_an_exam_needs_as_many_questions_as_planned():
     planned = ExamBlueprint('b', 't', 'c1', 60, 2)
     with pytest.raises(ValueError, match='insufficient_approved_questions'):
         planned.ensure_enough_questions([question('q1', ('a',))])
+
+
+def _rows(**stored):
+    previous = SimpleNamespace(**{**dict(state='active', account_id='u', blueprint_id='b', row_version=1,
+                                          question_ids=['q'], started_at=NOW.replace(tzinfo=None)), **stored})
+    graded = SimpleNamespace(account_id='u', blueprint_id='b', row_version=2, question_ids=('q',),
+                             state=AttemptState.GRADED, submitted_at=NOW)
+    return previous, graded
+
+
+def test_only_the_next_version_of_an_active_attempt_is_finalized():
+    ensure_attempt_finalizable(*_rows(), lambda: False)
+    for stored in ({'state': 'graded'}, {'row_version': 2}, {'account_id': 'x'}, {'question_ids': ['z']}):
+        with pytest.raises(ValueError, match='assessment_finalization_conflict'):
+            ensure_attempt_finalizable(*_rows(**stored), lambda: pytest.fail('asked too early'))
+    with pytest.raises(ValueError, match='assessment_finalization_conflict'):
+        ensure_attempt_finalizable(*_rows(), lambda: True)
+
+
+def test_a_grade_is_never_rewritten():
+    ensure_result_recordable(SimpleNamespace(state='graded'), lambda: False)
+    for stored, graded in ((None, False), (SimpleNamespace(state='active'), False), (SimpleNamespace(state='graded'), True)):
+        with pytest.raises(ValueError, match='assessment_finalization_conflict'):
+            ensure_result_recordable(stored, lambda: graded)
+
+
+def test_a_grade_needs_complete_evidence():
+    with pytest.raises(ValueError, match='assessment_auto_sum_integrity_required'):
+        ensure_auto_sum_evidence(SimpleNamespace(attempt_id='a'), None, {}, None)

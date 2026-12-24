@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from app.modules.assistant.domain.model import AssistantAnswer, ModelProfile, ProviderResult, SourceChunk
+from app.modules.assistant.domain.policies import relevance_score
 from app.modules.document_engine.application.search import search_chunks
 from app.modules.document_engine.application.contracts import DocumentChunk
 
@@ -27,8 +28,7 @@ class InMemoryKnowledgeRetriever:
         out = []
         for hit in hits:
             base = by_id[hit.chunk_id]
-            normalized = min(1.0, max(0.01, hit.score / raw_max))
-            out.append(replace(base, score=normalized))
+            out.append(replace(base, score=relevance_score(hit.score, raw_max)))
         return tuple(out)
 
 

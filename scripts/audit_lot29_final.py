@@ -4,7 +4,7 @@ checks={
 'provider webhook signature':'verify_webhook' in Path('services/api/app/modules/commerce/api/router.py').read_text(),
 'webhook dedupe':'WebhookInboxRow' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
 'atomic settlement':'with_for_update' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
-'late terminal protection':'must never downgrade a settled payment' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
+'late terminal protection':'never downgrades a settled payment' in Path('services/api/app/modules/commerce/domain/model.py').read_text() and 'terminal_event_applies(' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
 'reversible subscription grants':'reversed_at' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
 'campus licenses':'CampusLicense' in Path('services/api/app/modules/commerce/domain/commercial.py').read_text(),
 'license lifecycle':'effective_state' in Path('services/api/app/modules/commerce/domain/commercial.py').read_text(),

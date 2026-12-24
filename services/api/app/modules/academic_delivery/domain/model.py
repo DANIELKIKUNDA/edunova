@@ -14,6 +14,11 @@ class OfferingCurriculumLink:
     bound_by: str
     bound_at: datetime
 
+    def ensure_same_institution(self, previous_institution_id: str) -> None:
+        """A rebinding never takes over an offering bound by another institution."""
+        if previous_institution_id != self.institution_id:
+            raise ValueError('academic_delivery_cross_tenant_link')
+
 
 @dataclass(frozen=True, slots=True)
 class PublishedCourseResult:
@@ -30,6 +35,13 @@ class PublishedCourseResult:
     evidence_hash: str
     published_by: str
     published_at: datetime
+
+    def ensure_replays(self, recorded) -> None:
+        """Publication is immutable: a retry is accepted, conflicting evidence is rejected."""
+        if recorded.institution_id != self.institution_id or recorded.student_id != self.student_id:
+            raise ValueError('academic_delivery_published_result_scope_mismatch')
+        if recorded.gradebook_id != self.gradebook_id or recorded.evidence_hash != self.evidence_hash:
+            raise ValueError('academic_delivery_published_result_already_recorded')
 
     @classmethod
     def publish(cls, id, institution_id, *, registration, student_account_id, offering_id, gradebook_id,

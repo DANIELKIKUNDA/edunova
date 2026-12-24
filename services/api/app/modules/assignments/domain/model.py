@@ -151,3 +151,24 @@ class ReopenGrant:
 @dataclass(frozen=True,slots=True)
 class StudentResult:
  assignment_id:str;submission_id:str;final_score:float;max_score:float;feedback:str;published:bool
+
+def ensure_proposed_score_in_range(score,max_score):
+ """An AI proposal outside the grading scale is refused, never clipped."""
+ if not math.isfinite(score) or score<0 or score>max_score:raise ValueError('assignment_ai_score_out_of_range')
+def proposal_confidence(value):
+ """A number between 0 and 1, or unknown."""
+ try:return None if value is None else max(0.0,min(1.0,float(value)))
+ except (TypeError,ValueError):return None
+def proposal_criteria(items,criteria_labels):
+ """Keep only readable lines that name a criterion of the rubric, when there is one."""
+ allowed=set(criteria_labels);rows=[]
+ for item in items or ():
+  if not isinstance(item,dict):continue
+  label=str(item.get('label','')).strip()
+  try:points=float(item.get('points'))
+  except (TypeError,ValueError):continue
+  if label and math.isfinite(points) and (not allowed or label in allowed):rows.append({'label':label[:120],'points':round(points,2)})
+ return rows
+def rank_grading_profiles(profiles):
+ """Models that can reason come first, then the higher quality tier."""
+ return sorted(profiles,key=lambda p:(p.supports('reasoning'),p.quality_tier),reverse=True)

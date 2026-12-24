@@ -109,7 +109,7 @@ class SqlAlchemySessionRepository:
     def revoke(self, account_id: str, session_id: str, now) -> bool:
         with self.session_factory() as session:
             row = session.get(RefreshSessionRow, session_id)
-            if row is None or row.account_id != account_id or row.revoked_at is not None:
+            if row is None or not _session_from_row(row).can_be_revoked_by(account_id):
                 return False
             row.revoked_at = now
             session.commit()
@@ -122,7 +122,7 @@ class SqlAlchemySessionRepository:
             rows = session.scalars(select(RefreshSessionRow).where(RefreshSessionRow.account_id == account_id)).all()
             count = 0
             for row in rows:
-                if row.revoked_at is None:
+                if _session_from_row(row).can_be_revoked_by(account_id):
                     row.revoked_at = now
                     count += 1
             session.commit()

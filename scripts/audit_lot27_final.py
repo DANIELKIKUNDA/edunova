@@ -2,7 +2,7 @@ from use_case_sources import UseCases
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]
 svc=(UseCases(R,'institutional_analytics','')).read_text()
-repo=(R/'services/api/app/modules/institutional_analytics/infrastructure/sqlalchemy_repo.py').read_text()
+repo=''.join((R/'services/api/app/modules/institutional_analytics'/p).read_text() for p in ('infrastructure/sqlalchemy_repo.py','domain/projection.py'))
 graph=(R/'services/api/app/modules/knowledge_graph/infrastructure/read_queries.py').read_text()
 api=(R/'services/api/app/modules/institutional_analytics/api/router.py').read_text()
 tests=(R/'services/api/tests/test_institutional_analytics_lot27.py').read_text()

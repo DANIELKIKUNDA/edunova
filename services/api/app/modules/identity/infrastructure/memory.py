@@ -42,7 +42,7 @@ class InMemorySessionRepository:
 
     def revoke(self, account_id: str, session_id: str, now) -> bool:
         item = self.items.get(session_id)
-        if not item or item.account_id != account_id or item.revoked_at is not None:
+        if not item or not item.can_be_revoked_by(account_id):
             return False
         item.revoked_at = now
         return True
@@ -52,7 +52,7 @@ class InMemorySessionRepository:
         now = now or datetime.now(UTC)
         count = 0
         for item in self.items.values():
-            if item.account_id == account_id and item.revoked_at is None:
+            if item.can_be_revoked_by(account_id):
                 item.revoked_at = now
                 count += 1
         return count

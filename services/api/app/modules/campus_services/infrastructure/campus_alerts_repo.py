@@ -10,6 +10,7 @@ from app.modules.campus_services.infrastructure.physical_library_repo import Phy
 from app.modules.campus_services.infrastructure.sqlalchemy_repo import CampusBookingRow
 from app.modules.campus_services.infrastructure.event_registration_repo import CampusEventRegistrationRow
 from app.modules.campus_operations.application.read_ports import CalendarPort
+from app.modules.campus_services.domain.policies import event_raises_alerts
 
 
 class SqlCampusAlertsRepository:
@@ -35,7 +36,7 @@ class SqlCampusAlertsRepository:
                 CampusEventRegistrationRow.account_id == account,
                 CampusEventRegistrationRow.state == 'registered')).all()
             events = sorted((e for e in self.calendar.by_ids(institution, registered)
-                             if e.kind == 'event' and e.state in ('scheduled', 'cancelled')),
+                             if event_raises_alerts(e.kind, e.state)),
                             key=lambda e: e.starts_at, reverse=True)[:100]
             # Plain internal tuples. The public response never exposes account IDs.
             return ([(x.id, x.due_at) for x in loans],

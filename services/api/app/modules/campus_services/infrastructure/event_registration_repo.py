@@ -10,6 +10,9 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, U
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.campus_operations.application.read_ports import CalendarPort
+from app.modules.campus_services.domain.policies import (ensure_capacity_covers_registrations,
+    ensure_event_capacity_configurable, ensure_event_open_to_registration, ensure_not_already_registered,
+    ensure_seat_left, event_registration_is_open)
 
 
 def _utc(value: datetime) -> datetime:
@@ -73,9 +76,8 @@ class SqlCampusEventRegistrationRepository:
             return {event.id: {
                 'registration_capacity': event.registration_capacity,
                 'registrations_count': counts.get(event.id, 0),
-                'registration_open': event.kind == 'event' and event.state == 'scheduled'
-                   and _utc(event.starts_at) > now and event.registration_capacity > 0
-                   and counts.get(event.id, 0) < event.registration_capacity,
+                'registration_open': event_registration_is_open(event.kind, event.state,
+                   _utc(event.starts_at), event.registration_capacity, counts.get(event.id, 0), now),
                 'my_registration': mine.get(event.id),
             } for event in events}
 
@@ -86,14 +88,12 @@ class SqlCampusEventRegistrationRepository:
                 raise ValueError('campus_event_not_found')
             if row.row_version != expected_version:
                 raise ValueError('campus_event_concurrent_conflict')
-            if row.kind != 'event' or row.state != 'scheduled' or _utc(row.starts_at) <= now:
-                raise ValueError('campus_event_registration_unavailable')
+            ensure_event_capacity_configurable(row.kind, row.state, _utc(row.starts_at), now)
             occupied = session.scalar(select(func.count(CampusEventRegistrationRow.id)).where(
                 CampusEventRegistrationRow.event_id == row.id,
                 CampusEventRegistrationRow.institution_id == institution,
                 CampusEventRegistrationRow.state == 'registered')) or 0
-            if capacity < occupied:
-                raise ValueError('campus_event_capacity_conflict')
+            ensure_capacity_covers_registrations(capacity, occupied)
             version = self.calendar.set_registration_capacity(session, row.id, capacity, now)
             return {'event_id': row.id, 'registration_capacity': capacity,
                     'row_version': version, 'registrations_count': occupied}
@@ -101,20 +101,19 @@ class SqlCampusEventRegistrationRepository:
     def join(self, institution, event_id, account, now, registration_id):
         with self.sf.begin() as session:
             event = self.calendar.event(session, institution, event_id, lock=True)
-            if (event is None or event.kind != 'event' or event.state != 'scheduled'
-                    or _utc(event.starts_at) <= now or event.registration_capacity <= 0):
+            if event is None:
                 raise ValueError('campus_event_registration_unavailable')
+            ensure_event_open_to_registration(event.kind, event.state, _utc(event.starts_at),
+                                              event.registration_capacity, now)
             prior = session.scalar(select(CampusEventRegistrationRow).where(
                 CampusEventRegistrationRow.event_id == event_id,
                 CampusEventRegistrationRow.account_id == account).with_for_update())
-            if prior is not None and prior.state == 'registered':
-                raise ValueError('campus_event_already_registered')
+            ensure_not_already_registered(prior.state if prior is not None else None)
             occupied = session.scalar(select(func.count(CampusEventRegistrationRow.id)).where(
                 CampusEventRegistrationRow.event_id == event_id,
                 CampusEventRegistrationRow.institution_id == institution,
                 CampusEventRegistrationRow.state == 'registered')) or 0
-            if occupied >= event.registration_capacity:
-                raise ValueError('campus_event_capacity_conflict')
+            ensure_seat_left(occupied, event.registration_capacity)
             if prior is not None:
                 prior.state = 'registered'
                 prior.row_version += 1

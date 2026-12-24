@@ -11,7 +11,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.modules.campus_operations.application.read_ports import CalendarPort
 from app.modules.teaching.application.read_ports import TeachingSessionReads
 from app.shared.infrastructure.database import Base
-from app.modules.campus_services.domain.model import CampusResource, CampusBooking, ResourceKind, BookingState, MaintenanceTicket, MaintenanceState
+from app.modules.campus_services.domain.model import CampusResource, CampusBooking, ResourceKind, BookingState, MaintenanceTicket, MaintenanceState, MAINTENANCE_TRANSITIONS
+from app.modules.campus_services.domain.policies import (ACADEMIC_EVENT_KINDS, ensure_calendar_event_allocatable,
+    ensure_calendar_event_unassigned, ensure_maintenance_can_start, ensure_no_open_maintenance,
+    ensure_resource_active, ensure_resource_can_be_deactivated, ensure_resource_hosts_academic_activity,
+    ensure_resource_in_service, ensure_slot_is_free, ensure_teaching_session_allocatable,
+    ensure_teaching_session_unassigned, service_state_after_maintenance)
 
 def aware(t):
     return t if t.tzinfo is not None else t.replace(tzinfo=UTC)
@@ -153,12 +158,10 @@ class SqlCampusServicesRepository:
             resource = session.scalar(select(CampusResourceRow).where(
                 CampusResourceRow.id == ticket.resource_id,
                 CampusResourceRow.institution_id == ticket.institution_id).with_for_update())
-            if resource is None or not resource.active or resource.service_state != 'available':
-                raise ValueError('campus_resource_unavailable')
-            if session.scalar(select(CampusMaintenanceRow.id).where(
+            ensure_resource_in_service(resource)
+            ensure_no_open_maintenance(bool(session.scalar(select(CampusMaintenanceRow.id).where(
                 CampusMaintenanceRow.resource_id == ticket.resource_id,
-                CampusMaintenanceRow.status.in_(['reported','in_progress'])).limit(1)):
-                raise ValueError('campus_maintenance_open_conflict')
+                CampusMaintenanceRow.status.in_(['reported','in_progress'])).limit(1))))
             session.add(CampusMaintenanceRow(**{**{
                 key: getattr(ticket, key) for key in ticket.__dataclass_fields__},
                 'status': ticket.status.value}))
@@ -169,12 +172,7 @@ class SqlCampusServicesRepository:
             return ticket
 
     def transition_maintenance(self, institution, ticket_id, expected_version, action, note, now):
-        transitions = {
-            'start': ('reported', 'in_progress'),
-            'resolve': ('in_progress', 'resolved'),
-            'dismiss': ('reported', 'dismissed'),
-        }
-        source, destination = transitions[action]
+        source, destination = (state.value for state in MAINTENANCE_TRANSITIONS[action])
         with self.sf.begin() as session:
             ticket = session.scalar(select(CampusMaintenanceRow).where(
                 CampusMaintenanceRow.id == ticket_id,
@@ -188,16 +186,13 @@ class SqlCampusServicesRepository:
             session.refresh(ticket)
             if ticket.row_version != expected_version or ticket.status != source:
                 raise ValueError('campus_maintenance_concurrent_conflict')
-            if resource is None or not resource.active:
-                raise ValueError('campus_resource_unavailable')
+            ensure_resource_active(resource)
             if action == 'start':
-                if self.calendar.any_scheduled_ending_after(session, institution, self._events_holding(session, institution, resource.id), now):
-                    raise ValueError('campus_maintenance_academic_conflict')
-                if self.teaching.any_planned_ending_after(session, institution, self._sessions_holding(session, institution, resource.id), now):
-                    raise ValueError('campus_maintenance_teaching_conflict')
-                if resource.service_state != 'available':
-                    raise ValueError('campus_resource_unavailable')
-                resource.service_state = 'maintenance'
+                ensure_maintenance_can_start(
+                    lambda: self.calendar.any_scheduled_ending_after(session, institution, self._events_holding(session, institution, resource.id), now),
+                    lambda: self.teaching.any_planned_ending_after(session, institution, self._sessions_holding(session, institution, resource.id), now))
+            resource.service_state = service_state_after_maintenance(action, resource.service_state)
+            if action == 'start':
                 # Existing future reservations become visible as cancelled with a reason;
                 # preserve historical past bookings, no silent deletion.
                 session.execute(update(CampusBookingRow).where(
@@ -207,12 +202,6 @@ class SqlCampusServicesRepository:
                     CampusBookingRow.ends_at > now).values(
                     state='cancelled', cancellation_reason='resource_maintenance',
                     row_version=CampusBookingRow.row_version + 1, updated_at=now))
-            elif action == 'resolve':
-                if resource.service_state != 'maintenance':
-                    raise ValueError('campus_maintenance_concurrent_conflict')
-                resource.service_state = 'available'
-            elif resource.service_state != 'available':
-                raise ValueError('campus_maintenance_concurrent_conflict')
             resource.row_version += 1
             resource.updated_at = now
             ticket.status = destination
@@ -244,10 +233,10 @@ class SqlCampusServicesRepository:
                 CampusResourceRow.id == resource_id).with_for_update())
             if (row is None or not row.active or row.row_version != expected_version):
                 raise ValueError('campus_resource_not_found_or_concurrent_modification')
-            if row.service_state != 'available' or session.scalar(select(CampusMaintenanceRow.id).where(
+            ensure_resource_can_be_deactivated(row.service_state, lambda: session.scalar(
+                select(CampusMaintenanceRow.id).where(
                     CampusMaintenanceRow.resource_id == row.id,
-                    CampusMaintenanceRow.status.in_(['reported','in_progress'])).limit(1)):
-                raise ValueError('campus_maintenance_open_conflict')
+                    CampusMaintenanceRow.status.in_(['reported','in_progress'])).limit(1)))
             row.active = False
             row.row_version += 1
             row.updated_at = now
@@ -261,22 +250,16 @@ class SqlCampusServicesRepository:
             resource = session.scalar(select(CampusResourceRow).where(
                 CampusResourceRow.id == booking.resource_id,
                 CampusResourceRow.institution_id == booking.institution_id).with_for_update())
-            if resource is None or not resource.active or resource.service_state != 'available':
-                raise ValueError('campus_resource_unavailable')
-            collision = session.scalar(select(CampusBookingRow.id).where(
-                CampusBookingRow.institution_id == booking.institution_id,
-                CampusBookingRow.resource_id == booking.resource_id,
-                CampusBookingRow.state == 'confirmed',
-                CampusBookingRow.starts_at < booking.ends_at,
-                CampusBookingRow.ends_at > booking.starts_at).limit(1))
-            if collision:
-                raise ValueError('campus_resource_booking_conflict')
-            academic_collision = self.calendar.any_scheduled_overlapping(session, booking.institution_id, self._events_holding(session, booking.institution_id, booking.resource_id), booking.starts_at, booking.ends_at)
-            if academic_collision:
-                raise ValueError('campus_resource_academic_conflict')
-            teaching_collision = self.teaching.any_planned_overlapping(session, booking.institution_id, self._sessions_holding(session, booking.institution_id, booking.resource_id), booking.starts_at, booking.ends_at)
-            if teaching_collision:
-                raise ValueError('campus_resource_teaching_conflict')
+            ensure_resource_in_service(resource)
+            ensure_slot_is_free(
+                lambda: session.scalar(select(CampusBookingRow.id).where(
+                    CampusBookingRow.institution_id == booking.institution_id,
+                    CampusBookingRow.resource_id == booking.resource_id,
+                    CampusBookingRow.state == 'confirmed',
+                    CampusBookingRow.starts_at < booking.ends_at,
+                    CampusBookingRow.ends_at > booking.starts_at).limit(1)),
+                lambda: self.calendar.any_scheduled_overlapping(session, booking.institution_id, self._events_holding(session, booking.institution_id, booking.resource_id), booking.starts_at, booking.ends_at),
+                lambda: self.teaching.any_planned_overlapping(session, booking.institution_id, self._sessions_holding(session, booking.institution_id, booking.resource_id), booking.starts_at, booking.ends_at))
             values = {field: getattr(booking, field) for field in booking.__dataclass_fields__}
             values['state'] = booking.state.value
             session.add(CampusBookingRow(**values))
@@ -291,7 +274,7 @@ class SqlCampusServicesRepository:
         with self.sf() as session:
             linked_events = set(session.scalars(select(AcademicResourceAllocationRow.calendar_event_id)).all())
             linked_sessions = set(session.scalars(select(TeachingRoomAllocationRow.teaching_session_id)).all())
-        calendar_ids = [x for x in self.calendar.upcoming_scheduled_ids(institution, now, ('session', 'exam', 'event'))
+        calendar_ids = [x for x in self.calendar.upcoming_scheduled_ids(institution, now, ACADEMIC_EVENT_KINDS)
                         if x not in linked_events]
         teaching_ids = [x for x in self.teaching.upcoming_planned_ids(institution, now) if x not in linked_sessions]
         calendar_count, teaching_count = len(calendar_ids), len(teaching_ids)
@@ -324,28 +307,20 @@ class SqlCampusServicesRepository:
             resource = session.scalar(select(CampusResourceRow).where(
                 CampusResourceRow.id == resource_id,
                 CampusResourceRow.institution_id == institution).with_for_update())
-            if resource is None or not resource.active or resource.service_state != 'available':
-                raise ValueError('campus_resource_unavailable')
-            if resource.kind not in {'room', 'laboratory', 'library_space'}:
-                raise ValueError('campus_academic_resource_kind_invalid')
+            ensure_resource_in_service(resource)
+            ensure_resource_hosts_academic_activity(resource.kind)
             event = self.calendar.event(session, institution, event_id)
-            if event is None or event.state != 'scheduled' or event.kind not in ('session', 'exam', 'event'):
-                raise ValueError('campus_academic_event_not_eligible')
-            if event.kind in ('session', 'exam') and not event.offering_id:
-                raise ValueError('campus_academic_offering_required')
-            if session.scalar(select(AcademicResourceAllocationRow.id).where(
-                AcademicResourceAllocationRow.calendar_event_id == event_id).limit(1)):
-                raise ValueError('campus_academic_event_already_assigned')
-            if session.scalar(select(CampusBookingRow.id).where(
-                CampusBookingRow.institution_id == institution,
-                CampusBookingRow.resource_id == resource_id, CampusBookingRow.state == 'confirmed',
-                CampusBookingRow.starts_at < event.ends_at,
-                CampusBookingRow.ends_at > event.starts_at).limit(1)):
-                raise ValueError('campus_resource_booking_conflict')
-            if self.calendar.any_scheduled_overlapping(session, institution, self._events_holding(session, institution, resource_id), event.starts_at, event.ends_at):
-                raise ValueError('campus_resource_academic_conflict')
-            if self.teaching.any_planned_overlapping(session, institution, self._sessions_holding(session, institution, resource_id), event.starts_at, event.ends_at):
-                raise ValueError('campus_resource_teaching_conflict')
+            ensure_calendar_event_allocatable(event)
+            ensure_calendar_event_unassigned(bool(session.scalar(select(AcademicResourceAllocationRow.id).where(
+                AcademicResourceAllocationRow.calendar_event_id == event_id).limit(1))))
+            ensure_slot_is_free(
+                lambda: session.scalar(select(CampusBookingRow.id).where(
+                    CampusBookingRow.institution_id == institution,
+                    CampusBookingRow.resource_id == resource_id, CampusBookingRow.state == 'confirmed',
+                    CampusBookingRow.starts_at < event.ends_at,
+                    CampusBookingRow.ends_at > event.starts_at).limit(1)),
+                lambda: self.calendar.any_scheduled_overlapping(session, institution, self._events_holding(session, institution, resource_id), event.starts_at, event.ends_at),
+                lambda: self.teaching.any_planned_overlapping(session, institution, self._sessions_holding(session, institution, resource_id), event.starts_at, event.ends_at))
             row = AcademicResourceAllocationRow(id='ars_'+uuid4().hex,
                 institution_id=institution, calendar_event_id=event_id,
                 resource_id=resource_id, assigned_by=assigned_by, row_version=1,
@@ -393,26 +368,20 @@ class SqlCampusServicesRepository:
             resource = session.scalar(select(CampusResourceRow).where(
                 CampusResourceRow.id == resource_id,
                 CampusResourceRow.institution_id == institution).with_for_update())
-            if resource is None or not resource.active or resource.service_state != 'available':
-                raise ValueError('campus_resource_unavailable')
-            if resource.kind not in {'room', 'laboratory', 'library_space'}:
-                raise ValueError('campus_academic_resource_kind_invalid')
+            ensure_resource_in_service(resource)
+            ensure_resource_hosts_academic_activity(resource.kind)
             item = self.teaching.session(session, institution, teaching_session_id)
-            if item is None or item.state != 'planned':
-                raise ValueError('campus_teaching_session_not_eligible')
-            if session.scalar(select(TeachingRoomAllocationRow.id).where(
-                TeachingRoomAllocationRow.teaching_session_id == teaching_session_id).limit(1)):
-                raise ValueError('campus_teaching_session_already_assigned')
-            if session.scalar(select(CampusBookingRow.id).where(
-                CampusBookingRow.institution_id == institution,
-                CampusBookingRow.resource_id == resource_id, CampusBookingRow.state == 'confirmed',
-                CampusBookingRow.starts_at < item.ends_at,
-                CampusBookingRow.ends_at > item.starts_at).limit(1)):
-                raise ValueError('campus_resource_booking_conflict')
-            if self.calendar.any_scheduled_overlapping(session, institution, self._events_holding(session, institution, resource_id), item.starts_at, item.ends_at):
-                raise ValueError('campus_resource_academic_conflict')
-            if self.teaching.any_planned_overlapping(session, institution, self._sessions_holding(session, institution, resource_id), item.starts_at, item.ends_at):
-                raise ValueError('campus_resource_teaching_conflict')
+            ensure_teaching_session_allocatable(item)
+            ensure_teaching_session_unassigned(bool(session.scalar(select(TeachingRoomAllocationRow.id).where(
+                TeachingRoomAllocationRow.teaching_session_id == teaching_session_id).limit(1))))
+            ensure_slot_is_free(
+                lambda: session.scalar(select(CampusBookingRow.id).where(
+                    CampusBookingRow.institution_id == institution,
+                    CampusBookingRow.resource_id == resource_id, CampusBookingRow.state == 'confirmed',
+                    CampusBookingRow.starts_at < item.ends_at,
+                    CampusBookingRow.ends_at > item.starts_at).limit(1)),
+                lambda: self.calendar.any_scheduled_overlapping(session, institution, self._events_holding(session, institution, resource_id), item.starts_at, item.ends_at),
+                lambda: self.teaching.any_planned_overlapping(session, institution, self._sessions_holding(session, institution, resource_id), item.starts_at, item.ends_at))
             row = TeachingRoomAllocationRow(id='tra_'+uuid4().hex,
                 institution_id=institution, teaching_session_id=teaching_session_id,
                 resource_id=resource_id, assigned_by=assigned_by, row_version=1,

@@ -89,6 +89,13 @@ class EngagementDay:
     quiz_questions: int = 0
     flashcards_reviewed: int = 0
 
+    def merged_with(self, other: EngagementDay) -> EngagementDay:
+        """Devices report running totals for a day: a counter never goes down."""
+        return EngagementDay(
+            self.day_key, max(self.active_minutes, other.active_minutes),
+            max(self.completed_tasks, other.completed_tasks), max(self.quiz_questions, other.quiz_questions),
+            max(self.flashcards_reviewed, other.flashcards_reviewed))
+
     @property
     def active(self) -> bool:
         return self.active_minutes > 0 or self.completed_tasks > 0 or self.quiz_questions > 0 or self.flashcards_reviewed > 0

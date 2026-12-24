@@ -46,7 +46,7 @@ class SqlAcademicDeliveryRepository:
         with self.sf() as s:
             old=s.scalar(select(OfferingCurriculumLinkRow).where(OfferingCurriculumLinkRow.offering_id==x.offering_id))
             if old:
-                if old.institution_id!=x.institution_id: raise ValueError('academic_delivery_cross_tenant_link')
+                x.ensure_same_institution(old.institution_id)
                 old.curriculum_id=x.curriculum_id;old.curriculum_course_id=x.curriculum_course_id;old.cohort_id=x.cohort_id;old.bound_by=x.bound_by;old.bound_at=x.bound_at
             else:s.add(OfferingCurriculumLinkRow(**asdict(x)))
             s.commit()
@@ -61,9 +61,7 @@ class SqlAcademicDeliveryRepository:
         with self.sf() as s:
             old=s.scalar(select(PublishedCourseResultRow).where(PublishedCourseResultRow.course_registration_id==x.course_registration_id))
             if old:
-                if old.institution_id!=x.institution_id or old.student_id!=x.student_id:raise ValueError('academic_delivery_published_result_scope_mismatch')
-                # Publication is immutable. Idempotent retries are accepted, conflicting evidence is rejected.
-                if old.gradebook_id!=x.gradebook_id or old.evidence_hash!=x.evidence_hash:raise ValueError('academic_delivery_published_result_already_recorded')
+                x.ensure_replays(old)
                 return self._result(old)
             s.add(PublishedCourseResultRow(id=x.id,institution_id=x.institution_id,student_id=x.student_id,student_account_id=x.student_account_id,course_registration_id=x.course_registration_id,curriculum_course_id=x.curriculum_course_id,offering_id=x.offering_id,gradebook_id=x.gradebook_id,percent=x.percent,passed=x.passed,evidence_hash=x.evidence_hash,published_by=x.published_by,published_at=x.published_at));s.commit();return x
     def published_results(self, institution_id, student_id):

@@ -1,15 +1,15 @@
 from __future__ import annotations
-from collections import defaultdict
 import json
 import hmac
 from hashlib import sha256
-from math import isfinite
 from datetime import UTC, datetime
 from uuid import uuid4
 from sqlalchemy import select, func, String, Integer, Text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.shared.infrastructure.database import Base
+from app.modules.institutional_analytics.domain.policies import ensure_archive_proof
+from app.modules.institutional_analytics.domain import projection
 from app.modules.campus.application.read_ports import CampusReads
 from app.modules.teaching.application.read_ports import TeachingReads
 from app.modules.assignments.application.read_ports import AssignmentReads
@@ -56,20 +56,7 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
         self.gradebooks=gradebooks; self.attendance=attendance; self.assessments=assessments
         self.knowledge=knowledge
     def descendant_program_ids(self,i,unit_id):
-        rows=self.campus.units(i)
-        children=defaultdict(list)
-        for r in rows: children[r.parent_id].append(r)
-        out=[]; stack=[unit_id]; seen=set()
-        while stack:
-            cur=stack.pop()
-            if cur in seen: continue
-            seen.add(cur)
-            for r in children.get(cur,[]):
-                if r.kind=='program': out.append(r.id)
-                stack.append(r.id)
-        root=next((r for r in rows if r.id==unit_id),None)
-        if root and root.kind=='program': out.append(root.id)
-        return tuple(dict.fromkeys(out))
+        return projection.descendant_program_ids(self.campus.units(i),unit_id)
     def cohort_ids_for_unit(self,i,unit_id,period_id=None):
         programs=self.descendant_program_ids(i,unit_id)
         if not programs:return ()
@@ -108,8 +95,7 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
 
     def save_immutable_snapshot(self,i,payload,scope_type,scope_id=None,period_id=None,generated_at=None,metric_contract_version=1,private_proof=None):
         generated_at=generated_at or datetime.now(UTC)
-        if metric_contract_version>=4 and not private_proof:
-            raise ValueError('institutional_analytics_v4_proof_required')
+        ensure_archive_proof(metric_contract_version,private_proof)
         stored=dict(payload)
         if private_proof is not None:
             stored['_internal_archive_proof']=private_proof
@@ -231,12 +217,12 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
             target_cohorts=self.cohort_ids_for_unit(i,academic_unit_id,period_id)
         elif offering_id:
             row=self.teaching.offering(i,offering_id)
-            if not row or (period_id and row.academic_period_id!=period_id):return True
+            if projection.peer_view_unverifiable(row,period_id):return True
             target_cohorts=(row.cohort_id,)
             period_id=period_id or row.academic_period_id
         else:
             row=self.campus.active_cohort(i,cohort_id)
-            if not row or (period_id and row.academic_period_id!=period_id):return True
+            if projection.peer_view_unverifiable(row,period_id):return True
             target_cohorts=(cohort_id,)
             period_id=period_id or row.academic_period_id
         if not target_cohorts:return False
@@ -245,23 +231,7 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
         target_size,counts=self.campus.overlap_counts(i,target_cohorts,peers)
         if parent_population is None:
             parent_population=self.distinct_active_students(i,period_id)
-        if type(parent_population) is not int or target_size>parent_population:
-            return True  # incoherent membership: no statistical release
-        for peer_size,intersection in counts:
-            if peer_size>parent_population or intersection>min(target_size,peer_size):
-                return True  # contradictory populations must fail closed
-            if peer_size<3 or intersection==0:
-                continue
-            peer_complement=parent_population-peer_size
-            # A peer whose own release would be blocked by the parent
-            # complement rule cannot be used to derive this difference.
-            if peer_complement not in (0,) and peer_complement<3:
-                continue
-            only_target=target_size-intersection
-            only_peer=peer_size-intersection
-            if (0<only_target<3) or (0<only_peer<3):
-                return True
-        return False
+        return projection.peer_overlap_discloses(parent_population,target_size,counts)
 
     def period_population_overlap(self,i,previous_period_id,current_period_id,academic_unit_id=None):
         """Only return an overlap count to the service, never learner identities.
@@ -290,35 +260,23 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
         # For Phase-15 governed decisions, an event is eligible only if its
         # learner is actively enrolled in the correct institutional cohort.
         # Legacy Lot-27 snapshots retain their original versioned semantics.
-        eligible={c:set() for c in cohort_ids}
-        if governed and cohort_ids:
-            for e in self.campus.active_enrollments(i,cohort_ids):
-                eligible[e.cohort_id].add(e.student_account_id)
+        eligible=projection.eligible_students(cohort_ids,
+            self.campus.active_enrollments(i,cohort_ids) if governed and cohort_ids else ())
         off_cohort={o.id:o.cohort_id for o in offerings}
         enrolled=self.campus.count_active_enrollments(i,cohort_ids)
         sessions=self.teaching.sessions_of(i,ids)
-        valid_sessions=[x for x in sessions if x.state!='cancelled']; completed=sum(x.state=='completed' for x in valid_sessions)
         closed=self.attendance.closed_sessions(i,ids)
         recs=self.attendance.records_of([x.id for x in closed],i if governed else None)
-        if governed:
-            sid_off={x.id:x.offering_id for x in closed}
-            recs=[r for r in recs if r.student_account_id in eligible.get(off_cohort.get(sid_off.get(r.attendance_session_id)),set()) and r.review=='clear']
-        ast=defaultdict(int)
-        attendance_source_trusted=(not governed or all(
-            r.status in ('present','late','absent','justified') for r in recs))
-        for r in recs:ast[r.status]+=1
+        if governed:recs=projection.governed_attendance(recs,closed,off_cohort,eligible)
+        attendance_source_trusted=not governed or projection.attendance_trusted(recs)
         assignments=self.assignments.released(i,ids)
         submissions=self.assignments.submitted(i,[a.id for a in assignments])
-        if governed:
-            a_off={a.id:a.offering_id for a in assignments}
-            submissions=[sub for sub in submissions if sub.student_account_id in
-              eligible.get(off_cohort.get(a_off.get(sub.assignment_id)),set())]
+        if governed:submissions=projection.governed_submissions(submissions,assignments,off_cohort,eligible)
         unique_sub={(x.assignment_id,x.student_account_id) for x in submissions}
-        opportunities=0
         enrollment_by_cohort={c:(len(eligible[c]) if governed else self.campus.cohort_size(c)) for c in cohort_ids}
-        for a in assignments:opportunities+=enrollment_by_cohort.get(off_cohort.get(a.offering_id),0)
+        opportunities=projection.submission_opportunities(assignments,off_cohort,enrollment_by_cohort)
         gbs=self.gradebooks.of_offerings(i,ids)
-        complete=passed=0; student_results=[]; result_accounts=set()
+        student_results=[]
         # Fail closed if any published, tenant-owned gradebook contains an
         # invalid scoring contract or contradictory validated marks.
         result_source_trusted=True
@@ -332,95 +290,39 @@ class SqlAlchemyInstitutionalAnalyticsRepository:
                 # Lot-27/legacy projections retain their prior published
                 # contract; Phase-15 hardening applies only to governed
                 # observatory queries, not historical archived dashboards.
-                legacy_marks=self.gradebooks.validated_marks(g.id)
-                legacy_by=defaultdict(dict)
-                for mark in legacy_marks:legacy_by[mark.student_account_id][mark.component_id]=mark
-                for stu,mm in legacy_by.items():
-                    if not all(c.id in mm for c in comps):continue
-                    if any(mm[c.id].attendance in ('justified_absence','exempt') or mm[c.id].score is None for c in comps):continue
-                    total=0.0
-                    for c in comps:
-                        mark=mm[c.id]
-                        score=0.0 if mark.attendance=='absent' else float(mark.score)
-                        total+=(score/float(c.max_score)*100)*(float(c.weight_percent)/100)
-                    complete+=1;result_accounts.add(stu)
-                    ok=total>=float(g.pass_percent)
-                    passed+=int(ok);student_results.append((stu,total,ok))
+                by=projection.legacy_marks_by_student(self.gradebooks.validated_marks(g.id))
+                student_results+=projection.complete_results(by,comps,g.pass_percent)
                 continue
             # The gradebook is considered unverifiable when its grading
             # contract is corrupted. It is not silently omitted to improve
             # the published pass rate of other students.
-            valid_contract=(isfinite(float(g.pass_percent)) and 0<=g.pass_percent<=100
-                and all(isfinite(float(c.max_score)) and float(c.max_score)>0 and
-                        isfinite(float(c.weight_percent)) and float(c.weight_percent)>0 and
-                        c.institution_id==i and c.gradebook_id==g.id for c in comps)
-                and abs(sum(float(c.weight_percent) for c in comps)-100)<0.01)
-            if not valid_contract:
-                if governed:result_source_trusted=False
+            if not projection.grading_contract_valid(g,comps,i):
+                result_source_trusted=False
                 continue
-            marks=self.gradebooks.validated_marks(g.id,i if governed else None)
-            if governed:
-                marks=[mark for mark in marks if mark.student_account_id in eligible.get(off_cohort.get(g.offering_id),set())]
-            by=defaultdict(dict)
-            contradictory=False
-            components={c.id:c for c in comps}
-            for mark in marks:
-                # Prevent foreign components, duplicated mark rows or invalid
-                # scores from being reinterpreted as a legitimate grade.
-                comp=components.get(mark.component_id)
-                if not comp or mark.institution_id!=i or mark.gradebook_id!=g.id:
-                    contradictory=True;continue
-                if mark.component_id in by[mark.student_account_id]:
-                    contradictory=True;continue
-                if (mark.attendance not in ('present','absent','justified_absence','exempt') or
-                    (mark.attendance=='present' and
-                     (mark.score is None or not isfinite(float(mark.score)) or
-                      not 0<=float(mark.score)<=float(comp.max_score))) or
-                    (mark.attendance=='absent' and mark.score is not None and
-                     (not isfinite(float(mark.score)) or float(mark.score)!=0))):
-                    contradictory=True;continue
-                by[mark.student_account_id][mark.component_id]=mark
-            if contradictory:
-                if governed:result_source_trusted=False
+            marks=self.gradebooks.validated_marks(g.id,i)
+            marks=[mark for mark in marks if mark.student_account_id in eligible.get(off_cohort.get(g.offering_id),set())]
+            by=projection.governed_marks_by_student(marks,comps,i,g.id)
+            if by is None:
+                result_source_trusted=False
                 continue
-            for stu, mm in by.items():
-                if not all(c.id in mm for c in comps):continue
-                if any(mm[c.id].attendance in ('justified_absence','exempt') or mm[c.id].score is None for c in comps):continue
-                total=0.0
-                for c in comps:
-                    mark=mm[c.id];score=0.0 if mark.attendance=='absent' else float(mark.score)
-                    total+=(score/float(c.max_score)*100)*(float(c.weight_percent)/100)
-                complete+=1;result_accounts.add(stu);ok=total>=float(g.pass_percent);passed+=int(ok);student_results.append((stu,total,ok))
+            student_results+=projection.complete_results(by,comps,g.pass_percent)
+        complete=len(student_results); passed=sum(int(ok) for _,_,ok in student_results)
+        result_accounts={stu for stu,_,_ in student_results}
         topics=self.teaching.topics(i,ids)
-        taught=sum(t.state=='taught' for t in topics); topic_total=sum(t.state!='skipped' for t in topics)
-        total_att=sum(ast.values()); present=ast['present']+ast['late']
-        # Internal-only disclosure metadata: repeated sessions or multiple
-        # gradebooks for one student do not create three distinct people.
-        contributors={'attendance.attendance_rate':len({r.student_account_id for r in recs}),
-                      'assignments.submission_rate':len({student for _,student in unique_sub}),
-                      'results.pass_rate':len(result_accounts)} if governed else {}
+        contributors=projection.metric_contributors(recs,unique_sub,result_accounts) if governed else {}
         return {'_source_integrity':{'results.pass_rate':result_source_trusted,
-            'attendance.attendance_rate':attendance_source_trusted},'_metric_contributors':contributors,'institution_id':i,'scope':{'academic_period_id':period_id,'academic_unit_id':academic_unit_id,'cohort_id':cohort_id,'offering_id':offering_id},'population':{'active_enrollments':enrolled,'offerings':len(offerings)},'teaching':{'sessions_total':len(valid_sessions),'sessions_completed':completed,'completion_rate':self.pct(completed,len(valid_sessions)),'topics_total':topic_total,'topics_taught':taught,'syllabus_coverage_rate':self.pct(taught,topic_total)},'attendance':{'records':total_att,'present':ast['present'],'late':ast['late'],'absent':ast['absent'],'justified':ast['justified'],'attendance_rate':self.pct(present,total_att),'absence_rate':self.pct(ast['absent'],total_att)},'assignments':{'assignments':len(assignments),'submission_opportunities':opportunities,'submitted':len(unique_sub),'submission_rate':self.pct(len(unique_sub),opportunities)},'results':{'complete_results':complete,'passed':passed,'pass_rate':self.pct(passed,complete)},'_student_results':student_results}
+            'attendance.attendance_rate':attendance_source_trusted},'_metric_contributors':contributors,'institution_id':i,'scope':{'academic_period_id':period_id,'academic_unit_id':academic_unit_id,'cohort_id':cohort_id,'offering_id':offering_id},'population':{'active_enrollments':enrolled,'offerings':len(offerings)},'teaching':projection.teaching_figures(sessions,topics),'attendance':projection.attendance_figures(recs),'assignments':{'assignments':len(assignments),'submission_opportunities':opportunities,'submitted':len(unique_sub),'submission_rate':self.pct(len(unique_sub),opportunities)},'results':{'complete_results':complete,'passed':passed,'pass_rate':self.pct(passed,complete)},'_student_results':student_results}
 
     def pedagogical_intelligence(self,i,period_id=None,cohort_id=None,offering_id=None,offering_ids=None):
         ids=tuple(offering_ids) if offering_ids is not None else ((offering_id,) if offering_id else self.offering_ids(i,period_id,cohort_id))
-        if not ids:return {'assessment':{'attempts':0,'average_percent':None,'pass_rate':None,'by_bloom':{}},'knowledge_graph':{'published_concepts':0,'published_relations':0,'courses_covered':0}}
+        if not ids:return projection.empty_intelligence()
         courses=tuple({x.course_id for x in self.teaching.offerings(i,ids)})
         bpids=[x.id for x in self.assessments.blueprints_of_courses(courses)]
         aids=[x.id for x in self.assessments.attempts_in_state(bpids,'submitted')]
         results=self.assessments.results_of_attempts(aids)
-        bloom_sum=defaultdict(float); bloom_n=defaultdict(int)
-        for r in results:
-            for k,v in (r.by_bloom or {}).items():
-                if isinstance(v,(int,float)): bloom_sum[k]+=float(v); bloom_n[k]+=1
-        by_bloom={k:round(bloom_sum[k]/bloom_n[k],2) for k in sorted(bloom_sum)}
-        avg=round(sum(r.percent for r in results)/len(results),2) if results else None
-        passed=sum(bool(r.passed) for r in results)
         nodes=self.knowledge.published_concepts(i,courses)
         node_ids=[x.id for x in nodes]
         rels=self.knowledge.published_relations(i,node_ids)
-        return {'assessment':{'attempts':len(results),'average_percent':avg,'pass_rate':self.pct(passed,len(results)),'by_bloom':by_bloom},'knowledge_graph':{'published_concepts':len(nodes),'published_relations':len(rels),'courses_covered':len({x.course_id for x in nodes if x.course_id})}}
-    @staticmethod
-    def pct(n,d):return round(n/d*100,2) if d else None
-    @staticmethod
-    def _empty(i,p,c,o):return {'institution_id':i,'scope':{'academic_period_id':p,'academic_unit_id':None,'cohort_id':c,'offering_id':o},'population':{'active_enrollments':0,'offerings':0},'teaching':{'sessions_total':0,'sessions_completed':0,'completion_rate':None,'topics_total':0,'topics_taught':0,'syllabus_coverage_rate':None},'attendance':{'records':0,'present':0,'late':0,'absent':0,'justified':0,'attendance_rate':None,'absence_rate':None},'assignments':{'assignments':0,'submission_opportunities':0,'submitted':0,'submission_rate':None},'results':{'complete_results':0,'passed':0,'pass_rate':None},'_student_results':[]}
+        return {'assessment':projection.assessment_figures(results),'knowledge_graph':projection.knowledge_figures(nodes,rels)}
+    pct=staticmethod(projection.pct)
+    _empty=staticmethod(projection.empty_snapshot)

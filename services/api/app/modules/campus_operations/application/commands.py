@@ -1,8 +1,7 @@
 """Write side of campus_operations: each command is one transaction."""
 from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
-import base64,hashlib,hmac,json,math,os,time,uuid
-from datetime import timedelta
+import base64,hashlib,hmac,json,os,time,uuid
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
@@ -61,20 +60,9 @@ class CampusOperationsCommands:
   if not off or a not in self.campus.cohort_student_ids(off.cohort_id):raise PermissionError('attendance_enrollment_required')
   if self.delivery:self.delivery.assert_student_eligible(a,i,x.offering_id)
   AttendanceRecord.ensure_not_recorded(self.repo.record(sid,a))
-  risk=0;ev=[]
-  if p.require_device_binding:
-   bound=self.repo.bound_device(i,a)
-   if not bound or bound!=device_id:risk+=70;ev.append('device_binding_failed')
-  if p.require_network_proof:risk+=20;ev.append('legacy_network_proof_untrusted')
-  if p.proximity_mode==ProximityMode.SIGNED_BEACON and not self.queries.verify_proximity(proximity_token,i,sid,x,p):risk+=80;ev.append('signed_proximity_failed')
-  if p.require_location:
-   if None in (latitude,longitude,accuracy_m,p.location_latitude,p.location_longitude):risk+=50;ev.append('location_missing')
-   else:
-    if accuracy_m>p.max_accuracy_meters:risk+=25;ev.append('location_accuracy_low')
-    r=6371000;dlat=math.radians(latitude-p.location_latitude);dlon=math.radians(longitude-p.location_longitude);aa=math.sin(dlat/2)**2+math.cos(math.radians(p.location_latitude))*math.cos(math.radians(latitude))*math.sin(dlon/2)**2;dist=2*r*math.asin(math.sqrt(aa))
-    if dist>p.radius_meters:risk+=70;ev.append(f'outside_radius:{int(dist)}m')
-  risk=min(100,risk);review=AttendanceReview.NEEDS_REVIEW if risk>=40 else AttendanceReview.CLEAR;now=self.now();status=AttendanceStatus.LATE if now>x.opens_at+timedelta(minutes=10) else AttendanceStatus.PRESENT
-  rec=AttendanceRecord(f'ar_{uuid.uuid4().hex}',i,sid,a,status,now,'dynamic_qr',device_id,risk,review,','.join(ev),1,now);self.repo.save_record(rec);self._audit(a,'attendance.scanned','attendance_record',rec.id,{'risk':risk,'review':review.value});return rec
+  found=p.assess_scan(device_id=device_id,bound_device=lambda:self.repo.bound_device(i,a),proximity_verified=lambda:self.queries.verify_proximity(proximity_token,i,sid,x,p),latitude=latitude,longitude=longitude,accuracy_m=accuracy_m)
+  risk=found.risk_score;review=found.review;now=self.now();status=x.arrival_status(now)
+  rec=AttendanceRecord(f'ar_{uuid.uuid4().hex}',i,sid,a,status,now,'dynamic_qr',device_id,risk,review,','.join(found.evidence),1,now);self.repo.save_record(rec);self._audit(a,'attendance.scanned','attendance_record',rec.id,{'risk':risk,'review':review.value});return rec
  @transactional
  def review(self,a,i,sid,student_account_id,status,decision,reason,expected_version):
   x=self.queries.session(i,sid);self.queries.staff(a,i,x.offering_id);r=self.repo.record(sid,student_account_id)

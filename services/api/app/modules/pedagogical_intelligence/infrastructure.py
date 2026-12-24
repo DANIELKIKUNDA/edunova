@@ -1,11 +1,20 @@
 from sqlalchemy import select
-from math import isfinite
-from datetime import timezone
+from datetime import datetime, timezone
 from app.modules.academic_delivery.application.read_ports import AcademicDeliveryReads
 from app.modules.campus_operations.application.read_ports import AttendanceReads
 from app.modules.assessment.application.read_ports import AssessmentReads
 from app.modules.gradebook.application.read_ports import GradebookReads
 from app.modules.campus_operations.application.contracts import AttendanceStatus
+from app.modules.pedagogical_intelligence.domain.evidence import (
+    assessment_candidates, canonical_points, catalog_of, count_score_discrepancies,
+    ensure_blueprint_binding_unchanged, ensure_blueprint_in_course, ensure_curriculum_link,
+    ensure_question_in_course, ensure_question_mapping_unchanged, latest_graded_attempts,
+    must_suppress_reconciliation, objective_evidence, objective_progression, offering_evidence,
+    presented_question_ids, reconciliation_report, referenced_attempt_ids,
+    # Re-exported under their former names for existing callers.
+    mapping_timing as _mapping_timing, question_result_rows as _question_result_rows,  # noqa: F401
+    valid_graded_result as _valid_graded_result,  # noqa: F401
+)
 
 class SqlPedagogicalEvidenceRepository:
     """Read-only canonical evidence projection. Never derives student diagnoses."""
@@ -14,83 +23,21 @@ class SqlPedagogicalEvidenceRepository:
         self.sf=sf; self.delivery=delivery; self.attendance=attendance
         self.assessments=assessments; self.gradebooks=gradebooks
     def offering_signal(self, institution_id: str, offering_id: str, allowed_accounts=None):
-        """Aggregate only canonical results for the active offering cohort.
-
-        A result for a withdrawn student, another course or a duplicate student
-        registration must not manufacture evidence about this teaching group.
-        Missing attendance records are *unknown*, not automatically present.
-        """
+        """Aggregate only canonical results for the active offering cohort."""
         with self.sf() as s:
             link=self.delivery.offering_link(institution_id,offering_id)
-            if not link: raise ValueError('pedintel_offering_curriculum_link_required')
+            ensure_curriculum_link(link)
             published=self.delivery.results_of_offering(institution_id,offering_id,
                                                         link.curriculum_course_id,allowed_accounts)
-            # The canonical result is unique per course registration, not per
-            # student: ambiguous repeat registrations are NOT two learners.
-            grouped={}
-            for r in published:
-                grouped.setdefault(r.student_account_id,[]).append(r)
-            # Two different institutional accounts may point at the same student
-            # record after a merge/import error. They must NOT become two learners.
-            # Both conflicting records are excluded until the SIS resolves the link.
-            student_accounts = {}
-            for rows in grouped.values():
-                for row in rows:
-                    if row.student_id:
-                        student_accounts.setdefault(row.student_id, set()).add(row.student_account_id)
-            ambiguous_students = {sid for sid, accounts in student_accounts.items() if len(accounts) != 1}
-            results=[]
-            for group in grouped.values():
-                if len(group)!=1: continue  # repeated registrations fail closed
-                row=group[0]
-                if not row.student_id or row.student_id in ambiguous_students: continue
-                try:
-                    score=float(row.percent)
-                except (ValueError,TypeError,OverflowError):
-                    continue
-                if not isfinite(score) or not 0<=score<=100: continue
-                results.append(row)
             closed=self.attendance.closed_session_ids(institution_id,offering_id)
             attendance=self.attendance.records(institution_id,closed,allowed_accounts)
-            learners=(set(allowed_accounts) if allowed_accounts is not None else
-                      {r.student_account_id for r in results}|{r.student_account_id for r in attendance})
-            assessed=len(results)
-            mean=sum(float(r.percent) for r in results)/assessed if assessed else None
-            failures=sum(not bool(r.passed) for r in results)
-            attended=sum(r.status in {AttendanceStatus.PRESENT.value,AttendanceStatus.LATE.value} for r in attendance)
-            # No attendance-rate claim from partially recorded closed sessions.
-            expected=len(closed)*len(learners)
-            trusted_attendance=all(r.status in {x.value for x in AttendanceStatus}
-                                   and r.review in {'clear','confirmed'} for r in attendance)
-            # Even though the production table has a unique constraint, verify
-            # the actual roster × closed-session matrix before claiming coverage.
-            pairs={(r.attendance_session_id,r.student_account_id) for r in attendance}
-            attendance_complete=(bool(expected) and len(attendance)==expected
-                                 and len(pairs)==expected and trusted_attendance)
-            rate=100*attended/expected if attendance_complete else None
-            # Evidence digest must change when an underlying grade or review
-            # changes, even if a stale upstream evidence_hash was not refreshed.
-            # Identity material stays inside the digest; never expose individual IDs.
-            raw_evidence=[f'result:{r.id}:{r.student_id}:{r.student_account_id}:'
-                          f'{r.course_registration_id}:{r.evidence_hash}:{float(r.percent):.12g}:'
-                          f'{int(r.passed)}' for r in results]
-            raw_evidence += [f'attendance:{r.id}:{r.attendance_session_id}:'
-                             f'{r.student_account_id}:{r.status}:{r.review}:{r.risk_score}'
-                             for r in attendance]
-            evidence_hash=sha256('|'.join(sorted(raw_evidence)).encode()).hexdigest() if raw_evidence else None
-            return {
-                'objective_id':link.curriculum_course_id,'learner_count':len(learners),'assessed_count':assessed,
-                'mean_score':mean,'failure_count':failures,'attendance_rate':rate,
-                'published_result_count':assessed,'closed_attendance_sessions':len(closed),
-                'attendance_record_count':len(attendance), 'attendance_complete':attendance_complete,
-                'evidence':({'evidence_count':len(raw_evidence),'evidence_hash':evidence_hash},),
-                'curriculum_course_id':link.curriculum_course_id,
-            }
+            return offering_evidence(
+                link.curriculum_course_id,published,closed,attendance,allowed_accounts,
+                known_statuses={x.value for x in AttendanceStatus},
+                attended_statuses={AttendanceStatus.PRESENT.value,AttendanceStatus.LATE.value})
 
 from sqlalchemy import String, DateTime, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
-from datetime import datetime, timezone
-from hashlib import sha256
 from app.shared.infrastructure.database import Base
 from app.modules.assessment.application.contracts import verified_auto_sum, verified_snapshot_auto_sum
 
@@ -120,202 +67,6 @@ class PedagogicalBlueprintOfferingRow(Base):
     curriculum_course_id:Mapped[str]=mapped_column(String(64),index=True)
     created_at:Mapped[object]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
-def _question_result_rows(raw, allowed_questions, canonical_points=None):
-    """Only canonical, unique, numerically valid questions from the graded attempt.
-
-    Never trust result JSON alone to prove that a question was presented to the learner.
-    Duplicate question IDs invalidate *all* entries for that question in the result.
-    When provided, the canonical question catalog must confirm course and point value.
-    """
-    if not isinstance(raw, list) or not isinstance(allowed_questions, (list, tuple)):
-        return ()
-    if not all(isinstance(qid, str) for qid in allowed_questions):
-        return ()
-    allowed = set(allowed_questions)
-    if len(allowed) != len(allowed_questions):
-        return ()  # corrupted repeated question IDs in the canonical attempt
-    counts = {}
-    for row in raw:
-        if isinstance(row, dict) and isinstance(row.get('question_id'), str):
-            qid = row['question_id']
-            counts[qid] = counts.get(qid, 0) + 1
-    valid = []
-    for row in raw:
-        if not isinstance(row, dict):
-            continue
-        qid = row.get('question_id')
-        if not isinstance(qid, str) or qid not in allowed or counts.get(qid) != 1:
-            continue
-        possible, earned = row.get('possible'), row.get('earned')
-        if (isinstance(possible, bool) or isinstance(earned, bool)
-                or not isinstance(possible, (int, float)) or not isinstance(earned, (int, float))):
-            continue
-        possible, earned = float(possible), float(earned)
-        if not (isfinite(possible) and isfinite(earned) and possible > 0 and 0 <= earned <= possible):
-            continue
-        if canonical_points is not None:
-            point_value = canonical_points.get(qid)
-            if (isinstance(point_value, bool) or not isinstance(point_value, (int, float))
-                    or not isfinite(point_value) or point_value <= 0 or possible != point_value):
-                continue
-        # If a canonical grading verdict is present, it cannot contradict the
-        # numerical score. Older results without `correct` remain readable.
-        if 'correct' in row and (not isinstance(row['correct'], bool)
-                                 or (row['correct'] and earned != possible)
-                                 or (not row['correct'] and earned != 0)):
-            continue
-        valid.append((qid, earned, possible))
-    return tuple(valid)
-
-def _evidence_integrity(result, attempt, catalog, curriculum_course_id, pass_percent):
-    """Return trusted score detail or explicitly unverified legacy detail.
-
-    v1 must cover the ENTIRE graded attempt and exactly match its official
-    totals, not merely the objective-mapped questions. v0 may support cautious
-    historical teaching signals but never a claim of full reconciliation.
-    Unknown future contracts fail closed until an implementation supports them.
-    """
-    version = getattr(result, 'grading_contract_version', 0)
-    if type(version) is not int:
-        return 'invalid'
-    if version == 0:
-        return 'legacy_unverified'
-    if version == 2 and verified_snapshot_auto_sum(result, attempt, curriculum_course_id)[0]:
-        return 'verified_snapshot_v2'
-    if version == 1 and verified_auto_sum(
-        result, attempt, catalog, curriculum_course_id, pass_percent
-    ):
-        return 'verified_auto_sum'
-    return 'invalid'
-
-
-def _catalog_for_attempts(assessments, attempts):
-    ids = {qid for attempt in attempts if isinstance(attempt.question_ids, (list, tuple))
-           for qid in attempt.question_ids if isinstance(qid, str)}
-    if not ids:
-        return {}
-    rows = assessments.questions(ids)
-    return {q.id: (q.course_id, q.points) for q in rows}
-
-
-def _quality_label(types, enough_group):
-    if not enough_group:
-        return 'suppressed'
-    if types == {'verified_auto_sum'}:
-        return 'verified_auto_sum'
-    if types == {'verified_snapshot_v2'}:
-        return 'verified_snapshot_v2'
-    if types == {'verified_auto_sum', 'verified_snapshot_v2'}:
-        return 'mixed_verified_contracts'
-    if types == {'legacy_unverified'}:
-        return 'legacy_unverified'
-    if 'legacy_unverified' in types and types.issubset(
-        {'verified_auto_sum', 'verified_snapshot_v2', 'legacy_unverified'}):
-        return 'mixed_verified_and_legacy'
-    return 'no_evidence'
-
-
-
-def _mapping_timing(mapping, attempt):
-    """Objective association provenance is distinct from score integrity.
-
-    An objective mapped after an attempt was submitted is retrospective
-    teaching metadata, not proof of the objective displayed at assessment time.
-    """
-    created = _utc_stamp(mapping.created_at)
-    started = _utc_stamp(attempt.started_at)
-    submitted = _utc_stamp(attempt.submitted_at)
-    if created is None or started is None or submitted is None:
-        return 'unknown'
-    if created <= started:
-        return 'mapped_before_attempt'
-    if created <= submitted:
-        return 'mapped_during_attempt'
-    return 'retrospective_mapping'
-
-
-def _mapping_provenance_label(values, has_evidence):
-    if not has_evidence:
-        return 'no_evidence'
-    if 'retrospective_mapping' in values:
-        return 'contains_retrospective_mapping'
-    if 'unknown' in values or not values:
-        return 'unknown'
-    if values == {'mapped_before_attempt'}:
-        return 'mapped_before_attempt'
-    return 'mapped_at_or_before_submission'
-
-
-def _utc_stamp(stamp):
-    """Normalize PostgreSQL/SQLite datetimes without depending on SQL row order."""
-    if stamp is None or not hasattr(stamp, 'tzinfo'):
-        return None
-    if stamp.tzinfo is None:
-        return stamp.replace(tzinfo=timezone.utc)
-    return stamp.astimezone(timezone.utc)
-
-
-def _valid_graded_result(result):
-    """Reject impossible top-level grading totals before using answer details.
-
-    Historical answer JSON is not necessarily a full per-attempt breakdown; its
-    totals cannot be assumed to equal the official grade. The official totals,
-    however, must be internally coherent and finite to support an analysis.
-    """
-    earned, possible, percent, passed = (result.earned, result.possible,
-                                          result.percent, result.passed)
-    if any(isinstance(v, bool) or not isinstance(v, (int, float))
-           or not isfinite(v) for v in (earned, possible, percent)):
-        return False
-    if possible <= 0 or earned < 0 or earned > possible or not 0 <= percent <= 100:
-        return False
-    if passed not in (0, 1) or isinstance(passed, bool):
-        return False
-    # The score may be an integer rounded from fractional points. Allow a
-    # point of rounding tolerance, not a contradictory percentage.
-    return abs(percent - 100 * earned / possible) <= 1.0
-
-
-def _valid_graded_attempt(attempt):
-    started = _utc_stamp(attempt.started_at)
-    submitted = _utc_stamp(attempt.submitted_at)
-    # A grade without a submission, or submitted before the attempt began,
-    # cannot become canonical pedagogical evidence.
-    return bool(started is not None and submitted is not None and submitted >= started)
-
-
-def _latest_graded_attempts(attempts):
-    """Select one *latest-started* graded attempt per account and blueprint.
-
-    A new retake supersedes the old one even when its submission timestamp is
-    missing or corrupted. Validate the winning attempt *after* selection so a
-    compromised retake cannot silently resurrect an obsolete grade.
-    """
-    latest = {}
-    for attempt in attempts:
-        started = _utc_stamp(attempt.started_at)
-        if started is None:
-            continue
-        submitted = _utc_stamp(attempt.submitted_at)
-        key = (attempt.account_id, attempt.blueprint_id)
-        order = (started, submitted or started, attempt.id)
-        if key not in latest or order > latest[key][0]:
-            latest[key] = (order, attempt)
-    return tuple(item[1] for item in latest.values())
-
-
-def _canonical_question_points(assessments, institution_id, curriculum_course_id, question_mappings):
-    """Validate the question's current canonical course and point value.
-
-    Binding metadata alone cannot authorize an outdated or cross-course question.
-    """
-    ids = set(question_mappings)
-    if not ids:
-        return {}
-    rows = assessments.questions(ids, curriculum_course_id)
-    return {row.id: row.points for row in rows if isinstance(row.points, int) and row.points > 0}
-
-
 class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
     def upsert_objective(self,institution_id,curriculum_course_id,objective_id,title):
         from uuid import uuid4
@@ -329,25 +80,27 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
             obj=s.scalar(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==curriculum_course_id,PedagogicalObjectiveRow.objective_id==objective_id))
             q=self.assessments.question(question_id)
             if not obj: raise ValueError('pedintel_objective_not_found')
-            if not q or q.course_id!=curriculum_course_id: raise ValueError('pedintel_question_course_mismatch')
+            ensure_question_in_course(q,curriculum_course_id)
+            values=dict(question_id=question_id,institution_id=institution_id,curriculum_course_id=curriculum_course_id,objective_id=objective_id)
             old=s.get(PedagogicalQuestionObjectiveRow,question_id)
-            if old and (old.institution_id!=institution_id or old.curriculum_course_id!=curriculum_course_id or old.objective_id!=objective_id): raise ValueError('pedintel_question_mapping_conflict')
-            if old: return  # idempotent; an existing mapping must never be updated
-            self._insert_immutable(s,PedagogicalQuestionObjectiveRow,'question_id',question_id,
-                                   dict(question_id=question_id,institution_id=institution_id,curriculum_course_id=curriculum_course_id,objective_id=objective_id),
-                                   'pedintel_question_mapping_conflict')
+            if old:
+                ensure_question_mapping_unchanged(old,values)
+                return  # idempotent; an existing mapping must never be updated
+            self._insert_immutable(s,PedagogicalQuestionObjectiveRow,'question_id',question_id,values,
+                                   ensure_question_mapping_unchanged)
     def bind_blueprint(self,institution_id,offering_id,curriculum_course_id,blueprint_id):
         with self.sf() as s:
             b=self.assessments.blueprint(blueprint_id)
-            if not b or b.course_id!=curriculum_course_id: raise ValueError('pedintel_blueprint_course_mismatch')
+            ensure_blueprint_in_course(b,curriculum_course_id)
+            values=dict(blueprint_id=blueprint_id,institution_id=institution_id,offering_id=offering_id,curriculum_course_id=curriculum_course_id)
             old=s.get(PedagogicalBlueprintOfferingRow,blueprint_id)
-            if old and (old.institution_id!=institution_id or old.offering_id!=offering_id or old.curriculum_course_id!=curriculum_course_id): raise ValueError('pedintel_blueprint_binding_conflict')
-            if old: return
-            self._insert_immutable(s,PedagogicalBlueprintOfferingRow,'blueprint_id',blueprint_id,
-                                   dict(blueprint_id=blueprint_id,institution_id=institution_id,offering_id=offering_id,curriculum_course_id=curriculum_course_id),
-                                   'pedintel_blueprint_binding_conflict')
+            if old:
+                ensure_blueprint_binding_unchanged(old,values)
+                return
+            self._insert_immutable(s,PedagogicalBlueprintOfferingRow,'blueprint_id',blueprint_id,values,
+                                   ensure_blueprint_binding_unchanged)
     @staticmethod
-    def _insert_immutable(s, model, key_column, key, values, conflict_error):
+    def _insert_immutable(s, model, key_column, key, values, ensure_unchanged):
         """Atomic insert-if-absent + verification; a simultaneous writer never gets overwritten."""
         dialect=s.get_bind().dialect.name
         if dialect=='postgresql':
@@ -361,132 +114,39 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
         else:
             raise RuntimeError('pedintel_unsupported_atomic_mapping_dialect')
         persisted=s.get(model,key)
-        if not persisted or any(getattr(persisted, field)!=value for field,value in values.items()):
-            raise ValueError(conflict_error)
+        ensure_unchanged(persisted,values)
         s.commit()
+    def _graded_evidence(self,s,institution_id,offering_id,allowed_accounts):
+        """Read, in the caller's session, everything the objective aggregates are computed from."""
+        link=self.delivery.offering_link(institution_id,offering_id)
+        ensure_curriculum_link(link)
+        course=link.curriculum_course_id
+        objs=s.scalars(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==course)).all()
+        binds=s.scalars(select(PedagogicalBlueprintOfferingRow).where(PedagogicalBlueprintOfferingRow.institution_id==institution_id,PedagogicalBlueprintOfferingRow.offering_id==offering_id,PedagogicalBlueprintOfferingRow.curriculum_course_id==course)).all()
+        real_blueprints=self.assessments.blueprints({x.blueprint_id for x in binds},course)
+        blueprint_ids={b.id for b in real_blueprints}
+        blueprint_pass={b.id:b.pass_percent for b in real_blueprints}
+        attempts=latest_graded_attempts(self.assessments.graded_attempts(blueprint_ids,allowed_accounts))
+        results=self.assessments.results_of_attempts({a.id for a in attempts})
+        ids=presented_question_ids(attempts)
+        catalog=catalog_of(self.assessments.questions(ids)) if ids else {}
+        maps=s.scalars(select(PedagogicalQuestionObjectiveRow).where(PedagogicalQuestionObjectiveRow.institution_id==institution_id,PedagogicalQuestionObjectiveRow.curriculum_course_id==course)).all()
+        mapped={m.question_id for m in maps}
+        points=canonical_points(self.assessments.questions(mapped,course)) if mapped else {}
+        return objs,results,attempts,catalog,blueprint_pass,maps,points,course
     def objective_signals(self,institution_id,offering_id,allowed_accounts=None):
         with self.sf() as s:
-            link=self.delivery.offering_link(institution_id,offering_id)
-            if not link: raise ValueError('pedintel_offering_curriculum_link_required')
-            objs=s.scalars(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
-            binds=s.scalars(select(PedagogicalBlueprintOfferingRow).where(PedagogicalBlueprintOfferingRow.institution_id==institution_id,PedagogicalBlueprintOfferingRow.offering_id==offering_id,PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()
-            blueprint_ids={x.blueprint_id for x in binds}
-            real_blueprints=self.assessments.blueprints(blueprint_ids,link.curriculum_course_id)
-            blueprint_ids={b.id for b in real_blueprints}
-            blueprint_pass={b.id:b.pass_percent for b in real_blueprints}
-            attempts=_latest_graded_attempts(self.assessments.graded_attempts(blueprint_ids,allowed_accounts))
-            attempt_ids={a.id for a in attempts}; by_attempt={a.id:a for a in attempts}
-            results=self.assessments.results_of_attempts(attempt_ids)
-            catalog=_catalog_for_attempts(self.assessments,attempts)
-            maps=s.scalars(select(PedagogicalQuestionObjectiveRow).where(PedagogicalQuestionObjectiveRow.institution_id==institution_id,PedagogicalQuestionObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
-            qmap={m.question_id:m.objective_id for m in maps};
-            mapping_by_question={m.question_id:m for m in maps};
-            points=_canonical_question_points(self.assessments,institution_id,link.curriculum_course_id,qmap)
-            per={o.objective_id:{} for o in objs}; evidence={o.objective_id:[] for o in objs}
-            quality={o.objective_id:set() for o in objs}
-            mapping_quality={o.objective_id:set() for o in objs}
-            for r in results:
-                attempt=by_attempt.get(r.attempt_id)
-                if not attempt or not _valid_graded_attempt(attempt) or not _valid_graded_result(r): continue
-                # A "graded" row without a submission timestamp is not a
-                # completed assessment. Do not resurrect an older retake.
-                integrity=_evidence_integrity(r,attempt,catalog,link.curriculum_course_id,
-                                              blueprint_pass[attempt.blueprint_id])
-                if integrity=='invalid': continue
-                # v2 uses the recorded grading-time point values; v0/v1
-                # deliberately keep their stricter mutable-catalog constraints.
-                row_points=(verified_snapshot_auto_sum(r,attempt,link.curriculum_course_id)[1]
-                            if integrity=='verified_snapshot_v2' else points)
-                for qid,earned,possible in _question_result_rows(r.questions,attempt.question_ids,row_points):
-                    if qid not in row_points: continue
-                    oid=qmap.get(qid)
-                    if oid not in per: continue
-                    bucket=per[oid].setdefault(attempt.account_id,[0.0,0.0]);bucket[0]+=earned;bucket[1]+=possible
-                    quality[oid].add(integrity)
-                    mapping_quality[oid].add(_mapping_timing(mapping_by_question[qid],attempt))
-                    evidence[oid].append(f'assessment:{r.attempt_id}:{qid}:{earned:g}/{possible:g}')
-            out=[]
-            for o in objs:
-                learner_scores=[100*earned/possible for earned,possible in per[o.objective_id].values() if possible>0]
-                assessed=len(learner_scores); mean=sum(learner_scores)/assessed if assessed else None; failures=sum(v<60 for v in learner_scores)
-                raw=sorted(evidence[o.objective_id]); digest=sha256('|'.join(raw).encode()).hexdigest() if raw else None
-                # Minimum aggregate cell size: one or two learners must not reveal
-                # their grades, failures or even an attempt-derived evidence hash.
-                enough_group = assessed >= 3
-                out.append({'objective_id':o.objective_id,'objective_title':o.title,
-                            'learner_count':len(allowed_accounts) if allowed_accounts is not None else assessed,
-                            'assessed_count':assessed,'mean_score':mean if enough_group else None,
-                            'failure_count':failures if enough_group else 0,'attendance_rate':None,
-                            'question_evidence_count':len(raw) if enough_group else None,
-                            'evidence_hash':digest if enough_group else None,
-                            'aggregate_suppressed':not enough_group,
-                            'evidence_integrity':_quality_label(quality[o.objective_id],enough_group),
-                            'mapping_provenance':(_mapping_provenance_label(mapping_quality[o.objective_id],bool(raw)) if enough_group else 'suppressed')})
-            return tuple(out)
+            evidence=self._graded_evidence(s,institution_id,offering_id,allowed_accounts)
+            return objective_evidence(*evidence,allowed_accounts,
+                                      verified_auto_sum=verified_auto_sum,
+                                      verified_snapshot_auto_sum=verified_snapshot_auto_sum)
     def objective_trends(self,institution_id,offering_id,allowed_accounts=None):
         """Assessment-by-assessment objective evidence; aggregate only, no learner profiling."""
         with self.sf() as s:
-            link=self.delivery.offering_link(institution_id,offering_id)
-            if not link: raise ValueError('pedintel_offering_curriculum_link_required')
-            objs=s.scalars(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
-            binds=s.scalars(select(PedagogicalBlueprintOfferingRow).where(PedagogicalBlueprintOfferingRow.institution_id==institution_id,PedagogicalBlueprintOfferingRow.offering_id==offering_id,PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()
-            blueprint_ids={x.blueprint_id for x in binds}
-            real_blueprints=self.assessments.blueprints(blueprint_ids,link.curriculum_course_id)
-            blueprint_ids={b.id for b in real_blueprints}
-            blueprint_pass={b.id:b.pass_percent for b in real_blueprints}
-            attempts=_latest_graded_attempts(self.assessments.graded_attempts(blueprint_ids,allowed_accounts))
-            amap={a.id:a for a in attempts}; attempt_ids=set(amap)
-            results=self.assessments.results_of_attempts(attempt_ids)
-            catalog=_catalog_for_attempts(self.assessments,attempts)
-            maps=s.scalars(select(PedagogicalQuestionObjectiveRow).where(PedagogicalQuestionObjectiveRow.institution_id==institution_id,PedagogicalQuestionObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
-            qmap={m.question_id:m.objective_id for m in maps};
-            mapping_by_question={m.question_id:m for m in maps};
-            points=_canonical_question_points(self.assessments,institution_id,link.curriculum_course_id,qmap)
-            titles={o.objective_id:o.title for o in objs}
-            # period = blueprint: objective scores are aggregated per learner first, then across learners.
-            periods={}
-            period_quality={}
-            period_mapping_quality={}
-            missed={}
-            missed_quality={}
-            missed_mapping_quality={}
-            for r in results:
-                a=amap.get(r.attempt_id)
-                if not a or not _valid_graded_attempt(a) or not _valid_graded_result(r): continue
-                integrity=_evidence_integrity(r,a,catalog,link.curriculum_course_id,
-                                              blueprint_pass[a.blueprint_id])
-                if integrity=='invalid': continue
-                key=a.blueprint_id; per=periods.setdefault(key,{})
-                row_points=(verified_snapshot_auto_sum(r,a,link.curriculum_course_id)[1]
-                            if integrity=='verified_snapshot_v2' else points)
-                for qid,earned,possible in _question_result_rows(r.questions,a.question_ids,row_points):
-                    if qid not in row_points: continue
-                    oid=qmap.get(qid)
-                    if oid not in titles: continue
-                    learner=per.setdefault(oid,{}).setdefault(a.account_id,[0.0,0.0]); learner[0]+=earned;learner[1]+=possible
-                    period_quality.setdefault((key,oid),set()).add(integrity)
-                    timing=_mapping_timing(mapping_by_question[qid],a)
-                    period_mapping_quality.setdefault((key,oid),set()).add(timing)
-                    if earned < possible:
-                        missed.setdefault((oid,qid),set()).add(a.account_id)
-                        missed_quality.setdefault((oid,qid),set()).add(integrity)
-                        missed_mapping_quality.setdefault((oid,qid),set()).add(timing)
-            timeline=[]
-            for blueprint_id,odata in periods.items():
-                for oid,learners in odata.items():
-                    scores=[100*e/p for e,p in learners.values() if p>0]
-                    if len(scores)<3: continue  # prevent small-cell grade disclosure
-                    timeline.append({'blueprint_id':blueprint_id,'objective_id':oid,'objective_title':titles[oid],'assessed_count':len(scores),'mean_score':sum(scores)/len(scores),'failure_count':sum(v<60 for v in scores),
-                                     'evidence_integrity':_quality_label(period_quality.get((blueprint_id,oid),set()),True),
-                                     'mapping_provenance':_mapping_provenance_label(period_mapping_quality.get((blueprint_id,oid),set()),True)})
-            # A recurrent error is reported only as a group-level missed-question signal with >=3 distinct learners.
-            misconceptions=[]
-            for (oid,qid),learners in missed.items():
-                if len(learners)>=3:
-                    misconceptions.append({'objective_id':oid,'objective_title':titles[oid],'question_id':qid,'affected_learner_count':len(learners),'interpretation':'recurrent_incorrect_response','diagnosis':False,
-                                          'evidence_integrity':_quality_label(missed_quality.get((oid,qid),set()),True),
-                                          'mapping_provenance':_mapping_provenance_label(missed_mapping_quality.get((oid,qid),set()),True)})
-            return {'timeline':tuple(sorted(timeline,key=lambda x:(x['objective_id'],x['blueprint_id']))),'recurrent_errors':tuple(sorted(misconceptions,key=lambda x:(x['objective_id'],-x['affected_learner_count'],x['question_id'])))}
+            evidence=self._graded_evidence(s,institution_id,offering_id,allowed_accounts)
+            return objective_progression(*evidence,
+                                         verified_auto_sum=verified_auto_sum,
+                                         verified_snapshot_auto_sum=verified_snapshot_auto_sum)
 
     def gradebook_assessment_reconciliation(self, institution_id, offering_id, allowed_accounts=None):
         """Read-only corroboration of *candidate* assessment references in a published gradebook.
@@ -496,71 +156,35 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
         Never return individual marks or identities; suppress groups of <3.
         """
         from app.modules.gradebook.application.contracts import GradebookState, ComponentKind
-        base = {'scope': 'published_gradebook_assessment_candidates',
-                'offering_id': offering_id, 'authoritative_source_link': False,
-                'official_grade_modified': False,
-                'limitations': (
-                    'Gradebook mark source_ref is staff-editable and not an authenticated grade publication link.',
-                    'A matching candidate score does not certify the gradebook, transcript or jury decision.',
-                    'Only existing auto-graded v2 snapshots are corroborated; manual/legacy evidence needs separate review.',
-                )}
         with self.sf() as s:
             link=self.delivery.offering_link(institution_id,offering_id)
-            if not link: raise ValueError('pedintel_offering_curriculum_link_required')
+            ensure_curriculum_link(link)
             g=self.gradebooks.of_offering(institution_id,offering_id)
             if not g or g.state != GradebookState.PUBLISHED.value:
-                return {**base,'status':'no_published_gradebook','candidate_count':None,
-                        'score_discrepancies':None}
+                return reconciliation_report(offering_id,'no_published_gradebook')
             comps=self.gradebooks.components(institution_id,g.id,
                 [ComponentKind.TEST.value,ComponentKind.EXAM.value])
             component_map={c.id:c for c in comps}
             if not component_map or allowed_accounts is not None and not allowed_accounts:
-                return {**base,'status':'no_candidate_links','candidate_count':None,
-                        'score_discrepancies':None}
+                return reconciliation_report(offering_id,'no_candidate_links')
             marks=self.gradebooks.marks(institution_id,g.id,list(component_map),allowed_accounts)
-            candidate=[m for m in marks if isinstance(m.source_ref,str) and m.source_ref.startswith('assessment:')]
+            candidate=assessment_candidates(marks)
             if not candidate:
-                return {**base,'status':'no_candidate_links','candidate_count':None,
-                        'score_discrepancies':None}
-            # Suppress before querying referenced attempts. Both small cohort and
-            # reused one-student references must not become a learner-level oracle.
-            if (allowed_accounts is None or len(allowed_accounts)<3 or
-                len({m.student_account_id for m in candidate})<3):
-                return {**base,'status':'suppressed','candidate_count':None,
-                        'score_discrepancies':None}
-            ref_ids={m.source_ref[len('assessment:'):] for m in candidate
-                     if len(m.source_ref)>len('assessment:')}
+                return reconciliation_report(offering_id,'no_candidate_links')
+            # Suppress before querying referenced attempts.
+            if must_suppress_reconciliation(allowed_accounts,candidate):
+                return reconciliation_report(offering_id,'suppressed')
+            ref_ids=referenced_attempt_ids(candidate)
             attempts={a.id:a for a in self.assessments.attempts(ref_ids)}
             results={r.attempt_id:r for r in self.assessments.results_of_attempts(ref_ids)}
             binds={b.blueprint_id for b in s.scalars(select(PedagogicalBlueprintOfferingRow).where(
                 PedagogicalBlueprintOfferingRow.institution_id==institution_id,
                 PedagogicalBlueprintOfferingRow.offering_id==offering_id,
                 PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()}
-            blueprints={b.id:b for b in self.assessments.blueprints(binds,link.curriculum_course_id)}
-            seen=set(); discrepancies=0
-            for mark in candidate:
-                aid=mark.source_ref[len('assessment:'):]
-                a=attempts.get(aid); r=results.get(aid); c=component_map[mark.component_id]
-                # Prevent copying the same attempt into multiple exam components.
-                unique=(mark.student_account_id,aid)
-                duplicate=unique in seen
-                seen.add(unique)
-                trustworthy=(not duplicate and a is not None and r is not None
-                    and mark.state=='validated' and mark.attendance=='present'
-                    and a.state=='graded' and a.account_id==mark.student_account_id
-                    and a.blueprint_id in blueprints and _valid_graded_attempt(a)
-                    and _valid_graded_result(r)
-                    and type(getattr(r,'grading_contract_version',None)) is int
-                    and r.grading_contract_version==2
-                    and verified_snapshot_auto_sum(r,a,link.curriculum_course_id)[0])
-                score=getattr(mark,'score',None)
-                max_score=c.max_score
-                if (not trustworthy or isinstance(score,bool) or isinstance(max_score,bool)
-                    or not isinstance(score,(float,int)) or not isinstance(max_score,(float,int))
-                    or not isfinite(score) or not isfinite(max_score) or max_score<=0
-                    or score<0 or score>max_score
-                    or abs(100*score/max_score - 100*r.earned/r.possible)>0.51):
-                    discrepancies+=1
-            return {**base,
-                'status':'candidate_scores_consistent' if not discrepancies else 'manual_review_required',
-                'candidate_count':len(candidate),'score_discrepancies':discrepancies}
+            blueprint_ids={b.id for b in self.assessments.blueprints(binds,link.curriculum_course_id)}
+            discrepancies=count_score_discrepancies(
+                candidate,component_map,attempts,results,blueprint_ids,link.curriculum_course_id,
+                verified_snapshot_auto_sum=verified_snapshot_auto_sum)
+            return reconciliation_report(
+                offering_id,'candidate_scores_consistent' if not discrepancies else 'manual_review_required',
+                len(candidate),discrepancies)
