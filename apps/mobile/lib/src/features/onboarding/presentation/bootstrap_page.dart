@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
+import '../../../shared/presentation/widgets/brand.dart';
 
 class BootstrapPage extends ConsumerWidget {
   const BootstrapPage({super.key});
@@ -86,7 +87,7 @@ class _AuthorizedBootstrap extends ConsumerWidget {
                 children: [
                   const Icon(Icons.error_outline_rounded, size: 52),
                   const SizedBox(height: 16),
-                  const Text('Impossible d’ouvrir les données locales.', style: TextStyle(fontWeight: FontWeight.w800)),
+                  const Text('Impossible d’ouvrir tes données.', style: TextStyle(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   const Text('Ferme puis rouvre EduNova. Si le problème continue, reconnecte-toi.', textAlign: TextAlign.center),
                   const SizedBox(height: 16),
@@ -107,17 +108,16 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image(image: AssetImage('assets/branding/edunova_logo_official.png'), width: 132, height: 132, fit: BoxFit.contain),
-            SizedBox(height: 10),
-            Text('From Volcano Tech', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            SizedBox(height: 14),
-            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-          ],
-        ),
+      body: SafeArea(
+        child: Column(children: [
+          Spacer(),
+          Appear(child: BrandHeader(size: 128)),
+          SizedBox(height: 28),
+          SizedBox(width: 140, child: LinearProgressIndicator(minHeight: 4, borderRadius: BorderRadius.all(Radius.circular(8)))),
+          Spacer(),
+          BrandSignature(),
+          SizedBox(height: 18),
+        ]),
       ),
     );
   }

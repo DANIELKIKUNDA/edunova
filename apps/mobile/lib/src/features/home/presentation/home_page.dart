@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../shared/presentation/widgets/brand.dart';
 import '../../../shared/presentation/widgets/premium_surface.dart';
 import '../../analytics/domain/analytics.dart';
 import '../../study_plan/domain/study_plan.dart';
@@ -29,6 +30,9 @@ class HomePage extends ConsumerWidget {
     final goal = prefs?.dailyGoalMinutes ?? 30;
     final goalProgress = goal <= 0 ? 0.0 : (activeToday / goal).clamp(0, 1).toDouble();
     final followed = courses.where((c) => c.followed).toList();
+    final documents = ref.watch(personalDocumentsProvider).valueOrNull;
+    // A student who has added nothing yet gets one clear first step.
+    final isNew = documents != null && documents.isEmpty && followed.isEmpty && events.isEmpty && plan.isEmpty;
     final scheme = Theme.of(context).colorScheme;
 
     return SingleChildScrollView(
@@ -50,6 +54,10 @@ class HomePage extends ConsumerWidget {
             ]),
           ]),
           const SizedBox(height: 16),
+          if (isNew) ...[
+            Appear(child: _FirstStepCard(onStart: () => context.go('/courses'))),
+            const SizedBox(height: 12),
+          ],
           _EngagementStrip(currentDays: streak?.currentDays ?? 0, weeklyMinutes: streak?.weeklyMinutes ?? 0, todayMinutes: activeToday, goalMinutes: goal, progress: goalProgress, onTap: () => context.push('/engagement')),
           const SizedBox(height: 10),
           analyticsAsync.when(
@@ -57,8 +65,10 @@ class HomePage extends ConsumerWidget {
             error: (_, __) => const SizedBox.shrink(),
             data: (report) => _ProgressInsightCard(report: report, onTap: () => context.push('/analytics')),
           ),
-          const SizedBox(height: 12),
-          _DeadlineHero(event: nextEvent, onStart: () => context.go('/revision')),
+          if (!isNew) ...[
+            const SizedBox(height: 12),
+            _DeadlineHero(event: nextEvent, onStart: () => context.go('/revision')),
+          ],
           const SizedBox(height: 22),
           Row(children: [Expanded(child: Text('Aujourd’hui', style: Theme.of(context).textTheme.titleLarge)), if (plan.isNotEmpty) Text('${plan.fold<int>(0, (a, b) => a + b.minutes)} min', style: TextStyle(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w800))]),
           const SizedBox(height: 10),
@@ -125,6 +135,36 @@ class HomePage extends ConsumerWidget {
   }
 }
 
+class _FirstStepCard extends StatelessWidget {
+  const _FirstStepCard({required this.onStart});
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [EduNovaColors.primaryDeep, EduNovaColors.primary]),
+      borderRadius: BorderRadius.circular(EduNovaRadius.xl),
+      boxShadow: [BoxShadow(color: EduNovaColors.primary.withValues(alpha: .28), blurRadius: 28, offset: const Offset(0, 12))],
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.auto_stories_rounded, color: EduNovaColors.accent, size: 34),
+      const SizedBox(height: 12),
+      const Text('Ajoute ton premier cours', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 6),
+      const Text('EduNova t’aide ensuite à le réviser, jour après jour.', style: TextStyle(color: Colors.white)),
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: EduNovaColors.accent, foregroundColor: EduNovaColors.primaryDeep),
+        onPressed: onStart,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Commencer'),
+      ),
+    ]),
+  );
+}
+
 class _EngagementStrip extends StatelessWidget {
   const _EngagementStrip({required this.currentDays, required this.weeklyMinutes, required this.todayMinutes, required this.goalMinutes, required this.progress, required this.onTap});
   final int currentDays, weeklyMinutes, todayMinutes, goalMinutes; final double progress; final VoidCallback onTap;
@@ -174,22 +214,22 @@ class _DeadlineHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(21),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [scheme.primary, Color.lerp(scheme.primary, EduNovaColors.secondary, .42)!]),
+        gradient: const LinearGradient(colors: [EduNovaColors.primaryDeep, EduNovaColors.primary]),
         borderRadius: BorderRadius.circular(EduNovaRadius.xl),
         boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: .20), blurRadius: 30, offset: const Offset(0, 12))],
       ),
       child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('PROCHAINE ÉCHÉANCE', style: TextStyle(color: scheme.onPrimary.withValues(alpha: .78), fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: .5)),
+          Text('PROCHAINE ÉCHÉANCE', style: TextStyle(color: Colors.white.withValues(alpha: .78), fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: .5)),
           const SizedBox(height: 7),
-          Text(event!.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onPrimary, fontSize: 24, height: 1.1, fontWeight: FontWeight.w900)),
+          Text(event!.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 24, height: 1.1, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
-          Text('$kind · dans $countdown', style: TextStyle(color: scheme.onPrimary.withValues(alpha: .9), fontWeight: FontWeight.w600)),
+          Text('$kind · dans $countdown', style: TextStyle(color: Colors.white.withValues(alpha: .9), fontWeight: FontWeight.w600)),
           const SizedBox(height: 15),
           FilledButton.tonalIcon(onPressed: onStart, icon: const Icon(Icons.bolt_rounded), label: const Text('Préparer maintenant')),
         ])),
         const SizedBox(width: 14),
-        Container(width: 74, height: 74, decoration: BoxDecoration(color: scheme.onPrimary.withValues(alpha: .14), shape: BoxShape.circle), child: Center(child: Text(countdown, style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w900, fontSize: 20)))),
+        Container(width: 74, height: 74, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), shape: BoxShape.circle), child: Center(child: Text(countdown, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20)))),
       ]),
     );
   }
@@ -244,7 +284,9 @@ class _ProgressInsightCard extends StatelessWidget {
     final (icon, title, tone) = switch (report.momentum) {
       AnalyticsTrend.improving => (Icons.trending_up_rounded, 'Ton rythme progresse', EduNovaColors.success),
       AnalyticsTrend.declining => (Icons.tune_rounded, 'Ton rythme mérite un ajustement', EduNovaColors.accent),
-      AnalyticsTrend.stable => (Icons.horizontal_rule_rounded, 'Ton rythme est stable', scheme.primary),
+      AnalyticsTrend.stable => report.activeDays7d == 0
+          ? (Icons.rocket_launch_rounded, 'Commence ta première séance', scheme.primary)
+          : (Icons.horizontal_rule_rounded, 'Ton rythme est stable', scheme.primary),
     };
     final top = report.recommendations.isEmpty ? null : report.recommendations.first;
     return InkWell(
@@ -259,7 +301,7 @@ class _ProgressInsightCard extends StatelessWidget {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
             const SizedBox(height: 3),
-            Text(top == null ? '${report.activeDays7d}/7 jours actifs · continue régulièrement.' : '${top.title} · ${top.recommendedMinutes} min recommandées', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5, height: 1.25)),
+            Text(top == null ? report.activeDays7d == 0 ? 'Quelques minutes suffisent pour lancer ton rythme.' : '${report.activeDays7d}/7 jours actifs · continue régulièrement.' : '${top.title} · ${top.recommendedMinutes} min recommandées', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5, height: 1.25)),
           ])),
           const SizedBox(width: 8),
           Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),

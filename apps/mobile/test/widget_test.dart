@@ -11,6 +11,7 @@ void main() {
       todayPlanProvider.overrideWith((ref) => Stream.value([])),
       upcomingEventsProvider.overrideWith((ref) => Stream.value([])),
       libraryCoursesProvider.overrideWith((ref) => Stream.value([])),
+      personalDocumentsProvider.overrideWith((ref) => Stream.value([])),
       engagementPreferencesProvider.overrideWith((ref) => const Stream.empty()),
       engagementDaysProvider.overrideWith((ref) => Stream.value([])),
       upcomingLocalNotificationsProvider.overrideWith((ref) => Stream.value([])),
@@ -21,5 +22,6 @@ void main() {
     expect(find.text('Prêt à avancer ?'), findsOneWidget);
     expect(find.text('Ton plan est prêt à être construit'), findsOneWidget);
     expect(find.text('Ouvrir Réviser'), findsOneWidget);
+    expect(find.text('Ajoute ton premier cours'), findsOneWidget);
   });
 }

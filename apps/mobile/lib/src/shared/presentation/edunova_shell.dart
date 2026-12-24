@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/tokens.dart';
@@ -16,10 +17,10 @@ class EduNovaShell extends StatelessWidget {
     (Icons.person_outline_rounded, Icons.person_rounded, 'Moi'),
   ];
 
-  void _select(int index) => navigationShell.goBranch(
-        index,
-        initialLocation: index == navigationShell.currentIndex,
-      );
+  void _select(int index) {
+    HapticFeedback.selectionClick();
+    navigationShell.goBranch(index, initialLocation: index == navigationShell.currentIndex);
+  }
 
   @override
   Widget build(BuildContext context) {

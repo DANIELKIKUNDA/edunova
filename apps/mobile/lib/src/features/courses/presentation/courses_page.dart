@@ -52,6 +52,9 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final hasItems = _segment == 0
+        ? ref.watch(libraryCoursesProvider).valueOrNull?.isNotEmpty ?? false
+        : ref.watch(personalDocumentsProvider).valueOrNull?.isNotEmpty ?? false;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Mes cours'),
@@ -60,7 +63,8 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
           IconButton(onPressed: _refreshCatalogSilently, icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      // An empty list already shows its own "add" button.
+      floatingActionButton: !hasItems ? null : FloatingActionButton.extended(
         onPressed: _openImport,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Ajouter'),
@@ -107,7 +111,7 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
     final courses = ref.watch(libraryCoursesProvider);
     return courses.when(
       loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
-      error: (error, _) => _emptyState('Catalogue indisponible', 'EduNova utilisera le dernier catalogue local dès qu’il est disponible.\n$error', Icons.cloud_off_rounded),
+      error: (_, __) => _emptyState('Cours indisponibles', 'Vérifie ta connexion, puis réessaie.', Icons.cloud_off_rounded),
       data: (items) {
         final filtered = items.where((course) {
           if (_query.isEmpty) return true;
@@ -150,7 +154,7 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Bibliothèque EduNova', style: TextStyle(fontWeight: FontWeight.w900)),
-                  Text('$count cours disponible${count > 1 ? 's' : ''} · cache hors connexion'),
+                  Text('$count cours disponible${count > 1 ? 's' : ''}'),
                 ],
               ),
             ),
@@ -191,7 +195,7 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
     final docs = ref.watch(personalDocumentsProvider);
     return docs.when(
       loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
-      error: (error, _) => _emptyState('Impossible de charger la bibliothèque', error.toString(), Icons.error_outline_rounded),
+      error: (_, __) => _emptyState('Impossible d’afficher tes documents', 'Ferme puis rouvre EduNova.', Icons.error_outline_rounded),
       data: (items) {
         final filtered = items.where((document) {
           if (_query.isEmpty) return true;
@@ -200,7 +204,7 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
         if (items.isEmpty) {
           return _emptyState(
             'Ta bibliothèque est encore vide',
-            'Ajoute un PDF, une photo d’interrogation, un examen ou un exercice. Les fichiers personnels restent locaux.',
+            'Ajoute un PDF, une photo d’interrogation, un examen ou un exercice. Tes fichiers restent sur ton téléphone.',
             Icons.folder_open_rounded,
           );
         }

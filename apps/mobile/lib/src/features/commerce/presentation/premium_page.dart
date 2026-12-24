@@ -32,6 +32,8 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
   Future<void> buy(PremiumPlan plan) async {
     if (!await ensureAuth()) return;
     if (phone.text.trim().isEmpty) { setState(() => message = 'Entre le numéro Mobile Money à débiter.'); return; }
+    final active = ref.read(entitlementProvider).valueOrNull?.isPremiumOffline(DateTime.now()) ?? false;
+    if (active && !await _confirmExtension(plan)) return;
     setState(() { loading = true; message = null; });
     try {
       final gateway = ref.read(commerceRemoteGatewayProvider);
@@ -52,6 +54,22 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
     } finally { if (mounted) setState(() => loading = false); }
   }
 
+  Future<bool> _confirmExtension(PremiumPlan plan) async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Ton Premium est déjà actif'),
+        content: Text('Veux-tu ajouter ${plan.durationDays} jours pour ${plan.priceCdf} FC ?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Oui, ajouter')),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _pollPayment(String id) async {
     final gateway = ref.read(commerceRemoteGatewayProvider);
     final local = ref.read(commerceRepositoryProvider);
@@ -65,6 +83,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
           ref.invalidate(entitlementProvider);
           ref.invalidate(combinedAccessProvider);
           ref.invalidate(receiptsProvider);
+          phone.clear();
           if (mounted) setState(() => message = 'Premium activé. Merci et bonne étude !');
         } else if (mounted) {
           setState(() => message = 'Paiement terminé avec le statut : ${payment.state}.');
@@ -114,7 +133,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
         plans.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('Impossible de charger l’offre. Vérifie Internet.'))),
-          data: (items) => Column(children: items.map((plan) => _PlanCard(plan: plan, phone: phone, loading: loading, onBuy: () => buy(plan))).toList()),
+          data: (items) => Column(children: items.map((plan) => _PlanCard(plan: plan, phone: phone, loading: loading, active: entitlement?.isPremiumOffline(DateTime.now()) ?? false, onBuy: () => buy(plan))).toList()),
         ),
         if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(message!)))),
         const SizedBox(height: 18),
@@ -140,25 +159,25 @@ class _HeroPremium extends StatelessWidget {
         const SizedBox(height: 12),
         Text(premium ? 'Premium actif' : 'Passe au niveau supérieur', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
         const SizedBox(height: 6),
-        Text(premium ? '${entitlement!.aiCreditsRemaining} crédits IA disponibles' : 'Résumés complets, audio, quiz, planning intelligent, hors connexion et quota IA.'),
+        Text(premium ? '${entitlement!.aiCreditsRemaining} crédits pour l’assistant' : 'Résumés, quiz, lecture à voix haute, planning de révision, même sans Internet.'),
       ]),
     );
   }
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.phone, required this.loading, required this.onBuy});
-  final PremiumPlan plan; final TextEditingController phone; final bool loading; final VoidCallback onBuy;
+  const _PlanCard({required this.plan, required this.phone, required this.loading, required this.active, required this.onBuy});
+  final PremiumPlan plan; final TextEditingController phone; final bool loading, active; final VoidCallback onBuy;
   @override Widget build(BuildContext context) => Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [Expanded(child: Text('${plan.name} · ${plan.durationDays} jours', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))), Text('${plan.priceCdf} FC', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))]),
     const SizedBox(height: 8),
-    Text('${plan.includedAiCredits} crédits IA inclus · bibliothèque personnelle locale sans plafond serveur · hors connexion ${plan.offlineEnabled ? 'inclus' : 'non inclus'}'),
+    Text('${plan.includedAiCredits} crédits pour l’assistant · tes documents sans limite${plan.offlineEnabled ? ' · utilisable sans Internet' : ''}'),
     const SizedBox(height: 16),
     TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Numéro Mobile Money', prefixIcon: Icon(Icons.phone_android_rounded))),
     const SizedBox(height: 12),
-    SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: loading ? null : onBuy, icon: const Icon(Icons.lock_rounded), label: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(loading ? 'Traitement…' : 'Payer avec Mobile Money')))),
+    SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: loading ? null : onBuy, icon: const Icon(Icons.lock_rounded), label: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(loading ? 'Traitement…' : active ? 'Prolonger de ${plan.durationDays} jours' : 'Payer avec Mobile Money')))),
     const SizedBox(height: 8),
-    const Text('Aucune activation n’est faite avant confirmation serveur du paiement.', style: TextStyle(fontSize: 12)),
+    const Text('Premium s’active dès que ton paiement est confirmé.', style: TextStyle(fontSize: 12)),
   ])));
 }
 

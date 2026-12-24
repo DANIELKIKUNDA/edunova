@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
 abstract final class EduNovaColors {
-  static const primary = Color(0xFF5A5CE2);
-  static const primaryDeep = Color(0xFF4143C8);
-  static const secondary = Color(0xFF00AFA0);
-  static const accent = Color(0xFFFFB648);
+  static const primary = Color(0xFF0B57C2);
+  static const primaryDeep = Color(0xFF0A2A66);
+  static const secondary = Color(0xFF1391F0);
+  static const accent = Color(0xFFF2A71B);
   static const danger = Color(0xFFED5D6A);
   static const success = Color(0xFF1EAA75);
   static const info = Color(0xFF3B82F6);
   static const ink = Color(0xFF161927);
   static const mutedInk = Color(0xFF64697A);
-  static const canvas = Color(0xFFF7F8FC);
+  static const canvas = Color(0xFFF6F9FE);
   static const surfaceSoft = Color(0xFFF0F2F8);
   static const darkCanvas = Color(0xFF0E1118);
   static const darkSurface = Color(0xFF171B25);
