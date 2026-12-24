@@ -323,7 +323,8 @@ def physical_library_service(*args, **kwargs):
 def commercial_service(*args, **kwargs):
     from app.modules.commerce.application.commercial_queries import CommercialQueries
     from app.modules.commerce.application.commercial_commands import CommercialCommands
-    queries = CommercialQueries(*args, **kwargs)
+    platform = kwargs.pop('platform', None)
+    queries = CommercialQueries(*args, platform=platform, **kwargs)
     return _Both(CommercialCommands(queries, NoTransaction(), *args, **kwargs), queries)
 
 
