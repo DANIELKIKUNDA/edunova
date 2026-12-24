@@ -5,7 +5,7 @@ checks={
 'ADR-034':r/'docs/ADR-034-teaching-syllabus-progress-resource-history.md',
 'LOT23 maximal':r/'docs/LOT23_FINAL_MAXIMAL_v0.24.1.md',
 'domain':r/'services/api/app/modules/teaching/domain/model.py',
-'service':r/'services/api/app/modules/teaching/application/service.py',
+'service_commands':r/'services/api/app/modules/teaching/application/commands.py','service_queries':r/'services/api/app/modules/teaching/application/queries.py',
 'api':r/'services/api/app/modules/teaching/api/router.py',
 'tests':r/'services/api/tests/test_teaching_lot23.py'}
 for k,p in checks.items():

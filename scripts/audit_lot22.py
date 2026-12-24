@@ -3,7 +3,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
  'campus_domain':root/'services/api/app/modules/campus/domain/model.py',
- 'campus_service':root/'services/api/app/modules/campus/application/service.py',
+ 'campus_service_commands':root/'services/api/app/modules/campus/application/commands.py','campus_service_queries':root/'services/api/app/modules/campus/application/queries.py',
  'campus_repository':root/'services/api/app/modules/campus/infrastructure/sqlalchemy_repo.py',
  'campus_api':root/'services/api/app/modules/campus/api/router.py',
  'migration_0031':root/'services/api/migrations/0031_campus_core_v0_23_0.sql',

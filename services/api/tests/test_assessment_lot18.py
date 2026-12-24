@@ -1,5 +1,5 @@
 from datetime import UTC,datetime
-from app.modules.assessment.application.service import AssessmentService
+from split_services import assessment_service
 from app.modules.assessment.domain.model import *
 N=datetime(2026,9,24,10,tzinfo=UTC)
 class R:
@@ -13,14 +13,14 @@ class R:
  def attempt(self,id):return self.a.get(id)
  def save_result(self,x):self.r[x.attempt_id]=x
 def build():
- r=R();s=AssessmentService(r,lambda:N)
+ r=R();s=assessment_service(r,lambda:N)
  q1=s.create_question('bank','anat','osteo',QuestionType.SINGLE,'Os du bras ?',('Humérus','Fémur'),('Humérus',),'Humérus.',(12,),'source page 12',True,2,1)
  q2=s.create_question('bank','anat','osteo',QuestionType.TRUE_FALSE,'Le fémur est au membre inférieur.',('Vrai','Faux'),('Vrai',),'Exact.',(13,),'source page 13',True,1,1)
  b=s.create_blueprint('Blanc anatomie','anat',30,2,60);return s,r,q1,q2,b
 def test_exam_lifecycle_and_grading():
  s,r,q1,q2,b=build();a=s.start('u',b.id);a=s.answer('u',a.id,q1.id,['Humérus'],False,1);a=s.answer('u',a.id,q2.id,['Faux'],True,2);res=s.submit('u',a.id,3);assert res.percent==67 and res.passed and len(res.questions)==2
 def test_question_requires_ground_truth():
- s=AssessmentService(R(),lambda:N)
+ s=assessment_service(R(),lambda:N)
  try:s.create_question('b','c',None,QuestionType.SINGLE,'Q',('A','B'),(),'',(), 'x');assert False
  except ValueError:pass
 def test_only_approved_questions_enter_exam():
@@ -33,7 +33,7 @@ def test_optimistic_answer_conflict():
 def test_provenance_is_sha256():
  s,r,q1,q2,b=build();assert len(q1.provenance_sha256)==64 and q1.source_pages==(12,)
 def test_bloom_quality_report_rewards_real_reasoning():
- s=AssessmentService(R(),lambda:N)
+ s=assessment_service(R(),lambda:N)
  r=s.evaluate_question_quality(QuestionType.SINGLE,'Un patient de 67 ans présente une douleur thoracique à effort avec irradiation au bras gauche. À partir des mécanismes physiopathologiques décrits, quelle hypothèse explique le mieux la relation entre demande myocardique et perfusion coronaire ?',('Augmentation isolée du retour veineux','Déséquilibre apport-besoins en oxygène du myocarde','Diminution physiologique de la fréquence cardiaque','Hyperventilation sans conséquence hémodynamique'),('Déséquilibre apport-besoins en oxygène du myocarde',),'La situation impose de relier les symptômes à une inadéquation entre consommation myocardique en oxygène et capacité de perfusion coronaire, plutôt que de rappeler un fait isolé.',(42,43),BloomLevel.ANALYZE,'Analyser un tableau clinique pour relier symptômes et mécanisme physiopathologique',('Identifier les données discriminantes','Relier les données au mécanisme','Éliminer les distracteurs incompatibles'),('Ne rend pas compte de l’ischémie','Réponse correcte','Contredit le contexte d’effort','N’explique pas le mécanisme'),True)
  assert r.score>=90 and r.higher_order and not r.blocking_issues
 

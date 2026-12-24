@@ -1,9 +1,9 @@
 from datetime import UTC,date,datetime,timedelta
 import pytest
 from app.modules.campus.application.access import CampusAccessQueries
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import *
-from app.modules.teaching.application.service import TeachingService
+from split_services import teaching_service
 from app.modules.campus_operations.application.service import CampusOperationsService
 from app.modules.campus_operations.domain.model import *
 from test_campus_lot22 import Repo as CampusRepo
@@ -34,10 +34,10 @@ class Repo:
  def save_event(self,x,expected=None):self.ev[x.id]=x
  def events(self,i):return tuple(x for x in self.ev.values() if x.institution_id==i)
 def setup():
- clock=[datetime(2026,9,25,8,tzinfo=UTC)];now=lambda:clock[0];cr=CampusRepo();cs=CampusService(cr,now);i=cs.create_institution('owner',name='Université',slug='universite');p=cs.add_unit('owner',i.id,kind=UnitKind.PROGRAM,name='Med',code='MED');y=cs.add_period('owner',i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026',starts_on=date(2026,9,1),ends_on=date(2027,7,1));co=cs.create_cohort('owner',i.id,program_unit_id=p.id,academic_period_id=y.id,name='BAC1',level='L1')
+ clock=[datetime(2026,9,25,8,tzinfo=UTC)];now=lambda:clock[0];cr=CampusRepo();cs=campus_service(cr,now);i=cs.create_institution('owner',name='Université',slug='universite');p=cs.add_unit('owner',i.id,kind=UnitKind.PROGRAM,name='Med',code='MED');y=cs.add_period('owner',i.id,kind=PeriodKind.ACADEMIC_YEAR,name='2026',starts_on=date(2026,9,1),ends_on=date(2027,7,1));co=cs.create_cohort('owner',i.id,program_unit_id=p.id,academic_period_id=y.id,name='BAC1',level='L1')
  for a,r in [('teach',CampusRole.TEACHER),('stu',CampusRole.STUDENT),('stu2',CampusRole.STUDENT)]:cs.invite_member('owner',i.id,account_id=a,role=r);cs.accept_invitation(a,i.id)
  cs.enroll('owner',i.id,cohort_id=co.id,student_account_id='stu');cr.enrollments_for_cohort=lambda c:tuple(x for x in cr.e.values() if x.cohort_id==c);cr.enrollments_for_student=lambda i,a:tuple(x for x in cr.e.values() if x.institution_id==i and x.student_account_id==a)
- tr=TeachingRepo();ts=TeachingService(tr,CampusAccessQueries(cr),now);c=ts.create_course('owner',i.id,code='CAR',title='Cardio');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='CAR');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');o=ts.publish_offering('teach',i.id,o.id,1);sess=ts.add_session('teach',i.id,o.id,title='IC',starts_at=clock[0],ends_at=clock[0]+timedelta(hours=2))
+ tr=TeachingRepo();ts=teaching_service(tr,CampusAccessQueries(cr),now);c=ts.create_course('owner',i.id,code='CAR',title='Cardio');o=ts.create_offering('owner',i.id,course_id=c.id,cohort_id=co.id,academic_period_id=y.id,label='CAR');ts.assign_teacher('owner',i.id,o.id,teacher_account_id='teach');o=ts.publish_offering('teach',i.id,o.id,1);sess=ts.add_session('teach',i.id,o.id,title='IC',starts_at=clock[0],ends_at=clock[0]+timedelta(hours=2))
  return CampusOperationsService(Repo(),CampusAccessQueries(cr),tr,now,secret='test-secret'),i,sess,clock
 def test_rotating_qr_device_binding_and_replay_control():
  s,i,ts,clock=setup();a=s.create_attendance('teach',i.id,ts.id);a=s.open('teach',i.id,a.id,1);s.bind_device('stu',i.id,'device-12345');token=s.qr_token('teach',i.id,a.id);r=s.scan('stu',i.id,a.id,token,device_id='device-12345');assert r.review==AttendanceReview.CLEAR and r.status==AttendanceStatus.PRESENT

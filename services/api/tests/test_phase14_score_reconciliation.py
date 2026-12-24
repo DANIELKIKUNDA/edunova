@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.shared.infrastructure.database import Base
 from app.modules.assessment.domain.score_integrity import verified_auto_sum
-from app.modules.assessment.application.service import AssessmentService
+from split_services import assessment_service
 from app.modules.assessment.infrastructure.sqlalchemy_repo import (
     QuestionRow, BlueprintRow, AttemptRow, ResultRow, SqlAlchemyAssessmentRepository,
 )
@@ -203,7 +203,7 @@ def test_teacher_api_quality_labels_follow_rbac_and_tenant(scoring_database):
 
 def test_production_sql_writer_sets_v2_only_after_atomic_grading(scoring_database):
     repo=SqlAlchemyAssessmentRepository(scoring_database)
-    service=AssessmentService(repo,lambda:NOW+timedelta(minutes=10))
+    service=assessment_service(repo,lambda:NOW+timedelta(minutes=10))
     attempt=service.start('student4','bp1')
     grade=service.submit('student4',attempt.id,attempt.row_version)
     assert grade.possible==200 and grade.percent==0
@@ -217,7 +217,7 @@ def test_production_sql_writer_sets_v2_only_after_atomic_grading(scoring_databas
 
 def test_failed_grade_integrity_is_atomic_no_orphan_or_graded_attempt(scoring_database,monkeypatch):
     repo=SqlAlchemyAssessmentRepository(scoring_database)
-    service=AssessmentService(repo,lambda:NOW+timedelta(minutes=10))
+    service=assessment_service(repo,lambda:NOW+timedelta(minutes=10))
     attempt=service.start('student5','bp1')
     real_question=repo.question
     def forged(qid):
@@ -271,7 +271,7 @@ def test_direct_sql_writer_disallows_unverified_or_second_official_result(scorin
 
 def test_source_scoring_rejects_cross_course_question_before_finalization(scoring_database):
     repo=SqlAlchemyAssessmentRepository(scoring_database)
-    service=AssessmentService(repo,lambda:NOW+timedelta(minutes=10))
+    service=assessment_service(repo,lambda:NOW+timedelta(minutes=10))
     attempt=service.start('student7','bp1')
     with scoring_database() as s:
         s.get(QuestionRow,'q2').course_id='cc2'
@@ -293,7 +293,7 @@ from split_services import objective_evidence_repo
 
 def _produce_v2(sf, account='student4'):
     repo=SqlAlchemyAssessmentRepository(sf)
-    service=AssessmentService(repo,lambda:NOW+timedelta(minutes=10))
+    service=assessment_service(repo,lambda:NOW+timedelta(minutes=10))
     attempt=service.start(account,'bp1')
     result=service.submit(account,attempt.id,attempt.row_version)
     return attempt.id,result
@@ -477,7 +477,7 @@ def test_v2_student_grade_snapshot_survives_current_question_course_reassignment
 def test_forbidden_result_id_or_blueprint_swap_is_atomic_on_direct_repository_write(scoring_database):
     from app.modules.assessment.domain.model import ExamResult,QuestionResult,AttemptState
     repo=SqlAlchemyAssessmentRepository(scoring_database)
-    service=AssessmentService(repo,lambda:NOW+timedelta(minutes=10))
+    service=assessment_service(repo,lambda:NOW+timedelta(minutes=10))
     original=service.start('student-forged','bp1')
     grade=ExamResult(original.id,0,200,0,False,{},(
         QuestionResult('q1',0,100,False,'',(),None),

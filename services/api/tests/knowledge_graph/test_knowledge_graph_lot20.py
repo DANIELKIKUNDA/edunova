@@ -1,6 +1,6 @@
 from datetime import UTC,datetime
 import pytest
-from app.modules.knowledge_graph.application.service import KnowledgeGraphService
+from split_services import knowledge_graph_service
 from app.modules.knowledge_graph.domain.model import *
 class Repo:
  def __init__(self):self.ns={};self.rs={}
@@ -11,7 +11,7 @@ class Repo:
  def relation(self,t,id):
   x=self.rs.get(id);return x if x and x.tenant_id==t else None
  def relations(self,t):return tuple(x for x in self.rs.values() if x.tenant_id==t)
-def svc():return KnowledgeGraphService(Repo(),lambda:datetime(2026,9,24,tzinfo=UTC))
+def svc():return knowledge_graph_service(Repo(),lambda:datetime(2026,9,24,tzinfo=UTC))
 def nodes(s):
  a=s.create_node('t','concept','Gradient ionique');b=s.create_node('t','concept','Potentiel membranaire');c=s.create_node('t','concept','Potentiel action');return a,b,c
 def publish(s,a,b,actor='u'):

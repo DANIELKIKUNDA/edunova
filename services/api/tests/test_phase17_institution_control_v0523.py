@@ -14,7 +14,7 @@ def make_account():
 def test_institution_control_requires_platform_scope_and_changes_canonical_state():
     owner,oh=make_account(); other,sh=make_account()
     runtime.platform_governance_commands.bootstrap_owner(owner)
-    inst=runtime.campus.create_institution(other,name='Campus contrôlé',slug='ctrl-'+uuid4().hex[:12])
+    inst=runtime.campus_commands.create_institution(other,name='Campus contrôlé',slug='ctrl-'+uuid4().hex[:12])
     client=TestClient(app);url=f'/v1/platform/institutions/{inst.id}/control'
     assert client.get('/v1/platform/institutions/controls',headers=sh).status_code==403
     assert client.put(url,headers=sh,json={'state':'suspended','reason':'Suspension administrative contrôlée'}).status_code==403

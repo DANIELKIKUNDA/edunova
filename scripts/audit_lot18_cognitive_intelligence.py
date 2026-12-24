@@ -1,3 +1,4 @@
+from use_case_sources import UseCases
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
@@ -7,8 +8,8 @@ checks={
 'Distractor rationales':'distractor_rationales' in (root/'services/api/app/modules/assessment/domain/model.py').read_text(),
 'Quality score':'quality_score' in (root/'services/api/app/modules/assessment/domain/model.py').read_text(),
 'Bloom blueprint':'bloom_distribution' in (root/'services/api/app/modules/assessment/domain/model.py').read_text(),
-'Fail closed cognitive selection':'insufficient_bloom_questions' in (root/'services/api/app/modules/assessment/application/service.py').read_text(),
-'CREATE constructed response':'create_level_requires_constructed_response' in (root/'services/api/app/modules/assessment/application/service.py').read_text(),
+'Fail closed cognitive selection':'insufficient_bloom_questions' in (UseCases(root,'assessment')).read_text(),
+'CREATE constructed response':'create_level_requires_constructed_response' in (UseCases(root,'assessment')).read_text(),
 'Quality API':"/questions/quality-check" in (root/'services/api/app/modules/assessment/api/router.py').read_text(),
 'Migration 0022':(root/'services/api/migrations/0022_assessment_cognitive_intelligence_v0_19_2.sql').exists(),
 'ADR 022':(root/'docs/architecture/ADR-022-cognitive-assessment-intelligence.md').exists(),

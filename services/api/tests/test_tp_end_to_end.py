@@ -6,11 +6,11 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.modules.campus.application.access import CampusAccessQueries
-from app.modules.campus.application.service import CampusService
+from split_services import campus_service
 from app.modules.campus.domain.model import *
-from app.modules.teaching.application.service import TeachingService
+from split_services import teaching_service
 from app.modules.teaching.domain.model import *
-from app.modules.assignments.application.service import AssignmentService
+from split_services import assignments_service
 from app.modules.assignments.domain.model import *
 from app.modules.assignments.infrastructure.ai_grading import LlmGradingAssistant, parse_proposal, pick_grading_provider
 from app.modules.assistant.domain.model import ModelProfile, ProviderResult
@@ -59,7 +59,7 @@ def setup():
     clock = [datetime(2026, 12, 14, 8, tzinfo=UTC)]
     now = lambda: clock[0]
     cr = CampusRepo()
-    cs = CampusService(cr, now)
+    cs = campus_service(cr, now)
     i = cs.create_institution("owner", name="Université", slug="univ")
     p = cs.add_unit("owner", i.id, kind=UnitKind.PROGRAM, name="Électricité", code="ELEC")
     y = cs.add_period("owner", i.id, kind=PeriodKind.ACADEMIC_YEAR, name="2026", starts_on=date(2026, 9, 1), ends_on=date(2027, 7, 1))
@@ -72,13 +72,13 @@ def setup():
     cr.enrollments_for_student = lambda ii, a: tuple(x for x in cr.e.values() if x.institution_id == ii and x.student_account_id == a)
     cr.enrollments_for_cohort = lambda c: tuple(x for x in cr.e.values() if x.cohort_id == c)
     tr = TeachingRepo()
-    ts = TeachingService(tr,CampusAccessQueries(cr), now)
+    ts = teaching_service(tr,CampusAccessQueries(cr), now)
     c = ts.create_course("owner", i.id, code="ALG", title="Algèbre")
     o = ts.create_offering("owner", i.id, course_id=c.id, cohort_id=co.id, academic_period_id=y.id, label="Algèbre L1")
     ts.assign_teacher("owner", i.id, o.id, teacher_account_id="teach")
     ts.publish_offering("teach", i.id, o.id, 1)
     storage, notifier = Storage(), Notifier()
-    s = AssignmentService(AssignmentRepo(), CampusAccessQueries(cr), tr, now)
+    s = assignments_service(AssignmentRepo(), CampusAccessQueries(cr), tr, now)
     names = {"ana": ("Ana Kabila", "M001"), "ben": ("Ben Mutombo", "M002"), "carl": ("Carl Ilunga", "M003")}
     s.people = lambda inst, acc: {"display_name": names.get(acc, (None, None))[0], "matricule": names.get(acc, (None, None))[1]}
     for svc in (s, ts):

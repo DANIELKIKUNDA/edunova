@@ -1,13 +1,14 @@
+from use_case_sources import UseCases
 from historical_audit_contracts import release_at_least
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
- 'service scope guard':"campus_scope_forbidden" in (root/'services/api/app/modules/campus/application/service.py').read_text(),
- 'role escalation guard':"_assert_can_assign_role" in (root/'services/api/app/modules/campus/application/service.py').read_text(),
- 'institution write gate':"campus_institution_not_writable" in (root/'services/api/app/modules/campus/application/service.py').read_text(),
- 'period hierarchy':"campus_invalid_period_hierarchy" in (root/'services/api/app/modules/campus/application/service.py').read_text(),
+ 'service scope guard':"campus_scope_forbidden" in (UseCases(root,'campus')).read_text(),
+ 'role escalation guard':"assert_can_assign_role" in (UseCases(root,'campus')).read_text(),
+ 'institution write gate':"campus_institution_not_writable" in (UseCases(root,'campus')).read_text(),
+ 'period hierarchy':"campus_invalid_period_hierarchy" in (UseCases(root,'campus')).read_text(),
  'role endpoint':"/role'" in (root/'services/api/app/modules/campus/api/router.py').read_text(),
- 'scoped listing':"runtime.campus.list_members" in (root/'services/api/app/modules/campus/api/router.py').read_text(),
+ 'scoped listing':"runtime.campus_queries.list_members" in (root/'services/api/app/modules/campus/api/router.py').read_text(),
  'hardening migration':(root/'services/api/migrations/0032_campus_core_enterprise_hardening_v0_23_1.sql').exists(),
  'fk defense':"FOREIGN KEY" in (root/'services/api/migrations/0032_campus_core_enterprise_hardening_v0_23_1.sql').read_text(),
  'check defense':"CHECK" in (root/'services/api/migrations/0032_campus_core_enterprise_hardening_v0_23_1.sql').read_text(),
