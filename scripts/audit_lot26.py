@@ -1,8 +1,9 @@
+from use_case_sources import UseCases
 from historical_audit_contracts import release_at_least
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
-'module':root/'services/api/app/modules/campus_operations/application/service.py',
+'module':UseCases(root,'campus_operations',''),
 'api':root/'services/api/app/modules/campus_operations/api/router.py',
 'migration':root/'services/api/migrations/0042_campus_operations_attendance_v0_27_0.sql',
 'adr':root/'docs/architecture/ADR-042-campus-operations-secure-attendance.md',

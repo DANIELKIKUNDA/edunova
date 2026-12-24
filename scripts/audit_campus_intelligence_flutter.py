@@ -2,6 +2,7 @@
 
 Executes without Flutter. Never equate passing this with flutter analyze/test.
 """
+from use_case_sources import UseCases
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,7 @@ checks = {
     'archive_ignores_payload': "['payload']" not in ARCHIVE.read_text(),
     'archive_no_file_write': not any(x in ARCHIVE.read_text() for x in ('File(', 'Clipboard.', 'SharedPreferences', 'writeAsString')),
     'auditor_capture_hidden': "allowCapture: _role != 'auditor'" in UI and 'if (widget.allowCapture)' in ARCHIVE.read_text(),
-    'auditor_mutation_denied_by_backend': 'institutional_analytics_auditor_read_only' in (ROOT / 'services/api/app/modules/institutional_analytics/application/service.py').read_text(),
+    'auditor_mutation_denied_by_backend': 'institutional_analytics_auditor_read_only' in (UseCases(ROOT,'institutional_analytics','')).read_text(),
     'frontend_rebinds_on_tenant_switch': 'void didUpdateWidget(covariant InstitutionIntelligencePage' in UI
         and 'oldWidget.institutionId != widget.institutionId' in UI,
     'frontend_request_generation_guards': all(x in UI for x in

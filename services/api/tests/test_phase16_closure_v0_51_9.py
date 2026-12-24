@@ -9,9 +9,9 @@ from sqlalchemy import update
 from app.main import app
 from app.runtime import runtime
 from app.modules.campus.domain.model import InstitutionState, MembershipState
-from app.modules.campus_services.application.alumni_service import CampusAlumniService
+from split_services import campus_alumni_service
 from app.modules.campus_services.infrastructure.alumni_repo import SqlCampusAlumniRepository
-from app.modules.campus_services.application.service import CampusServicesService
+from split_services import campus_services_service
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import CalendarEventRow
 from app.modules.teaching.infrastructure.sqlalchemy_repo import SessionRow
 from app.modules.identity.api.router import current_auth
@@ -102,8 +102,9 @@ def test_new_routes_use_authenticated_principal_only(setup_phase16, alumni_servi
     academic, alumni = setup_phase16, alumni_services[0]
     alumni.campus.repository.institution = lambda inst: SimpleNamespace(state=InstitutionState.ACTIVE,
         name='Université A') if inst == 'uni-a' else None
-    previous_academic, previous_alumni = runtime.campus_services, runtime.campus_alumni
-    runtime.campus_services, runtime.campus_alumni = academic, alumni
+    previous_academic, previous_alumni = (runtime.campus_services_queries, runtime.campus_services_commands), (runtime.campus_alumni_queries, runtime.campus_alumni_commands)
+    runtime.campus_services_queries = runtime.campus_services_commands = academic
+    runtime.campus_alumni_queries = runtime.campus_alumni_commands = alumni
     account = {'id': 'student'}
     app.dependency_overrides[current_auth] = lambda: AuthContext(account_id=account['id'])
     try:
@@ -119,5 +120,5 @@ def test_new_routes_use_authenticated_principal_only(setup_phase16, alumni_servi
         r = c.get('/v1/campus-services/institutions/uni-a/academic-unassigned')
         assert r.status_code == 200 and r.json()['calendar_count'] == 0
     finally:
-        runtime.campus_services, runtime.campus_alumni = previous_academic, previous_alumni
+        (runtime.campus_services_queries, runtime.campus_services_commands), (runtime.campus_alumni_queries, runtime.campus_alumni_commands) = previous_academic, previous_alumni
         app.dependency_overrides.clear()

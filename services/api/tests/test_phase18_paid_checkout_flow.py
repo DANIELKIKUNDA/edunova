@@ -11,7 +11,7 @@ from app.modules.commerce.domain.model import Money, PaymentState, WebhookEvent
 
 NOW=datetime(2026,10,18,tzinfo=timezone.utc)
 class Authorized:
-    def _admin(self, institution_id, actor_id):
+    def admin(self, institution_id, actor_id):
         if institution_id!='univ-1' or actor_id!='rector': raise PermissionError('forbidden')
 
 @pytest.fixture

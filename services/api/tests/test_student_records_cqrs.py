@@ -9,7 +9,7 @@ from test_phase4_max_depth import complete_review
 
 def _ready_to_matriculate(seed):
     admin, inst, app, review = complete_review(seed)
-    review = runtime.admission_center.decide(admin, inst.id, review.id, review.row_version, "admitted")
+    review = runtime.admission_center_commands.decide(admin, inst.id, review.id, review.row_version, "admitted")
     campaign = runtime.admissions_catalog_repo.campaign_any(app.campaign_id)
     cohort = runtime.campus_commands.create_cohort(admin, inst.id, program_unit_id=campaign.program_unit_id,
                                           academic_period_id=campaign.academic_year_id,

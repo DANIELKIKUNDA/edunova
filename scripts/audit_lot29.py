@@ -1,7 +1,8 @@
+from use_case_sources import UseCases
 from pathlib import Path
 checks={
 'commercial domain':Path('services/api/app/modules/commerce/domain/commercial.py').exists(),
-'commercial service':Path('services/api/app/modules/commerce/application/commercial_service.py').exists(),
+'commercial service':UseCases('.','commerce','commercial_').exists(),
 'migration 0049':Path('services/api/migrations/0049_commerce_mobile_money_campus_licensing_v0_30_0.sql').exists(),
 'lot29 tests':Path('services/api/tests/test_commerce_lot29.py').exists(),
 'ADR 049':Path('docs/architecture/ADR-049-commerce-campus-licensing-revenue-sharing.md').exists(),

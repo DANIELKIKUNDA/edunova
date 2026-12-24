@@ -1,6 +1,7 @@
+from use_case_sources import UseCases
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]
-svc=(R/'services/api/app/modules/institutional_analytics/application/service.py').read_text()
+svc=(UseCases(R,'institutional_analytics','')).read_text()
 repo=(R/'services/api/app/modules/institutional_analytics/infrastructure/sqlalchemy_repo.py').read_text()
 graph=(R/'services/api/app/modules/knowledge_graph/infrastructure/read_queries.py').read_text()
 api=(R/'services/api/app/modules/institutional_analytics/api/router.py').read_text()

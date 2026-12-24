@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import CalendarEventRow
-from app.modules.campus_services.application.alumni_service import CampusAlumniService
+from split_services import campus_alumni_service
 from app.modules.campus_services.infrastructure.alumni_repo import SqlCampusAlumniRepository
 from app.modules.campus_services.infrastructure.sqlalchemy_repo import SqlCampusServicesRepository
-from app.modules.campus_services.application.service import CampusServicesService
+from split_services import campus_services_service
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from test_phase16_campus_resources_v0_51_0 import Memberships, NOW, setup_phase16, add, book
@@ -97,7 +97,7 @@ def alumni_services(setup_phase16):
     s = setup_phase16
     repo = SqlCampusAlumniRepository(s.repo.sf)
     campus = Memberships()
-    return CampusAlumniService(repo, CampusAccessQueries(campus), lambda: NOW), campus
+    return campus_alumni_service(repo, CampusAccessQueries(campus), lambda: NOW), campus
 
 
 def submit(s, actor='student', institution='uni-a', version=0, visible=True):
@@ -186,8 +186,8 @@ def test_alumni_opportunity_rejects_unsafe_destination(alumni_services, bad_url)
 
 def test_alumni_api_authenticated_identity_and_admin_boundary(alumni_services):
     service, _ = alumni_services
-    previous = runtime.campus_alumni
-    runtime.campus_alumni = service
+    previous = (runtime.campus_alumni_queries, runtime.campus_alumni_commands,)
+    runtime.campus_alumni_queries = runtime.campus_alumni_commands = service
     app.dependency_overrides[current_auth] = lambda: AuthContext(account_id='student')
     try:
         c = TestClient(app)
@@ -208,7 +208,7 @@ def test_alumni_api_authenticated_identity_and_admin_boundary(alumni_services):
         people=c.get('/v1/campus-services/institutions/uni-a/alumni/directory')
         assert people.status_code==200 and len(people.json())==1
     finally:
-        runtime.campus_alumni = previous
+        (runtime.campus_alumni_queries, runtime.campus_alumni_commands,) = previous
         app.dependency_overrides.clear()
 
 

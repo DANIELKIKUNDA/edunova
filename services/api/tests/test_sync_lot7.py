@@ -7,14 +7,14 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.runtime import runtime
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 
 client = TestClient(app)
 
 
 def _account(prefix: str = "sync"):
     email = f"{prefix}-{uuid4().hex[:10]}@example.test"
-    account, tokens = runtime.identity.register(RegisterInput(display_name="Sync User", password="strong-pass-123", email=email, phone_number=None, device_name="pytest"))
+    account, tokens = runtime.identity_commands.register(RegisterInput(display_name="Sync User", password="strong-pass-123", email=email, phone_number=None, device_name="pytest"))
     return account.id, {"Authorization": f"Bearer {tokens.access_token}"}
 
 

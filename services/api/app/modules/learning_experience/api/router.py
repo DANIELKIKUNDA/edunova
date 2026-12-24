@@ -19,29 +19,29 @@ def call(fn):
  except LookupError as e: raise HTTPException(404,str(e))
  except ValueError as e: raise HTTPException(409 if 'concurrent' in str(e) or 'active_session' in str(e) else 422,str(e))
 @router.get('/home')
-def home(auth:AuthContext=Depends(current_auth)): return runtime.learning_experience.home(auth.account_id)
+def home(auth:AuthContext=Depends(current_auth)): return runtime.learning_experience_queries.home(auth.account_id)
 @router.post('/sessions')
-def start(req:StartReq,auth:AuthContext=Depends(current_auth)): return session_out(call(lambda:runtime.learning_experience.start(auth.account_id,req.course_id,req.chapter_id,req.mode,req.objective)))
+def start(req:StartReq,auth:AuthContext=Depends(current_auth)): return session_out(call(lambda:runtime.learning_experience_commands.start(auth.account_id,req.course_id,req.chapter_id,req.mode,req.objective)))
 @router.post('/sessions/{id}/{action}')
-def mutate(id:str,action:str,req:MutReq,auth:AuthContext=Depends(current_auth)): return session_out(call(lambda:runtime.learning_experience.mutate(auth.account_id,id,action,active_seconds=req.active_seconds,last_position=req.last_position,expected_version=req.expected_version)))
+def mutate(id:str,action:str,req:MutReq,auth:AuthContext=Depends(current_auth)): return session_out(call(lambda:runtime.learning_experience_commands.mutate(auth.account_id,id,action,active_seconds=req.active_seconds,last_position=req.last_position,expected_version=req.expected_version)))
 @router.post('/progress')
 def progress(req:ProgressReq,auth:AuthContext=Depends(current_auth)):
- x=call(lambda:runtime.learning_experience.record_progress(auth.account_id,req.course_id,req.chapter_id,req.stage,req.completion_ratio,req.correct,req.total)); return {'stage':x.stage.value,'completion_ratio':x.completion_ratio,'accuracy':x.accuracy,'updated_at':x.updated_at}
+ x=call(lambda:runtime.learning_experience_commands.record_progress(auth.account_id,req.course_id,req.chapter_id,req.stage,req.completion_ratio,req.correct,req.total)); return {'stage':x.stage.value,'completion_ratio':x.completion_ratio,'accuracy':x.accuracy,'updated_at':x.updated_at}
 @router.post('/errors')
-def error(req:ErrorReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience.add_error(auth.account_id,req.course_id,req.chapter_id,req.source_type,req.source_id,req.prompt,req.correct_answer); return {'id':x.id,'next_review_at':x.next_review_at}
+def error(req:ErrorReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience_commands.add_error(auth.account_id,req.course_id,req.chapter_id,req.source_type,req.source_id,req.prompt,req.correct_answer); return {'id':x.id,'next_review_at':x.next_review_at}
 @router.get('/errors')
 def errors(auth:AuthContext=Depends(current_auth)): return [{'id':x.id,'course_id':x.course_id,'chapter_id':x.chapter_id,'prompt':x.prompt,'attempts':x.attempts,'next_review_at':x.next_review_at} for x in runtime.learning_repository.unresolved_errors(auth.account_id)]
 @router.post('/flashcards/review')
-def review(req:ReviewReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience.review(auth.account_id,req.card_id,req.course_id,req.chapter_id,req.quality); return {'card_id':x.card_id,'repetitions':x.repetitions,'interval_days':x.interval_days,'ease_factor':x.ease_factor,'due_at':x.due_at}
+def review(req:ReviewReq,auth:AuthContext=Depends(current_auth)): x=runtime.learning_experience_commands.review(auth.account_id,req.card_id,req.course_id,req.chapter_id,req.quality); return {'card_id':x.card_id,'repetitions':x.repetitions,'interval_days':x.interval_days,'ease_factor':x.ease_factor,'due_at':x.due_at}
 @router.get('/flashcards/due')
-def due(auth:AuthContext=Depends(current_auth)): return [{'card_id':x.card_id,'course_id':x.course_id,'chapter_id':x.chapter_id,'due_at':x.due_at} for x in runtime.learning_repository.due_cards(auth.account_id,runtime.learning_experience.now())]
+def due(auth:AuthContext=Depends(current_auth)): return [{'card_id':x.card_id,'course_id':x.course_id,'chapter_id':x.chapter_id,'due_at':x.due_at} for x in runtime.learning_repository.due_cards(auth.account_id,runtime.learning_experience_queries.now())]
 
 @router.post('/errors/{error_id}/review')
 def review_error(error_id:str,req:ErrorReviewReq,auth:AuthContext=Depends(current_auth)):
- x=call(lambda:runtime.learning_experience.review_error(auth.account_id,error_id,correct=req.correct)); return {'id':x.id,'attempts':x.attempts,'resolved':x.resolved,'next_review_at':x.next_review_at}
+ x=call(lambda:runtime.learning_experience_commands.review_error(auth.account_id,error_id,correct=req.correct)); return {'id':x.id,'attempts':x.attempts,'resolved':x.resolved,'next_review_at':x.next_review_at}
 @router.post('/exam-plans')
 def exam_plan(req:ExamPlanReq,auth:AuthContext=Depends(current_auth)):
- x=call(lambda:runtime.learning_experience.create_exam_plan(auth.account_id,req.title,req.exam_at,req.daily_minutes,req.course_ids)); return {'id':x.id,'title':x.title,'exam_at':x.exam_at,'daily_minutes':x.daily_minutes,'course_ids':x.course_ids,'state':x.state.value,'row_version':x.row_version}
+ x=call(lambda:runtime.learning_experience_commands.create_exam_plan(auth.account_id,req.title,req.exam_at,req.daily_minutes,req.course_ids)); return {'id':x.id,'title':x.title,'exam_at':x.exam_at,'daily_minutes':x.daily_minutes,'course_ids':x.course_ids,'state':x.state.value,'row_version':x.row_version}
 @router.get('/recommendations')
 def recommendations(auth:AuthContext=Depends(current_auth)):
- return [x.__dict__ for x in runtime.learning_experience.recommendations(auth.account_id)]
+ return [x.__dict__ for x in runtime.learning_experience_queries.recommendations(auth.account_id)]

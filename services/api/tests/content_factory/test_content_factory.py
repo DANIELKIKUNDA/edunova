@@ -4,12 +4,12 @@ from reportlab.pdfgen import canvas
 from app.main import app
 from app.runtime import runtime
 from app.modules.editorial.domain.model import EditorialMember,EditorialRole
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 client=TestClient(app)
 def pdf_bytes(text):
  b=io.BytesIO(); c=canvas.Canvas(b); c.drawString(72,760,text); c.drawString(72,730,'La membrane cellulaire controle les echanges et maintient homeostasie.'); c.showPage(); c.save(); return b.getvalue()
 def account():
- email=f'factory-{uuid.uuid4().hex[:8]}@example.com'; acc,tokens=runtime.identity.register(RegisterInput(display_name='Factory Owner',password='StrongPass!123',email=email,phone_number=None,device_name='studio')); aid=acc.id; runtime.editorial_repository.save_member(EditorialMember(aid,EditorialRole.OWNER,True)); return aid,{'Authorization':f'Bearer {tokens.access_token}'}
+ email=f'factory-{uuid.uuid4().hex[:8]}@example.com'; acc,tokens=runtime.identity_commands.register(RegisterInput(display_name='Factory Owner',password='StrongPass!123',email=email,phone_number=None,device_name='studio')); aid=acc.id; runtime.editorial_repository.save_member(EditorialMember(aid,EditorialRole.OWNER,True)); return aid,{'Authorization':f'Bearer {tokens.access_token}'}
 def processed(h):
  b=client.post('/v1/ingestion/batches',headers=h,json={'name':'Factory source','defaults':{'content_kind':'course','faculty_domain':'Medecine','program':'Medecine humaine','level':'BAC1','semester':'S1','risk':'medical','rights_status':'authorized','rights_note':'test'}}).json(); d=client.post(f"/v1/ingestion/batches/{b['id']}/files",headers={**h,'Idempotency-Key':'factory-source'},files={'file':('cours.pdf',pdf_bytes('Introduction a la cellule et physiologie.'),'application/pdf')}).json(); client.post(f"/v1/ingestion/batches/{b['id']}/start",headers=h,json={}); j=runtime.ingestion_commands.claim_job(worker_id='factory-ingestion'); runtime.ingestion_commands.process_job(worker_id='factory-ingestion',job_id=j.id); return d['id']
 def test_factory_end_to_end_ready_for_review_with_evidence():

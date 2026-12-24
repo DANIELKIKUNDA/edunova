@@ -1,5 +1,5 @@
 from fastapi import APIRouter,HTTPException,Query
-from app.modules.curriculum.application.service import CurriculumCatalogService
+from app.modules.curriculum.application.queries import CurriculumCatalogService
 router=APIRouter()
 service=CurriculumCatalogService()
 @router.get('/medicine')

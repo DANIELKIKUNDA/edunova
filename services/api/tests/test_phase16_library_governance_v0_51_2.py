@@ -159,8 +159,8 @@ def test_database_rejects_renewal_count_out_of_range(library):
 
 
 def test_http_borrow_quota_and_renewal_contract(library):
-    previous=runtime.physical_library
-    runtime.physical_library=library
+    previous=(runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth]=lambda: AuthContext(account_id='admin')
     client=TestClient(app)
     try:
@@ -184,15 +184,15 @@ def test_http_borrow_quota_and_renewal_contract(library):
         assert client.post(f'/v1/campus-services/institutions/a/library/loans/{lid}/renew',
                            json={'expected_version':2}).status_code==400
     finally:
-        runtime.physical_library=previous
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = previous
         app.dependency_overrides.pop(current_auth,None)
 
 
 def test_http_returns_422_for_invalid_input_and_denies_tenant(library):
     _,copy=provision(library)
     loan=library.borrow('alice','a',copy_id=copy.id)
-    previous=runtime.physical_library
-    runtime.physical_library=library
+    previous=(runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='alice')
     try:
         client=TestClient(app)
@@ -203,7 +203,7 @@ def test_http_returns_422_for_invalid_input_and_denies_tenant(library):
         app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='student-b')
         assert client.post(base,json={'expected_version':2}).status_code==403
     finally:
-        runtime.physical_library=previous
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = previous
         app.dependency_overrides.pop(current_auth,None)
 
 
@@ -213,8 +213,8 @@ def test_get_loan_status_flags_use_full_active_set_not_page_slice(library):
     library.now=lambda: NOW+timedelta(days=10)
     newer=library.borrow('alice','a',copy_id=copies[1].id)
     library.now=lambda: NOW+timedelta(days=22)
-    prev=runtime.physical_library
-    runtime.physical_library=library
+    prev=(runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='alice')
     try:
         response=TestClient(app).get('/v1/campus-services/institutions/a/library/loans')
@@ -224,15 +224,15 @@ def test_get_loan_status_flags_use_full_active_set_not_page_slice(library):
         assert status[newer.id]['overdue'] is False
         assert not status[newer.id]['can_renew']  # other volume overdue
     finally:
-        runtime.physical_library=prev
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = prev
         app.dependency_overrides.pop(current_auth,None)
 
 
 def test_admin_can_return_but_not_renew_a_student_volume(library):
     _,copy=provision(library)
     loan=library.borrow('alice','a',copy_id=copy.id)
-    prev=runtime.physical_library
-    runtime.physical_library=library
+    prev=(runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='admin')
     try:
         client=TestClient(app)
@@ -243,5 +243,5 @@ def test_admin_can_return_but_not_renew_a_student_volume(library):
         assert client.post(f'/v1/campus-services/institutions/a/library/loans/{loan.id}/return',
                            json={'expected_version':1}).status_code==200
     finally:
-        runtime.physical_library=prev
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = prev
         app.dependency_overrides.pop(current_auth,None)

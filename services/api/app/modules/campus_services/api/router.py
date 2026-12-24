@@ -56,42 +56,42 @@ class VersionInput(BaseModel):
 
 @router.get('/institutions/{institution_id}/alerts')
 def personal_campus_alerts(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alerts.for_account(user.account_id, institution_id))
+    return call(lambda: runtime.campus_alerts_queries.for_account(user.account_id, institution_id))
 
 
 @router.get('/institutions/{institution_id}/resources')
 def resources(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return [encode(item) for item in call(lambda: runtime.campus_services.list_resources(
+    return [encode(item) for item in call(lambda: runtime.campus_services_queries.list_resources(
         user.account_id, institution_id))]
 
 @router.post('/institutions/{institution_id}/resources')
 def resource_create(institution_id: str, data: ResourceInput,
                     user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.register_resource(
+    return encode(call(lambda: runtime.campus_services_commands.register_resource(
         user.account_id, institution_id, **data.model_dump())))
 
 @router.post('/institutions/{institution_id}/resources/{resource_id}/deactivate')
 def resource_deactivate(institution_id: str, resource_id: str, data: VersionInput,
                         user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.deactivate_resource(
+    return encode(call(lambda: runtime.campus_services_commands.deactivate_resource(
         user.account_id, institution_id, resource_id, data.expected_version)))
 
 @router.get('/institutions/{institution_id}/bookings')
 def bookings(institution_id: str, resource_id: str | None = None,
              user: AuthContext = Depends(current_auth)):
-    return [encode(item) for item in call(lambda: runtime.campus_services.list_bookings(
+    return [encode(item) for item in call(lambda: runtime.campus_services_queries.list_bookings(
         user.account_id, institution_id, resource_id=resource_id))]
 
 @router.post('/institutions/{institution_id}/bookings')
 def booking_create(institution_id: str, data: BookingInput,
                    user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.book(
+    return encode(call(lambda: runtime.campus_services_commands.book(
         user.account_id, institution_id, **data.model_dump())))
 
 @router.post('/institutions/{institution_id}/bookings/{booking_id}/cancel')
 def booking_cancel(institution_id: str, booking_id: str, data: VersionInput,
                    user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.cancel_booking(
+    return encode(call(lambda: runtime.campus_services_commands.cancel_booking(
         user.account_id, institution_id, booking_id, data.expected_version)))
 
 
@@ -105,58 +105,58 @@ class TeachingRoomInput(BaseModel):
 
 @router.get('/institutions/{institution_id}/academic-unassigned')
 def academic_unassigned(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.unassigned_academic_sessions(
+    return call(lambda: runtime.campus_services_queries.unassigned_academic_sessions(
         user.account_id, institution_id))
 
 @router.get('/institutions/{institution_id}/teaching-allocations')
 def teaching_allocations(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.teaching_allocations(user.account_id, institution_id))
+    return call(lambda: runtime.campus_services_queries.teaching_allocations(user.account_id, institution_id))
 
 @router.post('/institutions/{institution_id}/teaching-allocations')
 def teaching_allocation_add(institution_id: str, data: TeachingRoomInput,
                             user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.assign_teaching_room(
+    return call(lambda: runtime.campus_services_commands.assign_teaching_room(
         user.account_id, institution_id, data.teaching_session_id, data.resource_id))
 
 @router.post('/institutions/{institution_id}/teaching-allocations/{assignment_id}/release')
 def teaching_allocation_release(institution_id: str, assignment_id: str, data: VersionInput,
                                 user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.release_teaching_room(
+    return call(lambda: runtime.campus_services_commands.release_teaching_room(
         user.account_id, institution_id, assignment_id, data.expected_version))
 
 @router.get('/institutions/{institution_id}/academic-allocations')
 def academic_allocations(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.calendar_allocations(user.account_id, institution_id))
+    return call(lambda: runtime.campus_services_queries.calendar_allocations(user.account_id, institution_id))
 
 @router.post('/institutions/{institution_id}/academic-allocations')
 def academic_allocation_add(institution_id: str, data: AcademicRoomAssignmentInput,
                             user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.assign_calendar_resource(
+    return call(lambda: runtime.campus_services_commands.assign_calendar_resource(
         user.account_id, institution_id, data.calendar_event_id, data.resource_id))
 
 @router.post('/institutions/{institution_id}/academic-allocations/{allocation_id}/release')
 def academic_allocation_release(institution_id: str, allocation_id: str, data: VersionInput,
                                 user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_services.release_calendar_resource(
+    return call(lambda: runtime.campus_services_commands.release_calendar_resource(
         user.account_id, institution_id, allocation_id, data.expected_version))
 
 @router.get('/institutions/{institution_id}/maintenance')
 def maintenance_list(institution_id: str, resource_id: str | None = None,
                      user: AuthContext = Depends(current_auth)):
-    return [encode(ticket) for ticket in call(lambda: runtime.campus_services.maintenance_tickets(
+    return [encode(ticket) for ticket in call(lambda: runtime.campus_services_queries.maintenance_tickets(
         user.account_id, institution_id, resource_id))]
 
 @router.post('/institutions/{institution_id}/maintenance')
 def maintenance_report(institution_id: str, data: MaintenanceReportInput,
                        user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.report_maintenance(
+    return encode(call(lambda: runtime.campus_services_commands.report_maintenance(
         user.account_id, institution_id, data.resource_id, data.description)))
 
 @router.post('/institutions/{institution_id}/maintenance/{ticket_id}/{action}')
 def maintenance_transition(institution_id: str, ticket_id: str, action: str,
                            data: MaintenanceTransitionInput,
                            user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.campus_services.transition_maintenance(
+    return encode(call(lambda: runtime.campus_services_commands.transition_maintenance(
         user.account_id, institution_id, ticket_id, data.expected_version,
         action, data.note)))
 
@@ -169,27 +169,27 @@ class EventCapacityInput(BaseModel):
 
 @router.get('/institutions/{institution_id}/events')
 def campus_events(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_events.list_events(user.account_id, institution_id))
+    return call(lambda: runtime.campus_events_queries.list_events(user.account_id, institution_id))
 
 @router.get('/institutions/{institution_id}/events/my-registrations')
 def my_event_registrations(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_events.my_registrations(user.account_id, institution_id))
+    return call(lambda: runtime.campus_events_queries.my_registrations(user.account_id, institution_id))
 
 @router.put('/institutions/{institution_id}/events/{event_id}/capacity')
 def event_capacity(institution_id: str, event_id: str, data: EventCapacityInput,
                    user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_events.configure(
+    return call(lambda: runtime.campus_events_commands.configure(
         user.account_id, institution_id, event_id, data.expected_version, data.capacity))
 
 @router.post('/institutions/{institution_id}/events/{event_id}/register')
 def event_register(institution_id: str, event_id: str,
                    user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_events.register(user.account_id, institution_id, event_id))
+    return call(lambda: runtime.campus_events_commands.register(user.account_id, institution_id, event_id))
 
 @router.post('/institutions/{institution_id}/events/{event_id}/withdraw')
 def event_withdraw(institution_id: str, event_id: str, data: VersionInput,
                    user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_events.cancel(
+    return call(lambda: runtime.campus_events_commands.cancel(
         user.account_id, institution_id, event_id, data.expected_version))
 
 
@@ -214,43 +214,43 @@ class AlumniOpportunityInput(BaseModel):
 
 @router.get('/alumni/my-institutions')
 def my_verified_alumni_institutions(user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.my_institutions(user.account_id))
+    return call(lambda: runtime.campus_alumni_queries.my_institutions(user.account_id))
 
 @router.get('/institutions/{institution_id}/alumni/me')
 def alumni_me(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.my_profile(user.account_id, institution_id))
+    return call(lambda: runtime.campus_alumni_queries.my_profile(user.account_id, institution_id))
 
 @router.put('/institutions/{institution_id}/alumni/me')
 def alumni_apply(institution_id: str, data: AlumniApplicationInput,
                  user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.apply(user.account_id, institution_id, **data.model_dump()))
+    return call(lambda: runtime.campus_alumni_commands.apply(user.account_id, institution_id, **data.model_dump()))
 
 @router.get('/institutions/{institution_id}/alumni/directory')
 def alumni_directory(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.directory(user.account_id, institution_id))
+    return call(lambda: runtime.campus_alumni_queries.directory(user.account_id, institution_id))
 
 @router.get('/institutions/{institution_id}/alumni/pending')
 def alumni_pending(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.pending(user.account_id, institution_id))
+    return call(lambda: runtime.campus_alumni_queries.pending(user.account_id, institution_id))
 
 @router.post('/institutions/{institution_id}/alumni/{profile_id}/decide')
 def alumni_decide(institution_id: str, profile_id: str, data: AlumniDecisionInput,
                   user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.decide(user.account_id, institution_id,
+    return call(lambda: runtime.campus_alumni_commands.decide(user.account_id, institution_id,
         profile_id, data.expected_version, data.decision, data.reference))
 
 @router.get('/institutions/{institution_id}/alumni/opportunities')
 def alumni_opportunities(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.opportunities(user.account_id, institution_id))
+    return call(lambda: runtime.campus_alumni_queries.opportunities(user.account_id, institution_id))
 
 @router.post('/institutions/{institution_id}/alumni/opportunities')
 def alumni_post_opportunity(institution_id: str, data: AlumniOpportunityInput,
                             user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.post_opportunity(user.account_id,
+    return call(lambda: runtime.campus_alumni_commands.post_opportunity(user.account_id,
         institution_id, **data.model_dump()))
 
 @router.post('/institutions/{institution_id}/alumni/opportunities/{opportunity_id}/withdraw')
 def alumni_withdraw_opportunity(institution_id: str, opportunity_id: str, data: VersionInput,
                                 user: AuthContext = Depends(current_auth)):
-    return call(lambda: runtime.campus_alumni.withdraw_opportunity(user.account_id,
+    return call(lambda: runtime.campus_alumni_commands.withdraw_opportunity(user.account_id,
         institution_id, opportunity_id, data.expected_version))

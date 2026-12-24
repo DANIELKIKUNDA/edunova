@@ -1,4 +1,5 @@
 """Static wiring sanity for Phase16 (NOT Dart/Flutter compilation)."""
+from use_case_sources import UseCases
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 G = ROOT / 'apps/mobile/lib/src/features/campus_services/infrastructure/campus_services_gateway.dart'
@@ -6,7 +7,7 @@ ROUTER = ROOT / 'apps/mobile/lib/src/app/router.dart'
 CI = ROOT / '.github/workflows/ci.yml'
 SERVICES = ROOT / 'services/api/app/modules/campus_services'
 checks = {
-    'alumni service': (SERVICES / 'application/alumni_service.py').exists(),
+    'alumni service': UseCases(ROOT, 'campus_services', 'alumni_').exists(),
     'alumni SQL repository': (SERVICES / 'infrastructure/alumni_repo.py').exists(),
     'academic allocation repository': 'assign_calendar_resource' in (SERVICES / 'infrastructure/sqlalchemy_repo.py').read_text(),
     'teaching session allocation repository': 'assign_teaching_room' in (SERVICES / 'infrastructure/sqlalchemy_repo.py').read_text(),

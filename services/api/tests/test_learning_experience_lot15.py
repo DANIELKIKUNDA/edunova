@@ -1,6 +1,6 @@
 from datetime import UTC,datetime
 from app.modules.learning_experience.domain.model import *
-from app.modules.learning_experience.application.service import LearningExperienceService
+from split_services import learning_experience_service
 class Repo:
  def __init__(self): self.sessions={}; self.progresses={}; self.cards={}; self.errors=[]
  def save_session(self,x): self.sessions[x.id]=x
@@ -18,7 +18,7 @@ class Repo:
  def save_review_card(self,x): self.cards[(x.account_id,x.card_id)]=x
  def due_cards(self,a,now,limit=100): return tuple(x for x in self.cards.values() if x.account_id==a and x.due_at<=now)
  def dashboard(self,a,now): return {'study_seconds':0,'open_errors':len(self.errors),'due_flashcards':0,'mastered_units':0}
-def svc(): return LearningExperienceService(Repo(),lambda:datetime(2026,9,24,tzinfo=UTC))
+def svc(): return learning_experience_service(Repo(),lambda:datetime(2026,9,24,tzinfo=UTC))
 def test_session_lifecycle_and_optimistic_version():
  s=svc(); x=s.start('u','c','ch',StudyMode.FOCUS,'Réviser'); y=s.mutate('u',x.id,'checkpoint',active_seconds=600,last_position='page:12',expected_version=1); assert y.active_seconds==600 and y.row_version==2
  z=s.mutate('u',x.id,'complete',active_seconds=60,expected_version=2); assert z.state==SessionState.COMPLETED and z.active_seconds==660

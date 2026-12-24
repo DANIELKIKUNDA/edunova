@@ -1,7 +1,7 @@
 from pathlib import Path
 import re
-from app.modules.trust_governance.application.service import TrustGovernanceService
-from app.modules.pilot_readiness.application.service import PilotReadinessService
+from split_services import trust_governance_service
+from split_services import pilot_readiness_service
 
 ROOT=Path(__file__).resolve().parents[3]
 def test_migrations_are_contiguous_and_reach_recovered_baseline():
@@ -16,12 +16,12 @@ def test_no_unresolved_todo_fixme_in_runtime_python():
  assert bad==[]
 
 def test_personal_space_never_becomes_institutional():
- svc=TrustGovernanceService(None, lambda: None)
+ svc=trust_governance_service(None, lambda: None)
  for r in ('tutor_conversation','private_document','personal_study_activity','personal_note'):
   assert not svc.institutional_access_allowed(resource_type=r,institutional_context=True)
 
 def test_pilot_invite_replay_is_rejected():
- s=PilotReadinessService(); token=s.create_invitation('inst','STUDENT'); s.consume_invitation(token)
+ s=pilot_readiness_service(); token=s.create_invitation('inst','STUDENT'); s.consume_invitation(token)
  try: s.consume_invitation(token); assert False
  except ValueError: pass
 

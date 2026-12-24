@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.modules.identity.application.auth_context import AuthContext
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 from app.runtime import runtime
 from app.modules.commerce.application.contracts import AccessPolicy
 from app.shared.security.rate_limit import RateLimitExceeded
@@ -80,7 +80,7 @@ def register(req: RegisterRequest, request: Request) -> TokenResponse:
     if not req.email and not req.phone_number:
         raise HTTPException(status_code=422, detail="email_or_phone_required")
     try:
-        account, tokens = runtime.identity.register(RegisterInput(**req.model_dump()))
+        account, tokens = runtime.identity_commands.register(RegisterInput(**req.model_dump()))
     except ValueError as exc:
         raise HTTPException(status_code=409 if str(exc) == "login_already_exists" else 422, detail=str(exc)) from exc
     wallet = runtime.ai_wallets.get(account.id)
@@ -104,13 +104,13 @@ def login(req: LoginRequest, request: Request) -> TokenResponse:
     candidate=runtime.accounts.find_by_login(req.login)
     if not candidate or not runtime.password_hasher.verify(candidate.password_hash,req.password):
         raise HTTPException(status_code=401, detail='invalid_credentials')
-    if runtime.trust_governance.mfa_enabled(candidate.id):
+    if runtime.trust_governance_queries.mfa_enabled(candidate.id):
         if not req.mfa_code:
             raise HTTPException(status_code=401, detail='mfa_required')
-        if not runtime.trust_governance.verify_mfa(candidate.id,req.mfa_code):
+        if not runtime.trust_governance_queries.verify_mfa(candidate.id,req.mfa_code):
             raise HTTPException(status_code=401, detail='invalid_mfa_code')
     try:
-        account, tokens = runtime.identity.login(**login_data)
+        account, tokens = runtime.identity_commands.login(**login_data)
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     runtime.audit.write(actor_id=account.id, action="identity.login", entity_type="account", entity_id=account.id)
@@ -127,7 +127,7 @@ def refresh(req: RefreshRequest, request: Request) -> TokenResponse:
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="too_many_attempts") from exc
     try:
-        tokens = runtime.identity.refresh(req.refresh_token, req.device_name)
+        tokens = runtime.identity_commands.refresh(req.refresh_token, req.device_name)
         payload = runtime.token_issuer.decode_access(tokens.access_token)
         account = runtime.accounts.get(str(payload["sub"]))
         assert account is not None
@@ -138,7 +138,7 @@ def refresh(req: RefreshRequest, request: Request) -> TokenResponse:
 
 @router.post("/logout", status_code=204)
 def logout(req: LogoutRequest) -> None:
-    runtime.identity.logout(req.refresh_token)
+    runtime.identity_commands.logout(req.refresh_token)
 
 
 @router.get("/me")
@@ -165,13 +165,13 @@ def sessions(auth: AuthContext = Depends(current_auth)) -> list[dict]:
             "expires_at": s.expires_at,
             "active": s.active,
         }
-        for s in runtime.identity.list_sessions(auth.account_id)
+        for s in runtime.identity_queries.list_sessions(auth.account_id)
     ]
 
 
 @router.delete("/sessions/{session_id}")
 def revoke_session(session_id: str, auth: AuthContext = Depends(current_auth)) -> dict:
-    changed = runtime.identity.revoke_session(account_id=auth.account_id, session_id=session_id)
+    changed = runtime.identity_commands.revoke_session(account_id=auth.account_id, session_id=session_id)
     if not changed:
         raise HTTPException(status_code=404, detail="session_not_found_or_inactive")
     runtime.audit.write(actor_id=auth.account_id, action="identity.session.revoked", entity_type="session", entity_id=session_id)
@@ -180,7 +180,7 @@ def revoke_session(session_id: str, auth: AuthContext = Depends(current_auth)) -
 
 @router.post("/logout-all")
 def logout_all(auth: AuthContext = Depends(current_auth)) -> dict:
-    count = runtime.identity.logout_all(auth.account_id)
+    count = runtime.identity_commands.logout_all(auth.account_id)
     runtime.audit.write(actor_id=auth.account_id, action="identity.logout_all", entity_type="account", entity_id=auth.account_id, metadata={"sessions_revoked": count})
     return {"sessions_revoked": count}
 
@@ -188,7 +188,7 @@ def logout_all(auth: AuthContext = Depends(current_auth)) -> dict:
 @router.post("/change-password")
 def change_password(req: ChangePasswordRequest, auth: AuthContext = Depends(current_auth)) -> dict:
     try:
-        runtime.identity.change_password(account_id=auth.account_id, current_password=req.current_password, new_password=req.new_password)
+        runtime.identity_commands.change_password(account_id=auth.account_id, current_password=req.current_password, new_password=req.new_password)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     runtime.audit.write(actor_id=auth.account_id, action="identity.password.changed", entity_type="account", entity_id=auth.account_id)
@@ -203,7 +203,7 @@ def request_recovery(req: RecoveryRequest, request: Request) -> dict:
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="too_many_attempts") from exc
     try:
-        challenge_id = runtime.identity.request_password_recovery(req.login)
+        challenge_id = runtime.identity_commands.request_password_recovery(req.login)
     except ValueError as exc:
         if str(exc) == "recovery_not_configured":
             raise HTTPException(status_code=503, detail="recovery_not_configured") from exc
@@ -221,7 +221,7 @@ def confirm_recovery(req: RecoveryConfirmRequest, request: Request) -> dict:
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="too_many_attempts") from exc
     try:
-        runtime.identity.confirm_password_recovery(challenge_id=req.challenge_id, code=req.code, new_password=req.new_password)
+        runtime.identity_commands.confirm_password_recovery(challenge_id=req.challenge_id, code=req.code, new_password=req.new_password)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"changed": True, "reauthentication_required": True}

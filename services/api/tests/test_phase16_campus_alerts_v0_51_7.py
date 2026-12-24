@@ -9,12 +9,12 @@ from app.main import app
 from app.runtime import runtime
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
-from app.modules.campus_services.application.campus_alerts_service import CampusAlertsService
+from split_services import campus_alerts_service
 from app.modules.campus_services.infrastructure.campus_alerts_repo import SqlCampusAlertsRepository
 from app.modules.campus_services.infrastructure.physical_library_repo import PhysicalLoanRow
 from app.modules.campus_services.infrastructure.event_registration_repo import CampusEventRegistrationRow
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import CalendarEventRow
-from app.modules.campus_services.application.physical_library_service import PhysicalLibraryService
+from split_services import physical_library_service
 from app.modules.campus_services.infrastructure.physical_library_repo import SqlPhysicalLibraryRepository
 from test_phase16_campus_resources_v0_51_0 import setup_phase16, add, book, NOW
 
@@ -22,11 +22,11 @@ from test_phase16_campus_resources_v0_51_0 import setup_phase16, add, book, NOW
 from split_services import campus_alerts_repo
 
 def feed(svc, current=NOW):
-    return CampusAlertsService(campus_alerts_repo(svc.repo.sf), svc, lambda: current)
+    return campus_alerts_service(campus_alerts_repo(svc.repo.sf), svc, lambda: current)
 
 
 def checkout(svc, *, borrower='student', university='uni-a', barcode='A-1'):
-    lib = PhysicalLibraryService(SqlPhysicalLibraryRepository(svc.repo.sf), svc.campus, lambda: NOW)
+    lib = physical_library_service(SqlPhysicalLibraryRepository(svc.repo.sf), svc.campus, lambda: NOW)
     title = lib.add_book('admin' if university == 'uni-a' else 'admin-b', university,
                          title='Physique fondamentale', author='Auteur')
     copy = lib.add_copy('admin' if university == 'uni-a' else 'admin-b', university,
@@ -179,8 +179,8 @@ def test_limit_and_severity_order_without_full_export():
             return ([(f'{x}',NOW+timedelta(days=2)) for x in range(200)],
                     [], [('near', NOW+timedelta(hours=2),NOW+timedelta(hours=3),'scheduled')])
     class Services:
-        def _member(self, account, institution): return True
-    values=CampusAlertsService(StubRepo(),Services(),lambda: NOW).for_account('a','i')
+        def member(self, account, institution): return True
+    values=campus_alerts_service(StubRepo(),Services(),lambda: NOW).for_account('a','i')
     assert len(values)==50
     assert values[0]['kind']=='library_due'
     assert all(x['level']=='warning' for x in values)
@@ -188,8 +188,8 @@ def test_limit_and_severity_order_without_full_export():
 
 def test_http_bearer_institution_scope_and_contract(setup_phase16):
     service=feed(setup_phase16)
-    previous=runtime.campus_alerts
-    runtime.campus_alerts=service
+    previous=(runtime.campus_alerts_queries,)
+    runtime.campus_alerts_queries = service
     client=TestClient(app)
     try:
         app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='student')
@@ -200,5 +200,5 @@ def test_http_bearer_institution_scope_and_contract(setup_phase16):
         app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='student-b')
         assert client.get('/v1/campus-services/institutions/uni-a/alerts').status_code==403
     finally:
-        runtime.campus_alerts=previous
+        (runtime.campus_alerts_queries,) = previous
         app.dependency_overrides.pop(current_auth,None)

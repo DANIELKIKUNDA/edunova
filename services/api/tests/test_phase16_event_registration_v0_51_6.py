@@ -11,12 +11,12 @@ from app.shared.infrastructure.database import Base
 from app.modules.campus.domain.model import CampusRole, MembershipState, InstitutionState
 from app.modules.campus_operations.domain.model import CalendarEvent, CalendarEventKind, CalendarEventState
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import SqlAlchemyCampusOperationsRepository
-from app.modules.campus_operations.application.service import CampusOperationsService
-from app.modules.campus_services.application.service import CampusServicesService
+from split_services import campus_operations_service
+from split_services import campus_services_service
 from app.modules.campus_services.infrastructure.event_registration_repo import (
     SqlCampusEventRegistrationRepository, CampusEventRegistrationRow)
 from app.modules.campus_services.infrastructure.sqlalchemy_repo import SqlCampusServicesRepository
-from app.modules.campus_services.application.event_registration_service import CampusEventRegistrationService
+from split_services import campus_events_service
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
 from app.main import app
@@ -57,10 +57,10 @@ def campus_events():
     sf = sessionmaker(bind=engine, expire_on_commit=False)
     campus = TenantCampus()
     ops_repo = SqlAlchemyCampusOperationsRepository(sf)
-    calendar = CampusOperationsService(ops_repo, CampusAccessQueries(campus), SimpleNamespace(), lambda: NOW)
-    campus_services = CampusServicesService(campus_services_repo(sf), CampusAccessQueries(campus), lambda: NOW)
+    calendar = campus_operations_service(ops_repo, CampusAccessQueries(campus), SimpleNamespace(), lambda: NOW)
+    campus_services = campus_services_service(campus_services_repo(sf), CampusAccessQueries(campus), lambda: NOW)
     repo = event_registration_repo(sf)
-    svc = CampusEventRegistrationService(repo, campus_services, calendar, lambda: NOW)
+    svc = campus_events_service(repo, campus_services, calendar, lambda: NOW)
     yield svc, ops_repo, campus, sf
     engine.dispose()
 
@@ -200,8 +200,8 @@ def test_very_large_capacity_and_bool_version_rejected(campus_events):
 
 def test_api_identity_bound_read_write_and_403_409(campus_events):
     svc,*_=campus_events; e=event(campus_events)
-    original=runtime.campus_events
-    runtime.campus_events=svc
+    original=(runtime.campus_events_queries, runtime.campus_events_commands,)
+    runtime.campus_events_queries = runtime.campus_events_commands = svc
     try:
         app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='admin')
         c=TestClient(app)
@@ -221,13 +221,13 @@ def test_api_identity_bound_read_write_and_403_409(campus_events):
         assert c.post(url+f'/{e.id}/register').status_code==403
     finally:
         app.dependency_overrides.pop(current_auth,None)
-        runtime.campus_events=original
+        (runtime.campus_events_queries, runtime.campus_events_commands,) = original
 
 
 def test_http_boolean_capacity_and_versions_cannot_coerce(campus_events):
     svc, *_ = campus_events; e = event(campus_events)
-    original = runtime.campus_events
-    runtime.campus_events = svc
+    original = (runtime.campus_events_queries, runtime.campus_events_commands,)
+    runtime.campus_events_queries = runtime.campus_events_commands = svc
     app.dependency_overrides[current_auth] = lambda: AuthContext(account_id='admin')
     try:
         c = TestClient(app)
@@ -237,7 +237,7 @@ def test_http_boolean_capacity_and_versions_cannot_coerce(campus_events):
         assert svc.list_events('admin','uni-a')[0]['registration_capacity'] == 0
     finally:
         app.dependency_overrides.pop(current_auth, None)
-        runtime.campus_events = original
+        (runtime.campus_events_queries, runtime.campus_events_commands,) = original
 
 
 def test_suspended_university_cannot_publish_or_read_event_registrations(campus_events):

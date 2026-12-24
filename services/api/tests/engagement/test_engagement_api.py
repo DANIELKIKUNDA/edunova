@@ -3,12 +3,12 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 
 client=TestClient(app)
 
 def headers():
-    _,t=runtime.identity.register(RegisterInput(display_name='Engagement User',password='strong-pass-123',email=f'e-{uuid4().hex}@test.local',phone_number=None,device_name='pytest'))
+    _,t=runtime.identity_commands.register(RegisterInput(display_name='Engagement User',password='strong-pass-123',email=f'e-{uuid4().hex}@test.local',phone_number=None,device_name='pytest'))
     return {'Authorization':f'Bearer {t.access_token}'}
 
 def test_preferences_round_trip_and_streak_endpoint():

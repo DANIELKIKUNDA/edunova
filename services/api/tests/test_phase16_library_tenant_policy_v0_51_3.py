@@ -173,8 +173,8 @@ def test_policy_audit_is_generated_only_after_success(library):
 
 
 def test_http_policy_read_write_rbac_tenants_cas_and_invalid_input(library):
-    old = runtime.physical_library
-    runtime.physical_library = library
+    old = (runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     client = TestClient(app)
     url = '/v1/campus-services/institutions/a/library/policy'
     data = {'expected_version': 0, 'loan_days': 12, 'max_open_loans': 4,
@@ -199,5 +199,5 @@ def test_http_policy_read_write_rbac_tenants_cas_and_invalid_input(library):
         assert client.put(url, json=data).status_code == 403
         assert client.get('/v1/campus-services/institutions/b/library/policy').status_code == 200
     finally:
-        runtime.physical_library = old
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = old
         app.dependency_overrides.pop(current_auth, None)

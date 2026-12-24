@@ -1,6 +1,6 @@
 from datetime import UTC,datetime
 import pytest
-from app.modules.remediation.application.service import RemediationService
+from split_services import remediation_service
 from app.modules.learning_experience.domain.model import LearningProgress,MasteryStage,ErrorItem
 N=datetime(2026,9,24,tzinfo=UTC)
 class Learning:
@@ -20,7 +20,7 @@ class Repo:
  def active_paths(self,a,n):return tuple(x for x in self.ps.values() if x.status=='active')
  def save_event(self,e):self.ev.append(e)
  def events(self,a,n=100):return tuple(reversed(self.ev[-n:]))
-def svc(acc=5,total=10,errors=2):return RemediationService(Repo(),Learning(acc,total,errors),None,lambda:N)
+def svc(acc=5,total=10,errors=2):return remediation_service(Repo(),Learning(acc,total,errors),None,lambda:N)
 def test_diagnosis_uses_evidence_and_bloom_gap():
  s=svc();x=s.diagnose('u')[0];assert x.severity>=50 and x.confidence>=50 and 'accuracy=50' in x.evidence and x.bloom_gap=='analyze'
 def test_diagnosis_does_not_invent_when_no_gap():assert svc(10,10,0).diagnose('u')==()

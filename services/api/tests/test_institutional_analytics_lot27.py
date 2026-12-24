@@ -9,14 +9,14 @@ from app.modules.assignments.infrastructure.sqlalchemy_repo import SqlAlchemyAss
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import SqlAlchemyGradebookRepository
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import SqlAlchemyCampusOperationsRepository
 from app.modules.institutional_analytics.infrastructure.sqlalchemy_repo import SqlAlchemyInstitutionalAnalyticsRepository
-from app.modules.institutional_analytics.application.service import InstitutionalAnalyticsService
+from split_services import institutional_analytics_service
 from split_services import campus_service
 from app.modules.campus.domain.model import CampusRole,UnitKind,PeriodKind
 from app.modules.teaching.domain.model import TeacherRole
 from split_services import teaching_service
 from split_services import assignments_service
 from split_services import gradebook_service
-from app.modules.campus_operations.application.service import CampusOperationsService
+from split_services import campus_operations_service
 
 from split_services import institutional_analytics_repo
 
@@ -26,8 +26,8 @@ def clock():return NOW
 def env():
  e=create_engine('sqlite+pysqlite:///:memory:');Base.metadata.create_all(e);sf=sessionmaker(e,expire_on_commit=False)
  c=SqlAlchemyCampusRepository(sf);t=SqlAlchemyTeachingRepository(sf);a=SqlAlchemyAssignmentRepository(sf);g=SqlAlchemyGradebookRepository(sf);o=SqlAlchemyCampusOperationsRepository(sf)
- cs=campus_service(c,clock);ts=teaching_service(t,CampusAccessQueries(c),clock);ass=assignments_service(a,CampusAccessQueries(c),t,clock);gs=gradebook_service(g,CampusAccessQueries(c),t,a,clock);ops=CampusOperationsService(o,CampusAccessQueries(c),t,clock,secret='q'*32,proximity_secret='p'*32)
- ia=InstitutionalAnalyticsService(institutional_analytics_repo(sf),CampusAccessQueries(c),t)
+ cs=campus_service(c,clock);ts=teaching_service(t,CampusAccessQueries(c),clock);ass=assignments_service(a,CampusAccessQueries(c),t,clock);gs=gradebook_service(g,CampusAccessQueries(c),t,a,clock);ops=campus_operations_service(o,CampusAccessQueries(c),t,clock,secret='q'*32,proximity_secret='p'*32)
+ ia=institutional_analytics_service(institutional_analytics_repo(sf),CampusAccessQueries(c),t)
  return cs,ts,ass,gs,ops,ia
 
 def seed():

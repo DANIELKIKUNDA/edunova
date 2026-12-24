@@ -1,4 +1,5 @@
 """Write side of assignments: each command is one transaction."""
+from app.modules.assignments.application.policy import AssignmentPolicy
 from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
 from uuid import uuid4
@@ -10,14 +11,7 @@ from app.shared.campus_files import content_type_for_key,file_name_for_key,key_u
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
-class AssignmentCommands:
- storage=None
- scanner=None
- notifier=None
- ai_grader=None
- people=None
- FILE_MAX_BYTES=20*1024*1024
- STUDENT_VISIBLE={AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.GRADING,AssignmentState.RESULTS_PUBLISHED}
+class AssignmentCommands(AssignmentPolicy):
  def __init__(self, queries, unit_of_work, repo,campus:CampusAccess,teaching_repo,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.campus=campus;self.teaching_repo=teaching_repo;self.now=now;self.audit=audit
  def _audit(self,a,action,t,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})

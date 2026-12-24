@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
 from app.modules.editorial.domain.model import EditorialMember,EditorialRole
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 
 client=TestClient(app)
 
@@ -18,7 +18,7 @@ def pdf_bytes(text='Cours de physiologie — Potentiel action sodium membrane'):
 
 def account(role=EditorialRole.OWNER):
     email=f'ing-{uuid4().hex}@test.local'
-    acc,tokens=runtime.identity.register(RegisterInput(display_name='Ingestion User',password='StrongPass123!',email=email,phone_number=None,device_name='studio'))
+    acc,tokens=runtime.identity_commands.register(RegisterInput(display_name='Ingestion User',password='StrongPass123!',email=email,phone_number=None,device_name='studio'))
     aid=acc.id; runtime.editorial_repository.save_member(EditorialMember(aid,role,True))
     return aid,{'Authorization':f"Bearer {tokens.access_token}"}
 

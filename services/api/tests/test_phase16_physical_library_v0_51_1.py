@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.shared.infrastructure.database import Base
 from app.modules.campus.domain.model import CampusRole, MembershipState, InstitutionState
-from app.modules.campus_services.application.physical_library_service import PhysicalLibraryService
+from split_services import physical_library_service
 from app.modules.campus_services.infrastructure.physical_library_repo import SqlPhysicalLibraryRepository
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
@@ -37,7 +37,7 @@ def library():
     engine = create_engine('sqlite://', connect_args={'check_same_thread':False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     repo = SqlPhysicalLibraryRepository(sessionmaker(bind=engine, expire_on_commit=False))
-    service = PhysicalLibraryService(repo, CampusAccessQueries(Campus()), lambda: NOW)
+    service = physical_library_service(repo, CampusAccessQueries(Campus()), lambda: NOW)
     yield service
     engine.dispose()
 
@@ -143,8 +143,8 @@ def test_db_unique_open_loan_guards_bypassing_service(library):
     assert len(library.loans('admin','a'))==1
 
 def test_http_contract_and_authenticated_owner_identity(library):
-    before=runtime.physical_library
-    runtime.physical_library=library
+    before=(runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='admin')
     try:
         client=TestClient(app)
@@ -177,5 +177,5 @@ def test_http_contract_and_authenticated_owner_identity(library):
             json={'expected_version':1}).status_code==200
         assert len(client.get('/v1/campus-services/institutions/a/library/books').json())==1
     finally:
-        runtime.physical_library=before
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = before
         app.dependency_overrides.pop(current_auth,None)

@@ -206,7 +206,8 @@ def test_http_archive_v4_never_exposes_population_hmac_or_old_rates(monkeypatch)
     monkeypatch.setattr(lot27,'create_engine',lambda url:real_engine(url,
         connect_args={'check_same_thread':False},poolclass=StaticPool))
     _,ia,i,p,co,off,kw=_ready()
-    monkeypatch.setattr(runtime,'institutional_analytics',ia)
+    monkeypatch.setattr(runtime,'institutional_analytics_queries',ia)
+    monkeypatch.setattr(runtime,'institutional_analytics_commands',ia)
     api=FastAPI();api.include_router(router)
     api.dependency_overrides[current_auth]=lambda:AuthContext(account_id='owner')
     prefix=f'/institutions/{i.id}'

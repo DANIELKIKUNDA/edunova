@@ -61,45 +61,45 @@ class PolicyIn(BaseModel):
 
 @router.get('/institutions/{institution_id}/library/policy')
 def get_policy(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.policy(user.account_id, institution_id)))
+    return encode(call(lambda: runtime.physical_library_queries.policy(user.account_id, institution_id)))
 
 
 @router.put('/institutions/{institution_id}/library/policy')
 def put_policy(institution_id: str, data: PolicyIn, user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.update_policy(
+    return encode(call(lambda: runtime.physical_library_commands.update_policy(
         user.account_id, institution_id, **data.model_dump())))
 
 
 @router.get('/institutions/{institution_id}/library/books')
 def list_books(institution_id: str, user: AuthContext = Depends(current_auth)):
-    return [encode(v) for v in call(lambda: runtime.physical_library.books(user.account_id, institution_id))]
+    return [encode(v) for v in call(lambda: runtime.physical_library_queries.books(user.account_id, institution_id))]
 
 
 @router.post('/institutions/{institution_id}/library/books')
 def create_book(institution_id: str, data: BookIn, user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.add_book(
+    return encode(call(lambda: runtime.physical_library_commands.add_book(
         user.account_id, institution_id, **data.model_dump())))
 
 
 @router.get('/institutions/{institution_id}/library/copies')
 def list_copies(institution_id: str, book_id: str | None = None, user: AuthContext = Depends(current_auth)):
-    copies = call(lambda: runtime.physical_library.copies(
+    copies = call(lambda: runtime.physical_library_queries.copies(
         user.account_id, institution_id, book_id=book_id))
-    available = call(lambda: runtime.physical_library.available_copy_ids(user.account_id, institution_id))
+    available = call(lambda: runtime.physical_library_queries.available_copy_ids(user.account_id, institution_id))
     return [{**encode(v), 'available': v.id in available} for v in copies]
 
 
 @router.post('/institutions/{institution_id}/library/copies')
 def create_copy(institution_id: str, data: CopyIn, user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.add_copy(
+    return encode(call(lambda: runtime.physical_library_commands.add_copy(
         user.account_id, institution_id, **data.model_dump())))
 
 
 @router.get('/institutions/{institution_id}/library/loans')
 def list_loans(institution_id: str, user: AuthContext = Depends(current_auth)):
-    loans = call(lambda: runtime.physical_library.loans(user.account_id, institution_id))
-    now = runtime.physical_library.now()
-    eligible = call(lambda: runtime.physical_library.eligible_renewal_ids(
+    loans = call(lambda: runtime.physical_library_queries.loans(user.account_id, institution_id))
+    now = runtime.physical_library_queries.now()
+    eligible = call(lambda: runtime.physical_library_queries.eligible_renewal_ids(
         user.account_id, institution_id))
     return [{**encode(v),
              'overdue': v.returned_at is None and v.due_at <= now,
@@ -109,14 +109,14 @@ def list_loans(institution_id: str, user: AuthContext = Depends(current_auth)):
 
 @router.post('/institutions/{institution_id}/library/loans')
 def checkout(institution_id: str, data: BorrowIn, user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.borrow(
+    return encode(call(lambda: runtime.physical_library_commands.borrow(
         user.account_id, institution_id, copy_id=data.copy_id)))
 
 
 @router.post('/institutions/{institution_id}/library/loans/{loan_id}/renew')
 def renew(institution_id: str, loan_id: str, data: RenewIn,
           user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.renew_loan(
+    return encode(call(lambda: runtime.physical_library_commands.renew_loan(
         user.account_id, institution_id, loan_id=loan_id,
         expected_version=data.expected_version)))
 
@@ -124,7 +124,7 @@ def renew(institution_id: str, loan_id: str, data: RenewIn,
 @router.post('/institutions/{institution_id}/library/loans/{loan_id}/return')
 def checkin(institution_id: str, loan_id: str, data: ReturnIn,
             user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.return_loan(
+    return encode(call(lambda: runtime.physical_library_commands.return_loan(
         user.account_id, institution_id, loan_id=loan_id,
         expected_version=data.expected_version)))
 
@@ -137,7 +137,7 @@ class IncidentIn(BaseModel):
 @router.post('/institutions/{institution_id}/library/loans/{loan_id}/incident')
 def incident(institution_id: str, loan_id: str, data: IncidentIn,
              user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.report_loan_incident(
+    return encode(call(lambda: runtime.physical_library_commands.report_loan_incident(
         user.account_id, institution_id, loan_id=loan_id,
         expected_version=data.expected_version, condition=data.condition)))
 
@@ -145,6 +145,6 @@ def incident(institution_id: str, loan_id: str, data: IncidentIn,
 @router.post('/institutions/{institution_id}/library/copies/{copy_id}/restore')
 def restore_copy(institution_id: str, copy_id: str, data: ReturnIn,
                  user: AuthContext = Depends(current_auth)):
-    return encode(call(lambda: runtime.physical_library.restore_damaged_copy(
+    return encode(call(lambda: runtime.physical_library_commands.restore_damaged_copy(
         user.account_id, institution_id, copy_id=copy_id,
         expected_version=data.expected_version)))

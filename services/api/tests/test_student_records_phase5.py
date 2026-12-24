@@ -4,7 +4,7 @@ from app.modules.campus.domain.model import UnitKind,PeriodKind,CampusRole
 from test_phase4_max_depth import complete_review
 
 def admitted_student(seed='student5'):
- admin,inst,app,r=complete_review(seed);r=runtime.admission_center.decide(admin,inst.id,r.id,r.row_version,'admitted');campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);program=runtime.campus_repo.unit(inst.id,campaign.program_unit_id);year=runtime.campus_repo.period(inst.id,campaign.academic_year_id);co=runtime.campus_commands.create_cohort(admin,inst.id,program_unit_id=program.id,academic_period_id=year.id,name='Promotion '+seed,level='BAC1');runtime.academic_catalog_commands.bind_cohort(admin,inst.id,campaign.curriculum_id,co.id);s=runtime.student_record_commands.matriculate(admin,inst.id,r.id,co.id);return admin,inst,app,r,co,s
+ admin,inst,app,r=complete_review(seed);r=runtime.admission_center_commands.decide(admin,inst.id,r.id,r.row_version,'admitted');campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);program=runtime.campus_repo.unit(inst.id,campaign.program_unit_id);year=runtime.campus_repo.period(inst.id,campaign.academic_year_id);co=runtime.campus_commands.create_cohort(admin,inst.id,program_unit_id=program.id,academic_period_id=year.id,name='Promotion '+seed,level='BAC1');runtime.academic_catalog_commands.bind_cohort(admin,inst.id,campaign.curriculum_id,co.id);s=runtime.student_record_commands.matriculate(admin,inst.id,r.id,co.id);return admin,inst,app,r,co,s
 
 def test_admitted_candidate_becomes_student_with_matricule_membership_registration():
  admin,inst,app,r,co,s=admitted_student('matricule');assert s.matricule and s.account_id==app.account_id and s.curriculum_id
@@ -17,7 +17,7 @@ def test_non_admitted_review_cannot_be_matriculated():
  with pytest.raises(ValueError,match='admitted_review_required'):runtime.student_record_commands.matriculate(admin,inst.id,r.id,co.id)
 
 def test_wrong_cohort_or_unbound_curriculum_is_rejected():
- admin,inst,app,r=complete_review('wrongco');r=runtime.admission_center.decide(admin,inst.id,r.id,r.row_version,'admitted');campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);year=runtime.campus_repo.period(inst.id,campaign.academic_year_id);co=runtime.campus_commands.create_cohort(admin,inst.id,program_unit_id=campaign.program_unit_id,academic_period_id=year.id,name='Unbound',level='BAC1')
+ admin,inst,app,r=complete_review('wrongco');r=runtime.admission_center_commands.decide(admin,inst.id,r.id,r.row_version,'admitted');campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);year=runtime.campus_repo.period(inst.id,campaign.academic_year_id);co=runtime.campus_commands.create_cohort(admin,inst.id,program_unit_id=campaign.program_unit_id,academic_period_id=year.id,name='Unbound',level='BAC1')
  with pytest.raises(ValueError,match='curriculum_mismatch'):runtime.student_record_commands.matriculate(admin,inst.id,r.id,co.id)
 
 def test_student_can_only_read_own_dossier_and_admin_can_change_lifecycle():
@@ -31,7 +31,7 @@ def test_matricules_are_unique_sequential_within_institution_year():
  admin,inst,app,r,co,s1=admitted_student('seq1')
  # second candidate same campaign/cohort
  from test_candidate_applications_phase3 import consent
- a2='seq2';x=runtime.applications.create(a2,app.campaign_id,given_names='Second',family_name='Student');d=runtime.applications.upload(a2,x.id,'DIPLOME','d.pdf','application/pdf',b'%PDF-1.4\nseq2');consent(a2,x.id);x=runtime.applications.submit(a2,x.id,x.row_version);rr=runtime.admission_center.intake(admin,inst.id,x.id);runtime.admission_center.review_document(admin,inst.id,rr.id,d.id,'accepted');rr=runtime.admission_center.mark_complete(admin,inst.id,rr.id,rr.row_version);rr=runtime.admission_center.decide(admin,inst.id,rr.id,rr.row_version,'admitted');s2=runtime.student_record_commands.matriculate(admin,inst.id,rr.id,co.id);assert s1.matricule!=s2.matricule and s2.matricule.endswith('000002')
+ a2='seq2';x=runtime.applications_commands.create(a2,app.campaign_id,given_names='Second',family_name='Student');d=runtime.applications_commands.upload(a2,x.id,'DIPLOME','d.pdf','application/pdf',b'%PDF-1.4\nseq2');consent(a2,x.id);x=runtime.applications_commands.submit(a2,x.id,x.row_version);rr=runtime.admission_center_commands.intake(admin,inst.id,x.id);runtime.admission_center_commands.review_document(admin,inst.id,rr.id,d.id,'accepted');rr=runtime.admission_center_commands.mark_complete(admin,inst.id,rr.id,rr.row_version);rr=runtime.admission_center_commands.decide(admin,inst.id,rr.id,rr.row_version,'admitted');s2=runtime.student_record_commands.matriculate(admin,inst.id,rr.id,co.id);assert s1.matricule!=s2.matricule and s2.matricule.endswith('000002')
 
 def test_curriculum_courses_are_snapshotted_and_reenrollment_is_idempotent():
  from datetime import date

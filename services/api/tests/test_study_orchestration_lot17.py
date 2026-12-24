@@ -1,5 +1,5 @@
 from datetime import UTC,date,datetime,timedelta
-from app.modules.study_orchestration.application.service import StudyPlannerService
+from split_services import study_planner_service
 from app.modules.study_orchestration.domain.model import *
 from app.modules.adaptive_learning.domain.model import AdaptiveDecision,IntelligenceProfile,RiskBand,ConfidenceBand
 N=datetime(2026,9,24,10,tzinfo=UTC)
@@ -19,7 +19,7 @@ class R:
    for i,v in enumerate(xs):
     if v.id==x.id:xs[i]=x
 class L:pass
-def svc(r=None):return StudyPlannerService(r or R(),A(),L(),lambda:N)
+def svc(r=None):return study_planner_service(r or R(),A(),L(),lambda:N)
 def test_capacity_priority_and_overflow():
  s=svc();x=s.generate_day('u',date(2026,9,24));assert x.planned_minutes<=60;assert x.items[0].action=='error_repair';assert x.overflow_minutes>0
  assert all(i.ends_at>i.starts_at for i in x.items)

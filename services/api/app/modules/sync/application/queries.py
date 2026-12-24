@@ -1,12 +1,11 @@
 """Read side of sync: never writes."""
 from __future__ import annotations
+from app.modules.sync.application.policy import SyncPolicy
 from app.modules.sync.application.ports import SyncRepository
 from app.modules.sync.domain.model import PullPage
 
 
-class SyncQueries:
-    MAX_BATCH = 100
-    MAX_PULL = 500
+class SyncQueries(SyncPolicy):
     def __init__(self, repository: SyncRepository, now) -> None:
         self.repository = repository
         self.now = now

@@ -3,7 +3,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.modules.identity.application.auth_context import Authenticator
-from app.modules.identity.application.service import IdentityService, RegisterInput
+from split_services import identity_service
+from app.modules.identity.application.inputs import RegisterInput
 from app.modules.identity.infrastructure.memory import InMemoryAccountRepository, InMemorySessionRepository
 from app.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenIssuer
 
@@ -16,7 +17,7 @@ class Clock:
 def make_identity():
     accounts = InMemoryAccountRepository(); sessions = InMemorySessionRepository(); clock = Clock()
     hasher = Argon2PasswordHasher(); issuer = JwtTokenIssuer(secret="x" * 64)
-    service = IdentityService(accounts=accounts, sessions=sessions, hasher=hasher, tokens=issuer, now=clock)
+    service = identity_service(accounts=accounts, sessions=sessions, hasher=hasher, tokens=issuer, now=clock)
     return service, accounts, sessions, issuer, clock
 
 
@@ -95,7 +96,7 @@ def test_password_recovery_code_expires_and_is_single_use():
     from app.modules.identity.infrastructure.memory import InMemoryRecoveryChallengeRepository, InMemoryVerificationSender
     accounts = InMemoryAccountRepository(); sessions = InMemorySessionRepository(); clock = Clock()
     recovery = InMemoryRecoveryChallengeRepository(); sender = InMemoryVerificationSender()
-    service = IdentityService(accounts=accounts,sessions=sessions,hasher=Argon2PasswordHasher(),tokens=JwtTokenIssuer(secret="r"*64),now=clock,recovery=recovery,verification_sender=sender)
+    service = identity_service(accounts=accounts,sessions=sessions,hasher=Argon2PasswordHasher(),tokens=JwtTokenIssuer(secret="r"*64),now=clock,recovery=recovery,verification_sender=sender)
     account, _ = service.register(RegisterInput(display_name="A", password="StrongPass123", email="recover@example.com"))
     challenge_id = service.request_password_recovery("recover@example.com")
     assert sender.sent and sender.sent[-1]["destination"] == "recover@example.com"
@@ -110,7 +111,7 @@ def test_password_recovery_limits_wrong_attempts_without_account_enumeration():
     from app.modules.identity.infrastructure.memory import InMemoryRecoveryChallengeRepository, InMemoryVerificationSender
     accounts = InMemoryAccountRepository(); sessions = InMemorySessionRepository(); clock = Clock()
     recovery = InMemoryRecoveryChallengeRepository(); sender = InMemoryVerificationSender()
-    service = IdentityService(accounts=accounts,sessions=sessions,hasher=Argon2PasswordHasher(),tokens=JwtTokenIssuer(secret="s"*64),now=clock,recovery=recovery,verification_sender=sender)
+    service = identity_service(accounts=accounts,sessions=sessions,hasher=Argon2PasswordHasher(),tokens=JwtTokenIssuer(secret="s"*64),now=clock,recovery=recovery,verification_sender=sender)
     fake = service.request_password_recovery("missing@example.com")
     assert fake and sender.sent == []
     service.register(RegisterInput(display_name="A", password="StrongPass123", email="known@example.com"))

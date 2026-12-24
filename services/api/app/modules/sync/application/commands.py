@@ -1,5 +1,6 @@
 """Write side of sync: each command is one transaction."""
 from __future__ import annotations
+from app.modules.sync.application.policy import SyncPolicy
 from app.modules.sync.application.ports import SyncRepository
 from app.modules.sync.domain.model import DeviceRegistration, MutationOutcome, SyncMutation, MergePolicy, policy_for, validate_payload_size
 from app.modules.sync.application.validation import validate_sync_payload
@@ -7,9 +8,7 @@ from app.modules.sync.application.queries import SyncQueries
 from app.shared.application.ports.unit_of_work import transactional
 
 
-class SyncCommands:
-    MAX_BATCH = 100
-    MAX_PULL = 500
+class SyncCommands(SyncPolicy):
     def __init__(self, queries: SyncQueries, unit_of_work, repository: SyncRepository, now):
         self.queries = queries
         self.unit_of_work = unit_of_work

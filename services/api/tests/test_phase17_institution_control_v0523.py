@@ -2,12 +2,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 
 
 def make_account():
     name='control-'+uuid4().hex[:14]
-    a,t=runtime.identity.register(RegisterInput(display_name=name,email=f'{name}@example.test',phone_number=None,password='Password123!',device_name='pytest'))
+    a,t=runtime.identity_commands.register(RegisterInput(display_name=name,email=f'{name}@example.test',phone_number=None,password='Password123!',device_name='pytest'))
     return a.id,{'Authorization':f'Bearer {t.access_token}'}
 
 
