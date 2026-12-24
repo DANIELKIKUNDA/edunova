@@ -52,10 +52,10 @@ class CommercialCommands:
         self.repo.update_license_state(lic.id,LicenseState.CANCELED);return self.repo.current_license(institution_id)
     @transactional
     def create_partner(self,*,actor_id,institution_id,name,share_bps):
-        self.queries.admin(institution_id,actor_id); p=RevenuePartner(str(uuid4()),name,share_bps,PartnerState.ACTIVE,self.now()); self.repo.save_partner(p); return p
+        self.queries.platform_finance(actor_id); p=RevenuePartner(str(uuid4()),name,share_bps,PartnerState.ACTIVE,self.now()); self.repo.save_partner(p); return p
     @transactional
     def create_share_rule(self,*,actor_id,institution_id,partner_id,share_bps,product_code=None):
-        self.queries.admin(institution_id,actor_id); r=RevenueShareRule(str(uuid4()),partner_id,institution_id,product_code,share_bps,self.now(),None); self.repo.save_rule(r); return r
+        self.queries.platform_finance(actor_id); r=RevenueShareRule(str(uuid4()),partner_id,institution_id,product_code,share_bps,self.now(),None); self.repo.save_rule(r); return r
     @transactional
     def record_revenue_share(self,*,institution_id,account_id,product_code,reference_id,gross_cdf):
         ensure_positive_gross(gross_cdf)
@@ -80,7 +80,7 @@ class CommercialCommands:
         return {'gross_cdf':-gross_cdf,'partner_cdf':-partner,'platform_cdf':-(gross_cdf-partner),'partner_id':rule.partner_id,'duplicate':False}
     @transactional
     def settle_partner(self,*,actor_id,institution_id,partner_id,period_start,period_end):
-        self.queries.admin(institution_id,actor_id)
+        self.queries.platform_finance(actor_id)
         PartnerSettlement.ensure_period(period_start,period_end)
         rows=self.repo.partner_entries(partner_id,period_start,period_end)
         gross=sum(x.amount_cdf for x in rows if x.kind in {LedgerKind.PAYMENT,LedgerKind.REFUND})
@@ -89,9 +89,9 @@ class CommercialCommands:
         s=PartnerSettlement(str(uuid4()),partner_id,period_start,period_end,gross,partner,platform,SettlementState.CALCULATED.value,self.now()); return self.repo.save_settlement(s)
     @transactional
     def close_settlement(self,*,actor_id,institution_id,settlement_id):
-        self.queries.admin(institution_id,actor_id);return self.repo.transition_settlement(settlement_id,{SettlementState.CALCULATED.value},SettlementState.CLOSED.value)
+        self.queries.platform_finance(actor_id);return self.repo.transition_settlement(settlement_id,{SettlementState.CALCULATED.value},SettlementState.CLOSED.value)
     @transactional
     def mark_settlement_paid(self,*,actor_id,institution_id,settlement_id):
-        self.queries.admin(institution_id,actor_id);s=self.repo.transition_settlement(settlement_id,{SettlementState.CLOSED.value},SettlementState.PAID.value)
+        self.queries.platform_finance(actor_id);s=self.repo.transition_settlement(settlement_id,{SettlementState.CLOSED.value},SettlementState.PAID.value)
         self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,None,s.partner_id,LedgerKind.SETTLEMENT,'partner_settlement',s.id,-max(s.partner_cdf,1),self.now()))
         return s

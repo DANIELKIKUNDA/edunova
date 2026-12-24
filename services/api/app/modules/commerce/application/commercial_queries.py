@@ -11,7 +11,10 @@ ADMIN_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN}
 
 
 class CommercialQueries:
-    def __init__(self, repo, campus: CampusAccess, now, audit=None): self.repo=repo; self.campus=campus; self.now=now; self.audit=audit
+    def __init__(self, repo, campus: CampusAccess, now, audit=None, platform=None): self.repo=repo; self.campus=campus; self.now=now; self.audit=audit; self.platform=platform
+    def platform_finance(self,actor_id):
+        m=self.platform.membership(actor_id) if self.platform else None
+        ensure_may_manage_partner_money(m.permissions if m and m.active else ())
     def admin(self,institution_id,actor_id):
         m=self.campus.active_member(institution_id,actor_id)
         if not m or m.role not in ADMIN_ROLES: raise PermissionError('campus_commerce_admin_required')

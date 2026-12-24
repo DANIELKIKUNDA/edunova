@@ -113,3 +113,13 @@ class ReconciliationResult:
     provider:str; expected_count:int; matched_count:int; missing_provider_refs:tuple[str,...]; amount_mismatch_refs:tuple[str,...]; unknown_provider_refs:tuple[str,...]
     @property
     def clean(self)->bool:return not (self.missing_provider_refs or self.amount_mismatch_refs or self.unknown_provider_refs)
+
+
+# Partners are paid by the platform, so their terms and settlements are decided
+# there: an institution is a customer and never sets who earns what.
+PARTNER_MONEY_PERMISSIONS = frozenset({'platform.commerce.manage', 'platform.roles.manage'})
+
+
+def ensure_may_manage_partner_money(permissions) -> None:
+    if not PARTNER_MONEY_PERMISSIONS & set(permissions):
+        raise PermissionError('platform_finance_required')

@@ -313,7 +313,7 @@ class Runtime:
         self.webhook_inbox = SqlAlchemyWebhookInbox(self.sessions)
         self.commerce_settlement = SqlAlchemyCommerceSettlement(self.sessions)
         self.commercial_repo = SqlAlchemyCommercialRepository(self.sessions)
-        self.commercial_queries = CommercialQueries(self.commercial_repo, self.campus_access, _now, audit=self.audit)
+        self.commercial_queries = CommercialQueries(self.commercial_repo, self.campus_access, _now, audit=self.audit, platform=self.platform_governance_queries)
         self.commercial_commands = CommercialCommands(self.commercial_queries, self.sessions, self.commercial_repo, self.campus_access, _now, audit=self.audit)
         from app.modules.commerce.application.campus_offers import CampusOfferService
         from app.modules.commerce.infrastructure.campus_sqlalchemy import SqlAlchemyCampusCheckoutUnitOfWork, SqlAlchemyCampusOfferRepository
