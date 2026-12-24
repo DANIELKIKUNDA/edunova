@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
+import '../../../shared/presentation/widgets/brand.dart';
 
 class RegisterPage extends ConsumerStatefulWidget {
   const RegisterPage({super.key});
@@ -40,9 +41,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Créer mon compte')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
+      const BrandHeader(size: 76, slogan: false),
+      const SizedBox(height: 18),
       Text('Un seul compte, tous tes appareils', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
       const SizedBox(height: 8),
-      const Text('Tes documents privés restent locaux par défaut. Le compte sert à Premium, paiements et synchronisation des données autorisées.'),
+      const Text('Retrouve ta progression et ton Premium partout. Tes documents personnels restent sur ton téléphone.'),
       const SizedBox(height: 24),
       TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nom ou pseudonyme')),
       const SizedBox(height: 12),
@@ -52,6 +55,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
       const SizedBox(height: 22),
       FilledButton(onPressed: loading ? null : submit, child: Padding(padding: const EdgeInsets.symmetric(vertical: 13), child: Text(loading ? 'Création…' : 'Créer mon compte'))),
+      const SizedBox(height: 24),
+      const BrandSignature(),
     ]),
   );
 }

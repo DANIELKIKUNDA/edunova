@@ -7,7 +7,9 @@ abstract final class EduNovaTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: EduNovaColors.primary,
       brightness: Brightness.light,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
       surface: Colors.white,
+      tertiary: EduNovaColors.accent,
       error: EduNovaColors.danger,
     );
     return _build(scheme, EduNovaColors.canvas);
@@ -17,7 +19,9 @@ abstract final class EduNovaTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: EduNovaColors.primary,
       brightness: Brightness.dark,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
       surface: EduNovaColors.darkSurface,
+      tertiary: EduNovaColors.accent,
       error: EduNovaColors.danger,
     );
     return _build(scheme, EduNovaColors.darkCanvas);
@@ -28,6 +32,11 @@ abstract final class EduNovaTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffold,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      }),
       visualDensity: VisualDensity.standard,
     );
     final text = base.textTheme.copyWith(

@@ -18,12 +18,12 @@ class _ScheduleImportPageState extends ConsumerState<ScheduleImportPage>{
     appBar:AppBar(title:const Text('Importer mon horaire')),
     body:ListView(padding:const EdgeInsets.fromLTRB(18,12,18,32),children:[
       Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Row(children:[CircleAvatar(child:Icon(Icons.document_scanner_rounded)),SizedBox(width:12),Expanded(child:Text('Photo/PDF → OCR → vérification',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)))]),
+        const Row(children:[CircleAvatar(child:Icon(Icons.document_scanner_rounded)),SizedBox(width:12),Expanded(child:Text('Photo ou PDF, puis tu vérifies',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)))]),
         const SizedBox(height:10),
-        const Text('Le moteur OCR du LOT 2 fournit le texte. EduNova ne publie jamais l’horaire détecté automatiquement : tu le vérifies avant l’enregistrement.'),
+        const Text('EduNova lit ton horaire. Rien n’est enregistré avant que tu l’aies vérifié.'),
       ]))),
       const SizedBox(height:14),
-      TextField(controller:_text,minLines:7,maxLines:14,decoration:const InputDecoration(labelText:'Texte OCR / horaire',hintText:'Lundi 08:00-10:00 Anatomie\nMercredi 14h30-16h00 Chimie',border:OutlineInputBorder())),
+      TextField(controller:_text,minLines:7,maxLines:14,decoration:const InputDecoration(labelText:'Texte de ton horaire',hintText:'Lundi 08:00-10:00 Anatomie\nMercredi 14h30-16h00 Chimie',border:OutlineInputBorder())),
       const SizedBox(height:12),
       FilledButton.icon(onPressed:_parse,icon:const Icon(Icons.auto_fix_high_rounded),label:const Text('Analyser et vérifier')),
       if(_rows.isNotEmpty)...[
