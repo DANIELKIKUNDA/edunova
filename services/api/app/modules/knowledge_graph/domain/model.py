@@ -20,9 +20,9 @@ class KnowledgeRelation:
  @property
  def is_candidate(self):return self.state==GovernanceState.CANDIDATE
  def validated(self,reviewer,now):
-  """Nobody validates an AI proposal they raised themselves."""
+  """Author and reviewer are two different people."""
   if self.state!=GovernanceState.CANDIDATE:raise ValueError('relation_candidate_required')
-  if self.origin==Origin.AI_PROPOSAL and reviewer==self.created_by:raise ValueError('independent_review_required')
+  if reviewer==self.created_by:raise ValueError('independent_review_required')
   return replace(self,state=GovernanceState.VALIDATED,validated_by=reviewer,version=self.version+1,updated_at=now)
  def ensure_version(self,expected_version):
   if expected_version is not None and self.version!=expected_version:raise ValueError('graph_version_conflict')

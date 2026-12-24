@@ -74,3 +74,19 @@ def ensure_candidate_is_located(source_locator):
 def ensure_relation_endpoints(source, target):
     if not source or not target:
         raise ValueError('relation_nodes_must_exist')
+
+
+# Concepts belong to the editorial team, not to whoever typed them: one member writes,
+# another reviews, a publisher releases. Role values are the editorial team's.
+EDITORIAL_TENANT = 'editorial-team'
+GRAPH_ROLES = {
+    'write': frozenset({'editor'}),
+    'review': frozenset({'reviewer'}),
+    'publish': frozenset({'publisher'}),
+    'read': frozenset({'editor', 'reviewer', 'publisher'}),
+}
+
+
+def ensure_graph_role(role: str, action: str) -> None:
+    if role != 'owner' and role not in GRAPH_ROLES[action]:
+        raise PermissionError('editorial_role_denied')
