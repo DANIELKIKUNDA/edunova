@@ -20,6 +20,7 @@ from app.modules.assistant.infrastructure.scientific import SympyScientificSolve
 from app.modules.assistant.infrastructure.budget import InMemoryDailyAiBudgetGate, RedisDailyAiBudgetGate
 from app.modules.assistant.infrastructure.sqlalchemy_knowledge import SqlAlchemyKnowledgeRepository
 from app.modules.assistant.infrastructure.provider_config import load_external_ai_providers
+from app.modules.assistant.infrastructure.http_provider import OpenAICompatibleProvider
 
 from app.modules.sync.application.commands import SyncCommands
 from app.modules.sync.application.queries import SyncQueries
@@ -50,6 +51,7 @@ from app.modules.ingestion.infrastructure.storage import LocalStagingStorage, S3
 from app.modules.ingestion.infrastructure.security import DisabledMalwareScanner, ClamAvTcpScanner
 from app.modules.ingestion.infrastructure.editorial_bridge import EditorialIngestionBridge
 from app.modules.content_factory.application.commands import ContentFactoryCommands
+from app.modules.content_factory.infrastructure.study_writer import ProviderStudyWriter
 from app.modules.content_factory.application.queries import ContentFactoryQueries
 from app.modules.content_factory.infrastructure.sqlalchemy_repo import SqlAlchemyContentFactoryRepository
 from app.modules.publication.application.commands import PublicationCommands
@@ -566,11 +568,15 @@ class Runtime:
         if factory_actor and self.editorial_repository.get_member(factory_actor) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=factory_actor, role=EditorialRole.EDITOR, active=True))
         self.content_factory_queries = ContentFactoryQueries(self.content_factory_repository, self.editorial_queries)
+        # Course authoring by a model is on only when its three settings are present.
+        ai_url, ai_model, ai_key = (os.getenv(f"CONTENT_FACTORY_AI_{name}", "").strip() for name in ("BASE_URL", "MODEL", "API_KEY"))
+        study_writer = ProviderStudyWriter(OpenAICompatibleProvider(name="content-factory", model=ai_model, base_url=ai_url, api_key=ai_key, timeout_seconds=180.0)) if ai_url and ai_model and ai_key else None
         self.content_factory_commands = ContentFactoryCommands(
             self.content_factory_queries, self.sessions,
             self.content_factory_repository, self.ingestion_repository, self.ingestion_storage,
             now=_now, audit=self.audit,
-            lease_seconds=int(os.getenv("CONTENT_FACTORY_LEASE_SECONDS", "300")),
+            lease_seconds=int(os.getenv("CONTENT_FACTORY_LEASE_SECONDS", "3600" if study_writer else "300")),
+            writer=study_writer,
             max_attempts=int(os.getenv("CONTENT_FACTORY_MAX_ATTEMPTS", "3")),
         )
 
