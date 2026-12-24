@@ -24,3 +24,5 @@ class PlatformGovernanceQueries:
    PlatformRole.SECURITY_AUDIT:['risky_sessions','security_events','audit_ledger','mfa','revocations','alerts'],
    PlatformRole.READ_ONLY_ANALYST:['global_kpis','cohorts','trends','usage','reports'],
   }[r]
+ def memberships(self,account_id):
+  self.require(account_id,'platform.roles.manage'); return self.repo.list()

@@ -74,6 +74,7 @@ from app.modules.knowledge_graph.application.commands import KnowledgeGraphComma
 from app.modules.knowledge_graph.application.queries import KnowledgeGraphQueries
 from app.modules.knowledge_graph.infrastructure.sqlalchemy_repo import SqlAlchemyKnowledgeGraphRepository
 from app.modules.tutor.application.commands import TutorCommands
+from app.modules.tutor.application.queries import TutorQueries
 from app.modules.tutor.infrastructure.sqlalchemy_repo import SqlAlchemyTutorRepository
 from app.modules.campus.application.commands import CampusCommands
 from app.modules.campus.application.queries import CampusQueries
@@ -289,6 +290,7 @@ class Runtime:
         if platform_owner:
             self.platform_governance_commands.bootstrap_owner(platform_owner)
         self.tutor_repo = SqlAlchemyTutorRepository(self.sessions)
+        self.tutor_queries = TutorQueries(self.tutor_repo)
         self.tutor_commands = TutorCommands(self.sessions, self.tutor_repo, _now)
         self.accounts = SqlAlchemyAccountRepository(self.sessions)
         self.refresh_sessions = SqlAlchemySessionRepository(self.sessions)

@@ -50,3 +50,9 @@ class CampusQueries:
     def overview(self,actor_id,institution_id):
         self.membership(actor_id,institution_id,READ_ROLES);return self.repo.overview(institution_id)
     def my_institutions(self,actor_id):return self.repo.institutions_for_account(actor_id)
+    def units_of(self,actor_id,institution_id):
+        self.membership(actor_id,institution_id); return self.repo.list_units(institution_id)
+    def periods_of(self,actor_id,institution_id):
+        self.membership(actor_id,institution_id); return self.repo.list_periods(institution_id)
+    def cohorts_of(self,actor_id,institution_id):
+        self.membership(actor_id,institution_id); return self.repo.list_cohorts(institution_id)

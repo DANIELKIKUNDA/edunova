@@ -18,3 +18,7 @@ class LearningExperienceQueries:
   active=self.repo.active_session(a)
   if active: out.append(StudyRecommendation('resume',120,'Continuer la session','Une session est déjà ouverte',active.course_id,active.chapter_id))
   return tuple(sorted(out,key=lambda x:-x.priority))
+ def unresolved_errors(self,account_id):
+  return self.repo.unresolved_errors(account_id)
+ def due_cards(self,account_id):
+  return self.repo.due_cards(account_id,self.now())

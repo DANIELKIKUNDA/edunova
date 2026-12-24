@@ -29,3 +29,9 @@ class PublicationQueries:
   if not x: raise ValueError('snapshot_not_found')
   actual=hashlib.sha256(x.manifest_json.encode()).hexdigest()
   return {'release_id':release_id,'expected_sha256':x.manifest_sha256,'actual_sha256':actual,'integrity_ok':actual==x.manifest_sha256}
+ def dashboard(self,actor_id):
+  self.actor(actor_id); return self.repo.dashboard()
+ def releases(self,actor_id,state=None):
+  self.actor(actor_id); return self.repo.list(state)
+ def snapshot(self,actor_id,release_id):
+  self.actor(actor_id); return self.repo.snapshot(release_id)

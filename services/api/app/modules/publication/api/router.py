@@ -17,9 +17,9 @@ def wrap(fn):
  except PermissionError as e: raise HTTPException(403,str(e))
  except ValueError as e: raise HTTPException(409 if 'concurrent' in str(e) else 422,str(e))
 @router.get('/dashboard')
-def dashboard(auth:AuthContext=Depends(current_auth)): runtime.publication_queries.actor(auth.account_id); return runtime.publication_repository.dashboard()
+def dashboard(auth:AuthContext=Depends(current_auth)): return runtime.publication_queries.dashboard(auth.account_id)
 @router.get('/releases')
-def releases(state:ReleaseState|None=None,auth:AuthContext=Depends(current_auth)): runtime.publication_queries.actor(auth.account_id); return [out(x) for x in runtime.publication_repository.list(state)]
+def releases(state:ReleaseState|None=None,auth:AuthContext=Depends(current_auth)): return [out(x) for x in runtime.publication_queries.releases(auth.account_id,state)]
 @router.post('/preflight')
 def preflight(req:CreateRelease,auth:AuthContext=Depends(current_auth)): return wrap(lambda:runtime.publication_queries.preflight(auth.account_id,req.editorial_item_id,req.editorial_revision_id))
 @router.post('/releases')
@@ -30,7 +30,7 @@ def publish(release_id:str,req:Mutation=Mutation(),auth:AuthContext=Depends(curr
 def withdraw(release_id:str,req:Mutation=Mutation(),auth:AuthContext=Depends(current_auth)): return out(wrap(lambda:runtime.publication_commands.withdraw(auth.account_id,release_id,req.expected_version)))
 @router.get('/releases/{release_id}/snapshot')
 def snapshot(release_id:str,auth:AuthContext=Depends(current_auth)):
- runtime.publication_queries.actor(auth.account_id); x=runtime.publication_repository.snapshot(release_id)
+ x=runtime.publication_queries.snapshot(auth.account_id,release_id)
  if not x: raise HTTPException(404,'snapshot_not_found')
  return {'release_id':x.release_id,'manifest_sha256':x.manifest_sha256,'manifest':json.loads(x.manifest_json),'created_at':x.created_at}
 
