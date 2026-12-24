@@ -108,14 +108,14 @@ def scoring_database(tmp_path):
 
 
 def _signals(sf, accounts=('student1','student2','student3')):
-    return SqlObjectiveEvidenceRepository(sf).objective_signals('i1','off1',set(accounts))[0]
+    return objective_evidence_repo(sf).objective_signals('i1','off1',set(accounts))[0]
 
 
 def test_sql_three_verified_grades_are_visible_and_complete(scoring_database):
     row=_signals(scoring_database)
     assert row['assessed_count']==3 and row['mean_score']==50
     assert row['evidence_integrity']=='verified_auto_sum'
-    trends=SqlObjectiveEvidenceRepository(scoring_database).objective_trends('i1','off1',{'student1','student2','student3'})
+    trends=objective_evidence_repo(scoring_database).objective_trends('i1','off1',{'student1','student2','student3'})
     assert len(trends['timeline'])==1 and trends['timeline'][0]['evidence_integrity']=='verified_auto_sum'
     assert all(x['evidence_integrity']=='verified_auto_sum' for x in trends['recurrent_errors'])
     assert 'foreign' not in str(trends).lower() and 'Secret' not in str(trends)
@@ -141,7 +141,7 @@ def test_sql_corrupt_or_unsupported_v1_grade_excluded_without_legacy_fallback(sc
     row=_signals(scoring_database)
     assert row['assessed_count']==2 and row['mean_score'] is None
     assert row['evidence_integrity']=='suppressed' and row['evidence_hash'] is None
-    assert SqlObjectiveEvidenceRepository(scoring_database).objective_trends('i1','off1',{'student1','student2','student3'})['timeline']==()
+    assert objective_evidence_repo(scoring_database).objective_trends('i1','off1',{'student1','student2','student3'})['timeline']==()
 
 
 def test_historical_partial_scores_kept_but_never_claimed_verified(scoring_database):
@@ -191,7 +191,7 @@ class _Teaching:
 
 
 def test_teacher_api_quality_labels_follow_rbac_and_tenant(scoring_database):
-    service=CanonicalPedagogicalIntelligenceService(SqlObjectiveEvidenceRepository(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
+    service=CanonicalPedagogicalIntelligenceService(objective_evidence_repo(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
     report=service.objective_report('teacher','i1','off1')
     assert report['objectives'][0]['evidence_integrity']=='verified_auto_sum'
     dashboard=service.teaching_dashboard('teacher','i1','off1')
@@ -233,7 +233,7 @@ def test_failed_grade_integrity_is_atomic_no_orphan_or_graded_attempt(scoring_da
 
 
 def test_legacy_quality_prevents_false_high_confidence_even_for_large_cohort(scoring_database):
-    repo=SqlObjectiveEvidenceRepository(scoring_database)
+    repo=objective_evidence_repo(scoring_database)
     with scoring_database() as s:
         for n in ('student1','student2','student3'):
             r=s.get(ResultRow,'attempt-'+n)
@@ -288,6 +288,7 @@ from app.modules.assessment.domain.score_integrity import (
     make_auto_sum_snapshot, snapshot_digest, verified_snapshot_auto_sum,
 )
 from sqlalchemy.orm.attributes import flag_modified
+from split_services import objective_evidence_repo
 
 
 def _produce_v2(sf, account='student4'):
@@ -337,7 +338,7 @@ def test_v2_historical_evidence_survives_question_point_edits_and_deletion(scori
     after=_signals(scoring_database)
     assert after['assessed_count']==3 and after['mean_score']==0
     assert after['evidence_integrity']=='verified_snapshot_v2'
-    trends=SqlObjectiveEvidenceRepository(scoring_database).objective_trends(
+    trends=objective_evidence_repo(scoring_database).objective_trends(
         'i1','off1',{'student1','student2','student3'})
     assert len(trends['timeline'])==1
     assert trends['timeline'][0]['evidence_integrity']=='verified_snapshot_v2'
@@ -392,7 +393,7 @@ def test_v2_tampering_fails_closed_without_old_grade_fallback(scoring_database,a
     row=_signals(scoring_database)
     assert row['assessed_count']==2 and row['evidence_integrity']=='suppressed'
     assert row['mean_score'] is None and row['evidence_hash'] is None
-    assert SqlObjectiveEvidenceRepository(scoring_database).objective_trends(
+    assert objective_evidence_repo(scoring_database).objective_trends(
         'i1','off1',{'student1','student2','student3'})['timeline']==()
 
 
@@ -420,7 +421,7 @@ def test_v2_recomputed_digest_cannot_authorize_cross_course_or_bad_points(scorin
 def test_v2_cross_tenant_teacher_and_small_cohort_guardrails(scoring_database):
     _replace_three_v2_results(scoring_database)
     service=CanonicalPedagogicalIntelligenceService(
-        SqlObjectiveEvidenceRepository(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
+        objective_evidence_repo(scoring_database),CampusAccessQueries(_Campus()),_Teaching())
     report=service.objective_report('teacher','i1','off1')
     assert report['objectives'][0]['evidence_integrity']=='verified_snapshot_v2'
     assert 'attempt-' not in str(report) and 'student' not in str(report)
@@ -429,7 +430,7 @@ def test_v2_cross_tenant_teacher_and_small_cohort_guardrails(scoring_database):
     suppressed=_signals(scoring_database,('student1','student2'))
     assert suppressed['assessed_count']==2 and suppressed['evidence_integrity']=='suppressed'
     assert suppressed['mean_score'] is None and suppressed['evidence_hash'] is None
-    trends=SqlObjectiveEvidenceRepository(scoring_database).objective_trends('i1','off1',{'student1','student2'})
+    trends=objective_evidence_repo(scoring_database).objective_trends('i1','off1',{'student1','student2'})
     assert trends['timeline']==() and trends['recurrent_errors']==()
 
 
@@ -469,7 +470,7 @@ def test_v2_student_grade_snapshot_survives_current_question_course_reassignment
     # A *new* attempt will fail source-course checks (covered in earlier tests).
     row=_signals(scoring_database)
     assert row['assessed_count']==3 and row['evidence_integrity']=='verified_snapshot_v2'
-    assert SqlObjectiveEvidenceRepository(scoring_database).objective_signals(
+    assert objective_evidence_repo(scoring_database).objective_signals(
         'i2','off2',{'student1','student2','student3'})[0]['assessed_count']==0
 
 

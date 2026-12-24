@@ -133,13 +133,20 @@ class _ConflictSession:
 class _ConflictSF:
  def __call__(self):return _ConflictSession()
 
+class _ConflictAssessments:
+ def question(self,key):return Obj(course_id='cc1')
+ def blueprint(self,key):return Obj(course_id='cc1')
+
+def _conflicting_repo():
+ return SqlObjectiveEvidenceRepository(_ConflictSF(),None,None,_ConflictAssessments(),None)
+
 def test_question_mapping_conflict_cannot_hijack_other_tenant_mapping():
  with pytest.raises(ValueError,match='pedintel_question_mapping_conflict'):
-  SqlObjectiveEvidenceRepository(_ConflictSF()).map_question('i1','cc1','lo1','q1')
+  _conflicting_repo().map_question('i1','cc1','lo1','q1')
 
 def test_blueprint_binding_conflict_cannot_move_assessment_between_offerings():
  with pytest.raises(ValueError,match='pedintel_blueprint_binding_conflict'):
-  SqlObjectiveEvidenceRepository(_ConflictSF()).bind_blueprint('i1','o1','cc1','b1')
+  _conflicting_repo().bind_blueprint('i1','o1','cc1','b1')
 
 # v0.49.6: real SQL projection / adversarial regression, not mocked repository calls.
 import math
@@ -199,7 +206,7 @@ def sql_evidence(tmp_path):
 
 
 def test_sql_projection_enrollment_is_denominator_not_just_graded_accounts(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     rows=repo.objective_signals('i1','o1',{'learner1','learner2','learner3','inactive-without-attempt'})
     by_id={r['objective_id']:r for r in rows}
     assert set(by_id)=={'lo1','lo2'}
@@ -213,7 +220,7 @@ def test_sql_projection_enrollment_is_denominator_not_just_graded_accounts(sql_e
 
 
 def test_sql_projection_zero_authorized_accounts_reads_no_results(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     rows=repo.objective_signals('i1','o1',set())
     assert all(r['learner_count']==0 and r['assessed_count']==0 for r in rows)
     trends=repo.objective_trends('i1','o1',set())
@@ -221,7 +228,7 @@ def test_sql_projection_zero_authorized_accounts_reads_no_results(sql_evidence):
 
 
 def test_sql_trends_are_offering_scoped_with_group_threshold(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     trends=repo.objective_trends('i1','o1',{'learner1','learner2','learner3'})
     assert len(trends['timeline'])==1
     assert trends['timeline'][0]['mean_score']==pytest.approx(40)
@@ -233,7 +240,7 @@ def test_sql_trends_are_offering_scoped_with_group_threshold(sql_evidence):
 
 
 def test_sql_trends_suppress_small_groups_and_ungraded_attempts(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     trends=repo.objective_trends('i1','o1',{'learner1','learner2'})
     assert trends['recurrent_errors']==()
     assert trends['timeline']==()  # small-cell suppression
@@ -282,7 +289,7 @@ def test_teacher_dashboard_distinguishes_unassessed_from_watch():
 
 
 def test_atomic_mapping_and_binding_are_idempotent_and_cannot_be_reassigned(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     # Exercise the actual SQLite atomic insert/no-update path and idempotent retries.
     from app.modules.assessment.infrastructure.sqlalchemy_repo import QuestionRow, BlueprintRow
     with sql_evidence() as s:
@@ -303,7 +310,7 @@ def test_atomic_mapping_and_binding_are_idempotent_and_cannot_be_reassigned(sql_
 
 
 def test_sql_tenant_and_offering_scope_are_fail_closed(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with pytest.raises(ValueError,match='pedintel_offering_curriculum_link_required'):
         repo.objective_signals('i2','o1',{'learner1'})
     with pytest.raises(ValueError,match='pedintel_offering_curriculum_link_required'):
@@ -311,7 +318,7 @@ def test_sql_tenant_and_offering_scope_are_fail_closed(sql_evidence):
 
 
 def test_sql_aggregates_suppress_one_or_two_learners_and_provenance(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     for allowed in ({'learner1'},{'learner1','learner2'}):
         row=next(x for x in repo.objective_signals('i1','o1',allowed) if x['objective_id']=='lo1')
         assert row['aggregate_suppressed'] is True
@@ -372,7 +379,7 @@ def _attendance_record(id, session_id, account, status, *, institution='i1'):
 
 
 def test_course_sql_uses_active_roster_denominator_not_results(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.add_all([
             _published_result('r1','learner1',30),
@@ -395,7 +402,7 @@ def test_course_sql_uses_active_roster_denominator_not_results(sql_evidence):
 
 
 def test_course_sql_rejects_duplicate_and_invalid_grade_rows(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.add_all([
             _published_result('r1','learner1',45),
@@ -412,7 +419,7 @@ def test_course_sql_rejects_duplicate_and_invalid_grade_rows(sql_evidence):
 
 
 def test_course_sql_attendance_requires_complete_closed_session_roster(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         s.add_all([
@@ -460,7 +467,7 @@ def test_course_sql_attendance_requires_complete_closed_session_roster(sql_evide
 def test_course_report_roster_is_forwarded_and_empty_roster_is_safe(sql_evidence):
     class EmptyCampus(Campus):
         def enrollments_for_cohort(self,c): return ()
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     service=CanonicalPedagogicalIntelligenceService(repo,CampusAccessQueries(EmptyCampus()),Teaching())
     report=service.offering_report('teacher','i1','o1')
     assert report['signal']['learner_count']==0 and report['signal']['assessed_count']==0
@@ -498,7 +505,7 @@ def test_course_report_filters_active_enrollment_even_with_foreign_records(sql_e
             _published_result('r4','withdrawn',100),
         ]);s.commit()
     report=CanonicalPedagogicalIntelligenceService(
-        SqlObjectiveEvidenceRepository(sql_evidence),CampusAccessQueries(TwoEnrollments()),Teaching()
+        objective_evidence_repo(sql_evidence),CampusAccessQueries(TwoEnrollments()),Teaching()
     ).offering_report('teacher','i1','o1')
     assert report['signal']['learner_count']==3
     assert report['signal']['mean_score']==50
@@ -509,7 +516,7 @@ def test_course_report_filters_active_enrollment_even_with_foreign_records(sql_e
 # v0.49.8: source-bound assessment integrity, retry de-duplication, tenant and course invariants.
 
 def test_latest_graded_attempt_per_student_blueprint_prevents_retake_weighting(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         # A second graded retake for learner1 supersedes the older attempt,
@@ -530,7 +537,7 @@ def test_latest_graded_attempt_per_student_blueprint_prevents_retake_weighting(s
 
 
 def test_canonical_question_course_change_blocks_stale_foreign_mapping(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.get(QuestionRow,'q1').course_id='cc2'
         s.commit()
@@ -541,7 +548,7 @@ def test_canonical_question_course_change_blocks_stale_foreign_mapping(sql_evide
 
 
 def test_invalid_question_point_value_fails_closed_even_when_result_json_is_valid(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.get(QuestionRow,'q1').points=20  # recorded results claim 100 points
         s.commit()
@@ -551,7 +558,7 @@ def test_invalid_question_point_value_fails_closed_even_when_result_json_is_vali
 
 
 def test_canonical_blueprint_course_mismatch_excludes_attempts(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.get(BlueprintRow,'bp1').course_id='cc2'
         s.commit()
@@ -577,7 +584,7 @@ def test_duplicate_question_in_attempt_cannot_double_count_graded_evidence():
 
 
 def test_grades_remain_read_only_after_teacher_analytics(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         original={x.attempt_id:x.questions for x in s.scalars(select(ResultRow)).all()}
     repo.objective_signals('i1','o1',{'learner1','learner2','learner3'})
@@ -590,7 +597,7 @@ def test_corrupt_attempt_question_ids_fail_closed_without_server_error():
     assert _question_result_rows([{'question_id':'q','earned':10,'possible':10}], ['q', {'evil':'id'}],{'q':10})==()
 
 def test_invalid_newest_retake_does_not_fallback_to_disallowed_older_grade(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         s.add(AttemptRow(id='a1-corrupted',account_id='learner1',blueprint_id='bp1',question_ids=['q1','q1'],
@@ -607,7 +614,7 @@ def test_invalid_newest_retake_does_not_fallback_to_disallowed_older_grade(sql_e
 # v0.49.9 — adversarial institutional identity, evidence digest and submitted-state guards.
 
 def test_published_results_with_distinct_accounts_same_student_are_not_double_counted(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         first=_published_result('identity-a','learner1',30)
         second=_published_result('identity-b','learner2',40)
@@ -623,7 +630,7 @@ def test_published_results_with_distinct_accounts_same_student_are_not_double_co
 
 
 def test_published_identity_conflict_does_not_affect_other_institution(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         home=_published_result('home','learner1',40)
         foreign=_published_result('foreign','learner3',99,institution='i2',offering='o2',course='cc2')
@@ -634,7 +641,7 @@ def test_published_identity_conflict_does_not_affect_other_institution(sql_evide
 
 
 def test_course_evidence_digest_tracks_published_score_even_if_upstream_hash_stale(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.add_all([_published_result(f'p-{n}',f'learner{n}',n*10) for n in (1,2,3)])
         s.commit()
@@ -651,7 +658,7 @@ def test_course_evidence_digest_tracks_published_score_even_if_upstream_hash_sta
 
 
 def test_attendance_review_state_changes_digest_without_exposing_attendance_rate(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         s.add(AttendanceSessionRow(id='se-v49',institution_id='i1',teaching_session_id='ts-v49',
@@ -671,7 +678,7 @@ def test_attendance_review_state_changes_digest_without_exposing_attendance_rate
 
 
 def test_invalid_missing_submission_newest_grade_never_revives_older_attempt(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         s.add(AttemptRow(id='new-unsubmitted',account_id='learner1',blueprint_id='bp1',
@@ -686,7 +693,7 @@ def test_invalid_missing_submission_newest_grade_never_revives_older_attempt(sql
 
 
 def test_older_missing_submission_cannot_override_submitted_newer_grade(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     now=datetime(2026,10,13,tzinfo=timezone.utc)
     with sql_evidence() as s:
         s.add(AttemptRow(id='older-unsubmitted',account_id='learner1',blueprint_id='bp1',
@@ -703,7 +710,7 @@ def test_older_missing_submission_cannot_override_submitted_newer_grade(sql_evid
 # and canonical result-total sanity across both objective analytics projections.
 
 def test_newer_invalid_submission_does_not_resurrect_old_retaken_grade(sql_evidence):
-    repo = SqlObjectiveEvidenceRepository(sql_evidence)
+    repo = objective_evidence_repo(sql_evidence)
     now = datetime(2026, 10, 13, tzinfo=timezone.utc)
     with sql_evidence() as s:
         # Started after original attempt but forged its submitted_at in the past.
@@ -722,7 +729,7 @@ def test_newer_invalid_submission_does_not_resurrect_old_retaken_grade(sql_evide
 
 
 def test_newer_started_retake_wins_even_if_older_is_submitted_later(sql_evidence):
-    repo = SqlObjectiveEvidenceRepository(sql_evidence)
+    repo = objective_evidence_repo(sql_evidence)
     now = datetime(2026, 10, 13, tzinfo=timezone.utc)
     with sql_evidence() as s:
         # The previous attempt was long-running; grading it later does not make
@@ -749,7 +756,7 @@ def test_newer_started_retake_wins_even_if_older_is_submitted_later(sql_evidence
 def test_corrupt_graded_result_totals_never_count_as_objective_evidence(
     sql_evidence, earned, possible, percent, passed
 ):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         result = s.get(ResultRow,'a1')
         result.earned, result.possible, result.percent, result.passed = earned, possible, percent, passed
@@ -762,7 +769,7 @@ def test_corrupt_graded_result_totals_never_count_as_objective_evidence(
 
 
 def test_rounded_consistent_grade_remains_valid_in_both_projections(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         result = s.get(ResultRow,'a1')
         result.earned, result.possible, result.percent, result.passed = 1, 3, 33, 0
@@ -784,6 +791,7 @@ def test_nonfinite_result_totals_are_rejected_before_query_aggregation():
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import GradebookRow, ComponentRow, MarkRow
 from app.modules.assessment.domain.score_integrity import make_auto_sum_snapshot
 from app.modules.pedagogical_intelligence.infrastructure import _mapping_timing
+from split_services import objective_evidence_repo
 
 
 def test_mapping_timing_is_distinct_from_grade_integrity():
@@ -796,7 +804,7 @@ def test_mapping_timing_is_distinct_from_grade_integrity():
 
 
 def test_retroactive_question_mapping_is_disclosed_separately_from_score_quality(sql_evidence):
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with sql_evidence() as s:
         s.get(PedagogicalQuestionObjectiveRow,'q1').created_at=datetime(2026,10,14,tzinfo=timezone.utc)
         s.get(PedagogicalQuestionObjectiveRow,'q2').created_at=datetime(2026,10,12,tzinfo=timezone.utc)
@@ -857,7 +865,7 @@ def _published_gradebook_sources(sf, scores=(20,20,20), refs=('a1','a2','a3'),
 
 def test_canonical_candidate_sources_corroborate_with_real_sql_without_certifying_publication(sql_evidence):
     _published_gradebook_sources(sql_evidence)
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     found=repo.gradebook_assessment_reconciliation('i1','o1',{'learner1','learner2','learner3'})
     assert found['status']=='candidate_scores_consistent'
     assert found['candidate_count']==3 and found['score_discrepancies']==0
@@ -869,7 +877,7 @@ def test_canonical_candidate_sources_corroborate_with_real_sql_without_certifyin
 
 def test_canonical_candidate_sources_reject_mismatches_and_tenant_spoofing(sql_evidence):
     _published_gradebook_sources(sql_evidence,scores=(20,12,20), refs=('a1','a2','at'))
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='manual_review_required'
     assert out['score_discrepancies']==2
@@ -878,7 +886,7 @@ def test_canonical_candidate_sources_reject_mismatches_and_tenant_spoofing(sql_e
 
 def test_candidate_link_reuse_fails_closed(sql_evidence):
     _published_gradebook_sources(sql_evidence,refs=('a1','a1','a1'))
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='manual_review_required'
     assert out['score_discrepancies']>=2
@@ -887,21 +895,21 @@ def test_candidate_link_reuse_fails_closed(sql_evidence):
 @pytest.mark.parametrize('allowed', [set(), {'learner1'}, {'learner1','learner2'}])
 def test_gradebook_reconciliation_suppresses_small_rosters(sql_evidence,allowed):
     _published_gradebook_sources(sql_evidence)
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation('i1','o1',allowed)
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation('i1','o1',allowed)
     assert out['candidate_count'] is None and out['score_discrepancies'] is None
     assert out['status'] in {'suppressed','no_candidate_links'}
 
 
 def test_reconciliation_cannot_read_other_institution_gradebook(sql_evidence):
     _published_gradebook_sources(sql_evidence)
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     with pytest.raises(ValueError,match='pedintel_offering_curriculum_link_required'):
         repo.gradebook_assessment_reconciliation('i2','o1',{'learner1','learner2','learner3'})
 
 
 def test_no_published_gradebook_must_not_present_candidate_verification(sql_evidence):
     _published_gradebook_sources(sql_evidence,published=False)
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='no_published_gradebook' and out['candidate_count'] is None
 
@@ -914,7 +922,7 @@ def test_corroboration_rejects_unverified_legacy_and_nonvalidated_mark(sql_evide
         s.get(ResultRow,'a1').grading_snapshot_sha256=None
         s.get(MarkRow,'m1').state='draft'
         s.commit()
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='manual_review_required' and out['score_discrepancies']==2
 
@@ -943,7 +951,7 @@ def test_corroboration_rejects_changed_snapshot_hash_and_nonfinite_mark(sql_evid
         s.get(ResultRow,'a1').grading_snapshot_sha256='0'*64
         s.get(MarkRow,'m1').score=float('nan')
         s.commit()
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='manual_review_required' and out['score_discrepancies']==2
 
@@ -953,7 +961,7 @@ def test_corroboration_refuses_gradebook_and_attempt_from_different_offering(sql
     with sql_evidence() as s:
         s.get(PedagogicalBlueprintOfferingRow,'bp1').offering_id='o2'
         s.commit()
-    out=SqlObjectiveEvidenceRepository(sql_evidence).gradebook_assessment_reconciliation(
+    out=objective_evidence_repo(sql_evidence).gradebook_assessment_reconciliation(
         'i1','o1',{'learner1','learner2','learner3'})
     assert out['status']=='manual_review_required' and out['score_discrepancies']==3
 
@@ -964,7 +972,7 @@ def test_contemporaneous_objective_mapping_is_not_marked_retrospective(sql_evide
         for qid in ('q1','q2'):
             s.get(PedagogicalQuestionObjectiveRow,qid).created_at=now
         s.commit()
-    repo=SqlObjectiveEvidenceRepository(sql_evidence)
+    repo=objective_evidence_repo(sql_evidence)
     out=repo.objective_signals('i1','o1',{'learner1','learner2','learner3'})
     assert next(r for r in out if r['objective_id']=='lo1')['mapping_provenance']=='mapped_before_attempt'
     trends=repo.objective_trends('i1','o1',{'learner1','learner2','learner3'})
@@ -972,5 +980,5 @@ def test_contemporaneous_objective_mapping_is_not_marked_retrospective(sql_evide
 
 
 def test_mapping_provenance_is_redacted_when_two_learners(sql_evidence):
-    out=SqlObjectiveEvidenceRepository(sql_evidence).objective_signals('i1','o1',{'learner1','learner2'})
+    out=objective_evidence_repo(sql_evidence).objective_signals('i1','o1',{'learner1','learner2'})
     assert next(r for r in out if r['objective_id']=='lo1')['mapping_provenance']=='suppressed'

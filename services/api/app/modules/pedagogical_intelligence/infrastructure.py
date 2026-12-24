@@ -1,13 +1,18 @@
 from sqlalchemy import select
 from math import isfinite
 from datetime import timezone
-from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import PublishedCourseResultRow, OfferingCurriculumLinkRow
-from app.modules.campus_operations.infrastructure.sqlalchemy_repo import AttendanceSessionRow, AttendanceRecordRow
+from app.modules.academic_delivery.application.read_ports import AcademicDeliveryReads
+from app.modules.campus_operations.application.read_ports import AttendanceReads
+from app.modules.assessment.application.read_ports import AssessmentReads
+from app.modules.gradebook.application.read_ports import GradebookReads
 from app.modules.campus_operations.application.contracts import AttendanceStatus
 
 class SqlPedagogicalEvidenceRepository:
     """Read-only canonical evidence projection. Never derives student diagnoses."""
-    def __init__(self, sf): self.sf=sf
+    def __init__(self, sf, delivery: AcademicDeliveryReads, attendance: AttendanceReads,
+                 assessments: AssessmentReads, gradebooks: GradebookReads):
+        self.sf=sf; self.delivery=delivery; self.attendance=attendance
+        self.assessments=assessments; self.gradebooks=gradebooks
     def offering_signal(self, institution_id: str, offering_id: str, allowed_accounts=None):
         """Aggregate only canonical results for the active offering cohort.
 
@@ -16,17 +21,10 @@ class SqlPedagogicalEvidenceRepository:
         Missing attendance records are *unknown*, not automatically present.
         """
         with self.sf() as s:
-            link=s.scalar(select(OfferingCurriculumLinkRow).where(
-                OfferingCurriculumLinkRow.institution_id==institution_id,
-                OfferingCurriculumLinkRow.offering_id==offering_id))
+            link=self.delivery.offering_link(institution_id,offering_id)
             if not link: raise ValueError('pedintel_offering_curriculum_link_required')
-            q=select(PublishedCourseResultRow).where(
-                PublishedCourseResultRow.institution_id==institution_id,
-                PublishedCourseResultRow.offering_id==offering_id,
-                PublishedCourseResultRow.curriculum_course_id==link.curriculum_course_id)
-            if allowed_accounts is not None:
-                q=q.where(PublishedCourseResultRow.student_account_id.in_(allowed_accounts))
-            published=s.scalars(q).all() if allowed_accounts is None or allowed_accounts else []
+            published=self.delivery.results_of_offering(institution_id,offering_id,
+                                                        link.curriculum_course_id,allowed_accounts)
             # The canonical result is unique per course registration, not per
             # student: ambiguous repeat registrations are NOT two learners.
             grouped={}
@@ -52,16 +50,8 @@ class SqlPedagogicalEvidenceRepository:
                     continue
                 if not isfinite(score) or not 0<=score<=100: continue
                 results.append(row)
-            closed=s.scalars(select(AttendanceSessionRow.id).where(
-                AttendanceSessionRow.institution_id==institution_id,
-                AttendanceSessionRow.offering_id==offering_id,
-                AttendanceSessionRow.state=='closed')).all()
-            aq=select(AttendanceRecordRow).where(
-                AttendanceRecordRow.institution_id==institution_id,
-                AttendanceRecordRow.attendance_session_id.in_(closed))
-            if allowed_accounts is not None:
-                aq=aq.where(AttendanceRecordRow.student_account_id.in_(allowed_accounts))
-            attendance=s.scalars(aq).all() if closed and (allowed_accounts is None or allowed_accounts) else []
+            closed=self.attendance.closed_session_ids(institution_id,offering_id)
+            attendance=self.attendance.records(institution_id,closed,allowed_accounts)
             learners=(set(allowed_accounts) if allowed_accounts is not None else
                       {r.student_account_id for r in results}|{r.student_account_id for r in attendance})
             assessed=len(results)
@@ -102,7 +92,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime, timezone
 from hashlib import sha256
 from app.shared.infrastructure.database import Base
-from app.modules.assessment.infrastructure.sqlalchemy_repo import QuestionRow, BlueprintRow, AttemptRow, ResultRow
 from app.modules.assessment.application.contracts import verified_auto_sum, verified_snapshot_auto_sum
 
 class PedagogicalObjectiveRow(Base):
@@ -200,12 +189,12 @@ def _evidence_integrity(result, attempt, catalog, curriculum_course_id, pass_per
     return 'invalid'
 
 
-def _catalog_for_attempts(session, attempts):
+def _catalog_for_attempts(assessments, attempts):
     ids = {qid for attempt in attempts if isinstance(attempt.question_ids, (list, tuple))
            for qid in attempt.question_ids if isinstance(qid, str)}
     if not ids:
         return {}
-    rows = session.scalars(select(QuestionRow).where(QuestionRow.id.in_(ids))).all()
+    rows = assessments.questions(ids)
     return {q.id: (q.course_id, q.points) for q in rows}
 
 
@@ -315,7 +304,7 @@ def _latest_graded_attempts(attempts):
     return tuple(item[1] for item in latest.values())
 
 
-def _canonical_question_points(session, institution_id, curriculum_course_id, question_mappings):
+def _canonical_question_points(assessments, institution_id, curriculum_course_id, question_mappings):
     """Validate the question's current canonical course and point value.
 
     Binding metadata alone cannot authorize an outdated or cross-course question.
@@ -323,8 +312,7 @@ def _canonical_question_points(session, institution_id, curriculum_course_id, qu
     ids = set(question_mappings)
     if not ids:
         return {}
-    rows = session.scalars(select(QuestionRow).where(
-        QuestionRow.id.in_(ids), QuestionRow.course_id == curriculum_course_id)).all()
+    rows = assessments.questions(ids, curriculum_course_id)
     return {row.id: row.points for row in rows if isinstance(row.points, int) and row.points > 0}
 
 
@@ -339,7 +327,7 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
     def map_question(self,institution_id,curriculum_course_id,objective_id,question_id):
         with self.sf() as s:
             obj=s.scalar(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==curriculum_course_id,PedagogicalObjectiveRow.objective_id==objective_id))
-            q=s.get(QuestionRow,question_id)
+            q=self.assessments.question(question_id)
             if not obj: raise ValueError('pedintel_objective_not_found')
             if not q or q.course_id!=curriculum_course_id: raise ValueError('pedintel_question_course_mismatch')
             old=s.get(PedagogicalQuestionObjectiveRow,question_id)
@@ -350,7 +338,7 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
                                    'pedintel_question_mapping_conflict')
     def bind_blueprint(self,institution_id,offering_id,curriculum_course_id,blueprint_id):
         with self.sf() as s:
-            b=s.get(BlueprintRow,blueprint_id)
+            b=self.assessments.blueprint(blueprint_id)
             if not b or b.course_id!=curriculum_course_id: raise ValueError('pedintel_blueprint_course_mismatch')
             old=s.get(PedagogicalBlueprintOfferingRow,blueprint_id)
             if old and (old.institution_id!=institution_id or old.offering_id!=offering_id or old.curriculum_course_id!=curriculum_course_id): raise ValueError('pedintel_blueprint_binding_conflict')
@@ -378,26 +366,22 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
         s.commit()
     def objective_signals(self,institution_id,offering_id,allowed_accounts=None):
         with self.sf() as s:
-            link=s.scalar(select(OfferingCurriculumLinkRow).where(OfferingCurriculumLinkRow.institution_id==institution_id,OfferingCurriculumLinkRow.offering_id==offering_id))
+            link=self.delivery.offering_link(institution_id,offering_id)
             if not link: raise ValueError('pedintel_offering_curriculum_link_required')
             objs=s.scalars(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
             binds=s.scalars(select(PedagogicalBlueprintOfferingRow).where(PedagogicalBlueprintOfferingRow.institution_id==institution_id,PedagogicalBlueprintOfferingRow.offering_id==offering_id,PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()
             blueprint_ids={x.blueprint_id for x in binds}
-            real_blueprints=s.scalars(select(BlueprintRow).where(
-                BlueprintRow.id.in_(blueprint_ids), BlueprintRow.course_id==link.curriculum_course_id)).all() if blueprint_ids else ()
+            real_blueprints=self.assessments.blueprints(blueprint_ids,link.curriculum_course_id)
             blueprint_ids={b.id for b in real_blueprints}
             blueprint_pass={b.id:b.pass_percent for b in real_blueprints}
-            query=select(AttemptRow).where(AttemptRow.blueprint_id.in_(blueprint_ids),AttemptRow.state=='graded')
-            if allowed_accounts is not None:
-                query=query.where(AttemptRow.account_id.in_(allowed_accounts))
-            attempts=_latest_graded_attempts(s.scalars(query).all()) if blueprint_ids and (allowed_accounts is None or allowed_accounts) else ()
+            attempts=_latest_graded_attempts(self.assessments.graded_attempts(blueprint_ids,allowed_accounts))
             attempt_ids={a.id for a in attempts}; by_attempt={a.id:a for a in attempts}
-            results=s.scalars(select(ResultRow).where(ResultRow.attempt_id.in_(attempt_ids))).all() if attempt_ids else []
-            catalog=_catalog_for_attempts(s,attempts)
+            results=self.assessments.results_of_attempts(attempt_ids)
+            catalog=_catalog_for_attempts(self.assessments,attempts)
             maps=s.scalars(select(PedagogicalQuestionObjectiveRow).where(PedagogicalQuestionObjectiveRow.institution_id==institution_id,PedagogicalQuestionObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
             qmap={m.question_id:m.objective_id for m in maps};
             mapping_by_question={m.question_id:m for m in maps};
-            points=_canonical_question_points(s,institution_id,link.curriculum_course_id,qmap)
+            points=_canonical_question_points(self.assessments,institution_id,link.curriculum_course_id,qmap)
             per={o.objective_id:{} for o in objs}; evidence={o.objective_id:[] for o in objs}
             quality={o.objective_id:set() for o in objs}
             mapping_quality={o.objective_id:set() for o in objs}
@@ -442,26 +426,22 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
     def objective_trends(self,institution_id,offering_id,allowed_accounts=None):
         """Assessment-by-assessment objective evidence; aggregate only, no learner profiling."""
         with self.sf() as s:
-            link=s.scalar(select(OfferingCurriculumLinkRow).where(OfferingCurriculumLinkRow.institution_id==institution_id,OfferingCurriculumLinkRow.offering_id==offering_id))
+            link=self.delivery.offering_link(institution_id,offering_id)
             if not link: raise ValueError('pedintel_offering_curriculum_link_required')
             objs=s.scalars(select(PedagogicalObjectiveRow).where(PedagogicalObjectiveRow.institution_id==institution_id,PedagogicalObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
             binds=s.scalars(select(PedagogicalBlueprintOfferingRow).where(PedagogicalBlueprintOfferingRow.institution_id==institution_id,PedagogicalBlueprintOfferingRow.offering_id==offering_id,PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()
             blueprint_ids={x.blueprint_id for x in binds}
-            real_blueprints=s.scalars(select(BlueprintRow).where(
-                BlueprintRow.id.in_(blueprint_ids), BlueprintRow.course_id==link.curriculum_course_id)).all() if blueprint_ids else ()
+            real_blueprints=self.assessments.blueprints(blueprint_ids,link.curriculum_course_id)
             blueprint_ids={b.id for b in real_blueprints}
             blueprint_pass={b.id:b.pass_percent for b in real_blueprints}
-            query=select(AttemptRow).where(AttemptRow.blueprint_id.in_(blueprint_ids),AttemptRow.state=='graded')
-            if allowed_accounts is not None:
-                query=query.where(AttemptRow.account_id.in_(allowed_accounts))
-            attempts=_latest_graded_attempts(s.scalars(query).all()) if blueprint_ids and (allowed_accounts is None or allowed_accounts) else ()
+            attempts=_latest_graded_attempts(self.assessments.graded_attempts(blueprint_ids,allowed_accounts))
             amap={a.id:a for a in attempts}; attempt_ids=set(amap)
-            results=s.scalars(select(ResultRow).where(ResultRow.attempt_id.in_(attempt_ids))).all() if attempt_ids else []
-            catalog=_catalog_for_attempts(s,attempts)
+            results=self.assessments.results_of_attempts(attempt_ids)
+            catalog=_catalog_for_attempts(self.assessments,attempts)
             maps=s.scalars(select(PedagogicalQuestionObjectiveRow).where(PedagogicalQuestionObjectiveRow.institution_id==institution_id,PedagogicalQuestionObjectiveRow.curriculum_course_id==link.curriculum_course_id)).all()
             qmap={m.question_id:m.objective_id for m in maps};
             mapping_by_question={m.question_id:m for m in maps};
-            points=_canonical_question_points(s,institution_id,link.curriculum_course_id,qmap)
+            points=_canonical_question_points(self.assessments,institution_id,link.curriculum_course_id,qmap)
             titles={o.objective_id:o.title for o in objs}
             # period = blueprint: objective scores are aggregated per learner first, then across learners.
             periods={}
@@ -515,7 +495,6 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
         authenticate the reference or certify the gradebook or jury publication.
         Never return individual marks or identities; suppress groups of <3.
         """
-        from app.modules.gradebook.infrastructure.sqlalchemy_repo import GradebookRow, ComponentRow, MarkRow
         from app.modules.gradebook.application.contracts import GradebookState, ComponentKind
         base = {'scope': 'published_gradebook_assessment_candidates',
                 'offering_id': offering_id, 'authoritative_source_link': False,
@@ -526,28 +505,19 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
                     'Only existing auto-graded v2 snapshots are corroborated; manual/legacy evidence needs separate review.',
                 )}
         with self.sf() as s:
-            link=s.scalar(select(OfferingCurriculumLinkRow).where(
-                OfferingCurriculumLinkRow.institution_id==institution_id,
-                OfferingCurriculumLinkRow.offering_id==offering_id))
+            link=self.delivery.offering_link(institution_id,offering_id)
             if not link: raise ValueError('pedintel_offering_curriculum_link_required')
-            g=s.scalar(select(GradebookRow).where(
-                GradebookRow.institution_id==institution_id,
-                GradebookRow.offering_id==offering_id))
+            g=self.gradebooks.of_offering(institution_id,offering_id)
             if not g or g.state != GradebookState.PUBLISHED.value:
                 return {**base,'status':'no_published_gradebook','candidate_count':None,
                         'score_discrepancies':None}
-            comps=s.scalars(select(ComponentRow).where(
-                ComponentRow.institution_id==institution_id,ComponentRow.gradebook_id==g.id,
-                ComponentRow.kind.in_([ComponentKind.TEST.value,ComponentKind.EXAM.value]))).all()
+            comps=self.gradebooks.components(institution_id,g.id,
+                [ComponentKind.TEST.value,ComponentKind.EXAM.value])
             component_map={c.id:c for c in comps}
             if not component_map or allowed_accounts is not None and not allowed_accounts:
                 return {**base,'status':'no_candidate_links','candidate_count':None,
                         'score_discrepancies':None}
-            stmt=select(MarkRow).where(MarkRow.institution_id==institution_id,
-                MarkRow.gradebook_id==g.id,MarkRow.component_id.in_(component_map))
-            if allowed_accounts is not None:
-                stmt=stmt.where(MarkRow.student_account_id.in_(allowed_accounts))
-            marks=s.scalars(stmt).all()
+            marks=self.gradebooks.marks(institution_id,g.id,list(component_map),allowed_accounts)
             candidate=[m for m in marks if isinstance(m.source_ref,str) and m.source_ref.startswith('assessment:')]
             if not candidate:
                 return {**base,'status':'no_candidate_links','candidate_count':None,
@@ -560,16 +530,13 @@ class SqlObjectiveEvidenceRepository(SqlPedagogicalEvidenceRepository):
                         'score_discrepancies':None}
             ref_ids={m.source_ref[len('assessment:'):] for m in candidate
                      if len(m.source_ref)>len('assessment:')}
-            attempts={a.id:a for a in s.scalars(select(AttemptRow).where(
-                AttemptRow.id.in_(ref_ids))).all()} if ref_ids else {}
-            results={r.attempt_id:r for r in s.scalars(select(ResultRow).where(
-                ResultRow.attempt_id.in_(ref_ids))).all()} if ref_ids else {}
+            attempts={a.id:a for a in self.assessments.attempts(ref_ids)}
+            results={r.attempt_id:r for r in self.assessments.results_of_attempts(ref_ids)}
             binds={b.blueprint_id for b in s.scalars(select(PedagogicalBlueprintOfferingRow).where(
                 PedagogicalBlueprintOfferingRow.institution_id==institution_id,
                 PedagogicalBlueprintOfferingRow.offering_id==offering_id,
                 PedagogicalBlueprintOfferingRow.curriculum_course_id==link.curriculum_course_id)).all()}
-            blueprints={b.id:b for b in s.scalars(select(BlueprintRow).where(
-                BlueprintRow.id.in_(binds),BlueprintRow.course_id==link.curriculum_course_id)).all()} if binds else {}
+            blueprints={b.id:b for b in self.assessments.blueprints(binds,link.curriculum_course_id)}
             seen=set(); discrepancies=0
             for mark in candidate:
                 aid=mark.source_ref[len('assessment:'):]
