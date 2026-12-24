@@ -72,6 +72,8 @@ from app.modules.remediation.application.commands import RemediationCommands
 from app.modules.remediation.infrastructure.sqlalchemy_repo import SqlAlchemyRemediationRepository
 from app.modules.knowledge_graph.application.commands import KnowledgeGraphCommands
 from app.modules.knowledge_graph.application.queries import KnowledgeGraphQueries
+from app.modules.knowledge_graph.application.editorial_commands import EditorialGraphCommands
+from app.modules.knowledge_graph.application.editorial_queries import EditorialGraphQueries
 from app.modules.knowledge_graph.infrastructure.sqlalchemy_repo import SqlAlchemyKnowledgeGraphRepository
 from app.modules.tutor.application.commands import TutorCommands
 from app.modules.tutor.application.queries import TutorQueries
@@ -588,5 +590,7 @@ class Runtime:
         self.knowledge_graph_repository=SqlAlchemyKnowledgeGraphRepository(self.sessions)
         self.knowledge_graph_queries = KnowledgeGraphQueries(self.knowledge_graph_repository,_now)
         self.knowledge_graph_commands = KnowledgeGraphCommands(self.knowledge_graph_queries, self.sessions, self.knowledge_graph_repository,_now)
+        self.editorial_graph_commands = EditorialGraphCommands(self.knowledge_graph_commands, self.editorial_queries)
+        self.editorial_graph_queries = EditorialGraphQueries(self.knowledge_graph_queries, self.knowledge_graph_commands, self.editorial_queries)
 
 runtime = Runtime()
