@@ -5,6 +5,7 @@ on:
     branches: [import/edunova-v0.57.12]
     paths:
       - "services/api/**"
+      - "apps/mobile/**"
       - ".github/workflows/phase21-functional-certification.yml"
       - "tests/e2e/**"
   workflow_dispatch:
