@@ -1,10 +1,9 @@
 """Read side of campus_services: never writes."""
 from urllib.parse import urlsplit
 from ipaddress import ip_address
-from app.modules.campus.application.contracts import MemberRole, MemberStatus
+from app.modules.campus.application.contracts import MemberStatus
 from app.modules.campus_services.application.ports import CampusAccess
-
-_ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
+from app.modules.campus_services.domain.policies import alumni_access_is_revoked, can_administer
 
 
 class CampusAlumniQueries:
@@ -24,8 +23,7 @@ class CampusAlumniQueries:
         status = self.campus.member_status(institution, account)
         if status == MemberStatus.ACTIVE:
             return
-        # An explicit access revocation/suspension takes precedence over alumni status.
-        if status in {MemberStatus.REVOKED, MemberStatus.SUSPENDED}:
+        if alumni_access_is_revoked(status):
             raise PermissionError('alumni_membership_revoked')
         # Previously verified alumni keep access to their alumni network after
         # academic membership has expired, but not to campus staff endpoints.
@@ -34,7 +32,7 @@ class CampusAlumniQueries:
             raise PermissionError('alumni_verified_membership_required')
     def staff(self, account, institution):
         m = self.member(account, institution)
-        if m.role not in _ADMINS:
+        if not can_administer(m.role):
             raise PermissionError('alumni_administrator_required')
     def my_institutions(self, account):
         """Discover only verified personal alumni networks without active enrollment.
@@ -47,7 +45,7 @@ class CampusAlumniQueries:
             if not self.campus.is_institution_active(institution):
                 continue
             status = self.campus.member_status(institution, account)
-            if status in (MemberStatus.REVOKED, MemberStatus.SUSPENDED):
+            if alumni_access_is_revoked(status):
                 continue
             result.append({'institution_id': institution, 'name': self.campus.institution_name(institution)})
         return result

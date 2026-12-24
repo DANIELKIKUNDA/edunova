@@ -2,7 +2,6 @@
 from collections import Counter,defaultdict
 from datetime import UTC
 from app.modules.adaptive_learning.domain.model import *
-STAGE={'not_started':0,'viewed':20,'studied':45,'practiced':65,'assessed':82,'mastered':100}
 
 
 class AdaptiveLearningQueries:

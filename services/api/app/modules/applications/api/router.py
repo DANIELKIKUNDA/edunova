@@ -33,7 +33,7 @@ def begin_upload(aid:str,req:UploadStartIn,auth:AuthContext=Depends(current_auth
  u=wrap(lambda:runtime.applications_commands.begin_upload(auth.account_id,aid,**req.model_dump()));return {'upload_id':u.id,'expires_at':u.expires_at.isoformat(),'total_chunks':u.total_chunks,'total_bytes':u.total_bytes}
 @router.put('/applications/{aid}/uploads/{uid}/chunks/{index}')
 async def upload_chunk(aid:str,uid:str,index:int,file:UploadFile=File(...),auth:AuthContext=Depends(current_auth)):
- payload=await file.read(1024*1024+1);return wrap(lambda:runtime.applications_commands.upload_chunk(auth.account_id,aid,uid,index,payload))
+ payload=await file.read(runtime.applications_queries.MAX_CHUNK_BYTES+1);return wrap(lambda:runtime.applications_commands.upload_chunk(auth.account_id,aid,uid,index,payload))
 @router.get('/applications/{aid}/uploads/{uid}')
 def upload_status(aid:str,uid:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.applications_queries.upload_status(auth.account_id,aid,uid))
 @router.post('/applications/{aid}/uploads/{uid}/complete')

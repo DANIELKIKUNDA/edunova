@@ -2,6 +2,7 @@ from datetime import datetime
 from fastapi import APIRouter,Depends,HTTPException
 from pydantic import BaseModel
 from app.runtime import runtime
+from app.modules.gradebook.domain.model import DEFAULT_PASS_PERCENT
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 router=APIRouter()
@@ -16,7 +17,7 @@ def ser(x):
   if hasattr(v,'value'):d[k]=v.value
   elif isinstance(v,datetime):d[k]=v.isoformat()
  return d
-class CreateIn(BaseModel):title:str='Résultats académiques';pass_percent:float=50
+class CreateIn(BaseModel):title:str='Résultats académiques';pass_percent:float=DEFAULT_PASS_PERCENT
 class ComponentIn(BaseModel):title:str;kind:str;weight_percent:float;max_score:float;source_assignment_id:str|None=None
 class VersionIn(BaseModel):expected_version:int
 class MarkIn(BaseModel):student_account_id:str;score:float|None=None;validated:bool=True;expected_version:int|None=None;source_ref:str|None=None;attendance:str='present';note:str|None=None

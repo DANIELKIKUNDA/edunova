@@ -6,7 +6,7 @@ from app.shared.application.ports.unit_of_work import transactional
 No parallel calendar or autonomous invitation subsystem is introduced.
 """
 import uuid
-from app.modules.campus.application.contracts import MemberRole
+from app.modules.campus_services.domain.policies import is_read_only
 from app.modules.campus_services.application.queries import CampusServicesQueries
 from app.modules.campus_services.domain.policies import ensure_event_capacity, ensure_event_version
 
@@ -33,7 +33,7 @@ class CampusEventRegistrationCommands:
     @transactional
     def register(self, account, institution, event_id):
         member = self.queries.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_event_auditor_read_only')
         self.queries.visible(account, institution, event_id)
         result = self.repo.join(institution, event_id, account, self.now(),
@@ -43,7 +43,7 @@ class CampusEventRegistrationCommands:
     @transactional
     def cancel(self, account, institution, event_id, expected_version):
         member = self.queries.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_event_auditor_read_only')
         ensure_event_version(expected_version)
         # Do not require calendar visibility: someone leaving a cohort must still

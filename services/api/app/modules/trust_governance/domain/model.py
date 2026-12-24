@@ -3,6 +3,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
+# Data of a learner's personal space: no institution reads or governs it.
+PERSONAL_ONLY_DATA = frozenset({'tutor_conversation','private_document','personal_study_activity','personal_note'})
+# Campus roles (their string values) that set an institution's retention policy.
+RETENTION_GOVERNOR_ROLES = frozenset({'owner','rector','admin'})
+
+def is_personal_only(data_class) -> bool:
+    return data_class in PERSONAL_ONLY_DATA
+
 class ConsentState(StrEnum):
     GRANTED='granted'; WITHDRAWN='withdrawn'
 class PrivacyRequestKind(StrEnum):

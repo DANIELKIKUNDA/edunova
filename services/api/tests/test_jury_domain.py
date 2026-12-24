@@ -30,3 +30,11 @@ def test_quorum_requires_a_president():
     members = (Obj(voting=True, role='member'),)
     with pytest.raises(ValueError, match='jury_quorum_not_reached'):
         ensure_quorum(session(), members, lambda: (), lambda student_id: ())
+
+
+# --- business values held by the domain
+from app.modules.jury.domain.policies import is_jury_officer
+
+def test_only_academic_officers_run_a_jury():
+    assert all(is_jury_officer(r) for r in ('owner', 'rector', 'academic_admin'))
+    assert not is_jury_officer('admin')

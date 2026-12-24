@@ -20,3 +20,8 @@ def test_adjournment_leaves_the_work_open():
     work = project(ResearchState.READY_FOR_DEFENSE)
     assert work.after_defense('adjourned', NOW) is None
     assert work.after_defense('failed', NOW).state == ResearchState.DEFENDED
+
+
+def test_research_staff_are_the_academic_officers():
+    from app.modules.research.domain.policies import is_staff
+    assert is_staff('academic_admin') and not is_staff('admin')

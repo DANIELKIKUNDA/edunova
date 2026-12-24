@@ -3,12 +3,10 @@ from app.modules.assignments.application.policy import AssignmentPolicy
 from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
 from uuid import uuid4
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.assignments.application.ports import CampusAccess
 from app.modules.teaching.application.contracts import CourseState
 from app.modules.assignments.domain.model import *
 from app.shared.campus_files import content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
 class AssignmentCommands(AssignmentPolicy):
@@ -57,18 +55,17 @@ class AssignmentCommands(AssignmentPolicy):
   x.ensure_score(final_score)
   n=self.now();g=GradingDecision.validated(uuid4().hex,self.repo.grade_for_submission(s.id),s,final_score,feedback,a,n);self.repo.save_grade(g);self.repo.save_submission(s.graded(n),s.row_version);self._audit(a,'assignment.grade.validated','grading_decision',g.id);return g
  @transactional
- def similarity_flags(self,a,i,assignment_id,threshold=.75):
+ def similarity_flags(self,a,i,assignment_id,threshold=DEFAULT_SIMILARITY_THRESHOLD):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
   self.queries.teacher(a,i,x.offering_id);subs=self.repo.submissions(assignment_id);out=[]
-  def tok(t):return {z for z in ''.join(ch.lower() if ch.isalnum() else ' ' for ch in t).split() if len(z)>2}
   for n,p in enumerate(subs):
-   A=tok(p.text_content)
+   A=similarity_tokens(p.text_content)
    if not A:continue
    for q in subs[n+1:]:
-    B=tok(q.text_content)
+    B=similarity_tokens(q.text_content)
     if not B:continue
-    score=len(A&B)/len(A|B)
+    score=similarity_score(A,B)
     if score>=threshold:
      f=SimilarityFlag(uuid4().hex,i,assignment_id,p.id,q.id,round(score,4),'needs_review',self.now());self.repo.save_similarity(f);out.append(f)
   return tuple(out)
@@ -144,7 +141,7 @@ class AssignmentCommands(AssignmentPolicy):
   off=self.teaching_repo.offering(x.institution_id,x.offering_id)
   course=off.label if off else 'Votre cours'
   link=f'/campus/tp/{x.institution_id}/{x.id}'
-  if x.state in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:
+  if x.is_open_to_learners:
    due=x.due_at.strftime('%d/%m/%Y à %H:%M UTC')
    return self.notifier.notify(self.queries.offering_students_of(x.institution_id,x.offering_id),title=f'Nouveau TP : {x.title}',body=f'{course} : à déposer avant le {due}.',dedupe_key=f'assignment:{x.id}:published',deep_link=link,fire_at=x.opens_at)
   if x.state==AssignmentState.RESULTS_PUBLISHED:

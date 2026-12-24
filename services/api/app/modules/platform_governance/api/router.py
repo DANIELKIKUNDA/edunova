@@ -2,7 +2,7 @@ from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
-from app.modules.platform_governance.domain.model import PlatformRole
+from app.modules.platform_governance.domain.model import INSTITUTION_CONTROL_STATES, INSTITUTION_STATES, TICKET_STATES, PlatformRole
 from app.runtime import runtime
 router=APIRouter()
 class GrantIn(BaseModel):role:PlatformRole;expected_version:int|None=Field(default=None,ge=1)
@@ -42,7 +42,7 @@ def institution_directory(
     auth:AuthContext=Depends(current_auth),
 ):
     wrap(lambda:runtime.platform_governance_queries.require(auth.account_id,'platform.institutions.read'))
-    if state is not None and state not in ('active','suspended','archived'):
+    if state is not None and state not in INSTITUTION_STATES:
         raise HTTPException(422,detail='invalid_institution_state')
     return runtime.platform_institution_controls.directory(limit=limit,offset=offset,state=state,search=search)
 
@@ -56,7 +56,7 @@ def change_institution_control(institution_id:str, req:InstitutionControlIn, aut
     from datetime import datetime, UTC
     wrap(lambda:runtime.platform_governance_queries.require(auth.account_id,'platform.institutions.manage'))
     if not institution_id.strip() or len(institution_id)>64:raise HTTPException(422,detail='invalid_institution_id')
-    if req.state not in ('active','suspended'):raise HTTPException(422,detail='invalid_institution_state')
+    if req.state not in INSTITUTION_CONTROL_STATES:raise HTTPException(422,detail='invalid_institution_state')
     if not req.reason.strip():raise HTTPException(422,detail='reason_required')
     result=wrap(lambda:runtime.platform_institution_controls.change(
         institution_id,req.state,req.reason.strip(),auth.account_id,datetime.now(UTC),req.expected_version))
@@ -116,7 +116,7 @@ class SupportTicketUpdateIn(BaseModel):
 @router.get('/support/tickets')
 def support_tickets(limit:int=Query(default=25,ge=1,le=100),offset:int=Query(default=0,ge=0),state:str|None=None,institution_id:str|None=None,auth:AuthContext=Depends(current_auth)):
     wrap(lambda:runtime.platform_governance_queries.require(auth.account_id,'platform.support.read'))
-    if state and state not in ('open','in_progress','resolved','closed'):raise HTTPException(422,detail='invalid_ticket_state')
+    if state and state not in TICKET_STATES:raise HTTPException(422,detail='invalid_ticket_state')
     return runtime.platform_central_operations.tickets(limit,offset,state,institution_id)
 
 @router.post('/support/tickets',status_code=201)

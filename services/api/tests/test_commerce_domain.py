@@ -57,3 +57,15 @@ def test_suspended_licences_are_not_extended():
     from types import SimpleNamespace
     with pytest.raises(ValueError, match="license_suspended_or_canceled"):
         CampusLicense.ensure_extendable(SimpleNamespace(state="suspended"))
+
+
+def test_partner_share_is_rounded_down():
+    from app.modules.commerce.domain.commercial import may_administer_campus_commerce, partner_share_amount
+    assert partner_share_amount(999, 2500) == 249
+    assert may_administer_campus_commerce('rector') and not may_administer_campus_commerce('academic_admin')
+
+
+def test_idempotency_key_needs_eight_characters():
+    from app.modules.commerce.domain.payment_policy import has_usable_idempotency_key
+    assert has_usable_idempotency_key('12345678')
+    assert not has_usable_idempotency_key('1234567') and not has_usable_idempotency_key(None)

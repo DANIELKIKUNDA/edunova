@@ -3,14 +3,11 @@ from app.shared.application.ports.unit_of_work import transactional
 """Phase 16: circulation d'ouvrages physiques, RBAC et séparation des tenants."""
 from datetime import timedelta
 from uuid import uuid4
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.physical_library import LOAN_DAYS, PhysicalBook, PhysicalCopy, PhysicalLoan
 from app.modules.campus_services.domain.policies import (ensure_library_item_version, ensure_library_policy_version,
-    ensure_library_policy_within_bounds, ensure_loan_incident_condition)
-
-_ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
-_READ_ALL = _ADMINS | {MemberRole.AUDITOR}
+    ensure_library_policy_within_bounds, ensure_loan_incident_condition,
+    is_read_only)
 
 
 class PhysicalLibraryCommands:
@@ -52,7 +49,7 @@ class PhysicalLibraryCommands:
     @transactional
     def borrow(self, account, institution, *, copy_id):
         member = self.queries.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_library_auditor_read_only')
         now = self.now()
         loan = PhysicalLoan('libl_' + uuid4().hex, institution, copy_id, account,
@@ -65,7 +62,7 @@ class PhysicalLibraryCommands:
     @transactional
     def renew_loan(self, account, institution, *, loan_id, expected_version):
         member = self.queries.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_library_auditor_read_only')
         ensure_library_item_version(expected_version)
         # Only the actual borrower can prolong their own loan. Repository checks

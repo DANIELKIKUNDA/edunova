@@ -1,6 +1,7 @@
 """Write side of institutional_analytics: each command is one transaction."""
 from __future__ import annotations
-from app.modules.institutional_analytics.application.policy import InstitutionalAnalyticsPolicy
+from app.modules.institutional_analytics.domain import governance
+from app.modules.institutional_analytics.domain.governance import InstitutionalAnalyticsPolicy
 from app.shared.application.ports.unit_of_work import transactional
 import json
 import os
@@ -8,7 +9,6 @@ import secrets
 import hmac
 from hashlib import sha256
 from math import isfinite
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.institutional_analytics.application.ports import CampusAccess
 from app.modules.institutional_analytics.domain.model import *
 from app.modules.institutional_analytics.domain.policies import (
@@ -21,7 +21,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     def _legacy_governed(self,actor,i,*,academic_period_id=None,academic_unit_id=None,
                          cohort_id=None,offering_id=None):
         member=self.queries.authorize(actor,i,offering_id)
-        if member.role==MemberRole.TEACHER:
+        if governance.is_scoped_to_own_offering(member.role):
             if academic_unit_id:
                 raise PermissionError('institutional_analytics_teacher_unit_denied')
             # _authorize checks assignment; validate tenant AND bound scope.
@@ -34,19 +34,16 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             hierarchy=self.queries.nested_scope_disclosure_safe(i,audience,
                 academic_period_id=academic_period_id,cohort_id=cohort_id,offering_id=offering_id)
             peers=(not self.repo.overlapping_cohort_disclosure_risk(i,
-                academic_period_id,cohort_id,offering_id)) if hierarchy and audience>=3 else True
+                academic_period_id,cohort_id,offering_id)) if hierarchy and governance.population_is_disclosable(audience) else True
             temporal_safe=True
-            if audience>=3 and hierarchy and peers:
+            if governance.population_is_disclosable(audience) and hierarchy and peers:
                 temporal_safe=self.queries.temporal_release_safe(i,
                     {'academic_period_id':academic_period_id,'academic_unit_id':None,
                      'cohort_id':cohort_id,'offering_id':offering_id},metrics)
             if not hierarchy:self.queries.suppress_nested_metrics(metrics)
             elif not temporal_safe:self.queries.suppress_nested_metrics(metrics,'temporal_disclosure_suppressed')
             elif not peers:self.queries.suppress_nested_metrics(metrics,'suppressed_overlapping_scope')
-            status=('eligible' if audience>=3 and hierarchy and peers and temporal_safe else
-                    'nested_difference_suppressed' if not hierarchy else
-                    'overlapping_scope_suppressed' if not peers else
-                    'temporal_disclosure_suppressed' if not temporal_safe else 'insufficient_population')
+            status=governance.disclosure_status(audience,hierarchy,peers,temporal_safe)
             brief={'scope':data['scope'],'metrics':metrics,
                    'data_quality':{'status':status,'unique_active_students':audience if status=='eligible' else None}}
         else:
@@ -91,18 +88,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     @transactional
     def signals(self,actor,i,*,academic_period_id=None,cohort_id=None,offering_id=None):
         data=self.dashboard(actor,i,academic_period_id=academic_period_id,cohort_id=cohort_id,offering_id=offering_id)
-        out=[]
-        for section,field,threshold,kind,title in (
-            ('attendance','attendance_rate',75,SignalKind.ATTENDANCE,'Assiduité à surveiller'),
-            ('assignments','submission_rate',70,SignalKind.SUBMISSION,'Remises à surveiller'),
-            ('results','pass_rate',60,SignalKind.PERFORMANCE,'Résultats à examiner'),
-            ('teaching','completion_rate',70,SignalKind.DELIVERY,'Réalisation pédagogique à examiner')):
-            rate=data[section][field]
-            if rate is not None and rate<threshold:
-                out.append(InstitutionalSignal(kind,SignalSeverity.WATCH,'scope',
-                    offering_id or cohort_id or i,title,
-                    f'Indicateur agrégé vérifié: {rate}%.',('institutional analytics governed metric v3',)))
-        return tuple(out)
+        return governance.watch_signals(data,offering_id or cohort_id or i)
     @transactional
     def unit_dashboard(self,actor,i,unit_id,*,academic_period_id=None):
         return self._legacy_governed(actor,i,academic_period_id=academic_period_id,
@@ -119,8 +105,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     @transactional
     def capture_snapshot(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
         member=self.queries.authorize(actor,i,offering_id)
-        if member.role == MemberRole.AUDITOR:
-            # The auditor may inspect governed analytics, never create a new archive.
+        if not governance.may_capture_archive(member.role):
             raise PermissionError('institutional_analytics_auditor_read_only')
         scope_type,scope_id=snapshot_scope(academic_unit_id,cohort_id,offering_id)
         self._snapshot_scope(actor,i,scope_type=scope_type,scope_id=scope_id,academic_period_id=academic_period_id)
@@ -128,18 +113,18 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
                  academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
         kw={'academic_period_id':academic_period_id,'academic_unit_id':academic_unit_id,
             'cohort_id':cohort_id,'offering_id':offering_id}
-        nonce=secrets.token_hex(24)
+        nonce=secrets.token_hex(self.ARCHIVE_NONCE_BYTES)
         public_canonical=json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=False)
         secret=self.queries.archive_secret()
         content_proof=hmac.new(secret.encode(),
             ('edunova:institutional-archive:v5:'+i+':'+nonce+':'+public_canonical).encode(),
             sha256).hexdigest()
-        proof={'version':5,'nonce':nonce,'membership_hmac':self.queries.archive_proof(i,kw,nonce),
+        proof={'version':self.ARCHIVE_CONTRACT_VERSION,'nonce':nonce,'membership_hmac':self.queries.archive_proof(i,kw,nonce),
                'payload_hmac':content_proof}
         snap=self.repo.save_immutable_snapshot(i,payload,scope_type,scope_id,academic_period_id,
             metric_contract_version=self.ARCHIVE_CONTRACT_VERSION,private_proof=proof)
         if self.audit:self.audit.write(actor_id=actor,action='institutional_analytics.snapshot.created',
-            entity_type=scope_type,entity_id=scope_id or i,metadata={'snapshot_id':snap['id'],'contract_version':5})
+            entity_type=scope_type,entity_id=scope_id or i,metadata={'snapshot_id':snap['id'],'contract_version':self.ARCHIVE_CONTRACT_VERSION})
         return snap
     @transactional
     def history(self,actor,i,*,scope_type,scope_id=None,academic_period_id=None,limit=50):
@@ -153,16 +138,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         for index,item in enumerate(items):
             item=dict(item)
             proof=(item.get('payload') or {}).get('_internal_archive_proof')
-            # Pre-v5 snapshots lack BOTH bound membership and authenticated content.
-            # Releasing them would enable forgery or historical differencing.
-            verified=(item['metric_contract_version']==5 and
-                isinstance(proof,dict) and proof.get('version')==5 and
-                isinstance(proof.get('nonce'),str) and len(proof['nonce'])==48 and
-                isinstance(proof.get('membership_hmac'),str) and
-                len(proof['membership_hmac'])==64 and
-                isinstance(proof.get('payload_hmac'),str) and
-                len(proof['payload_hmac'])==64 and
-                item.get('stored_integrity_ok') is True)
+            verified=governance.archive_proof_is_well_formed(item,proof)
             if verified:
                 read_kw=dict(kw)
                 read_kw['academic_period_id']=item['academic_period_id']
@@ -178,18 +154,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
                         hmac.compare_digest(proof['payload_hmac'],expected))
                 except RuntimeError:
                     verified=False  # missing/rotated signing configuration: fail closed
-            if not permitted:
-                status='current_scope_suppressed'
-            elif item['metric_contract_version']<5:
-                status='legacy_unverified_snapshot'
-            elif not verified:
-                status='capture_population_or_integrity_changed'
-            elif item['id']!=earliest:
-                # Once any snapshot of this exact scope was exposed, NEVER
-                # expose a later one, even through a period filter or limit=1.
-                status='historical_temporal_suppressed'
-            else:
-                status='governed_current_archive'
+            status=governance.archive_release_status(item,permitted,verified,earliest)
             # Internal HMAC/nonce must never be returned even on the happy path.
             item.pop('stored_integrity_ok',None)
             if status=='governed_current_archive':
@@ -204,8 +169,8 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     @transactional
     def compare_snapshots(self,actor,i,*,scope_type,scope_id=None,academic_period_id=None):
         xs=self.history(actor,i,scope_type=scope_type,scope_id=scope_id,
-                        academic_period_id=academic_period_id,limit=2)
-        if len(xs)<2:return {'available':False,'reason':'at_least_two_snapshots_required','items':list(xs)}
+                        academic_period_id=academic_period_id,limit=self.MIN_SNAPSHOTS_TO_COMPARE)
+        if len(xs)<self.MIN_SNAPSHOTS_TO_COMPARE:return {'available':False,'reason':'at_least_two_snapshots_required','items':list(xs)}
         current,previous=xs[0],xs[1]
         if not current['payload'] or not previous['payload']:
             return {'available':False,'reason':'unverified_or_privacy_suppressed_snapshots',
@@ -216,7 +181,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         for section,name in paths:
             old=previous['payload'][section][name];new=current['payload'][section][name]
             deltas[f'{section}.{name}']={'previous':old,'current':new,
-                'delta':round(new-old,2) if old is not None and new is not None else None}
+                'delta':governance.rate_delta(old,new)}
         return {'available':True,'previous_snapshot_id':previous['id'],
                 'current_snapshot_id':current['id'],'deltas':deltas}
     @transactional
@@ -269,7 +234,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         # two otherwise releasable, overlapping cohorts can differ by only
         # one student even when both have large parent complements.
         overlap_safe=True
-        if hierarchy_safe and audience>=self.MIN_DISCLOSURE_STUDENTS and any(
+        if hierarchy_safe and governance.population_is_disclosable(audience) and any(
                 (academic_unit_id,cohort_id,offering_id)):
             overlap_safe=not self.repo.overlapping_cohort_disclosure_risk(i,
                 academic_period_id,cohort_id,offering_id,academic_unit_id)
@@ -280,34 +245,21 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         scope={'academic_period_id':academic_period_id,'academic_unit_id':academic_unit_id,
                'cohort_id':cohort_id,'offering_id':offering_id}
         temporal_safe=True
-        if hierarchy_safe and overlap_safe and audience>=self.MIN_DISCLOSURE_STUDENTS:
+        if hierarchy_safe and overlap_safe and governance.population_is_disclosable(audience):
             temporal_safe=self.queries.temporal_release_safe(i,scope,metrics)
             if not temporal_safe:
                 self.queries.suppress_nested_metrics(metrics,'temporal_disclosure_suppressed')
-        findings=[]
-        for key,level,threshold in (('attendance.attendance_rate','watch',75),
-                                    ('assignments.submission_rate','watch',70),
-                                    ('results.pass_rate','watch',60),
-                                    ('teaching.completion_rate','watch',70)):
-            metric=metrics[key]
-            if (metric['status']=='available' and metric['value']<threshold and
-                (key not in self.REACH_METRICS or
-                 metric['population_reach']['status']=='sufficient_observed_population')):
-                findings.append({'metric':key,'level':level,'observed':metric['value'],
-                    'threshold':threshold,'message':'Vérification institutionnelle recommandée',
-                    'automatic_decision':False})
+        findings=governance.review_findings(metrics)
         scope={'academic_period_id':academic_period_id,'academic_unit_id':academic_unit_id,
                'cohort_id':cohort_id,'offering_id':offering_id}
         if self.audit:self.audit.write(actor_id=actor,action='institutional_intelligence.brief.viewed',
             entity_type='institution',entity_id=i,metadata={'scope':scope,'contract_version':1})
+        status=governance.disclosure_status(audience,hierarchy_safe,overlap_safe,temporal_safe)
         return {'contract_version':1,'institution_id':i,'scope':scope,
-            'data_quality':{'unique_active_students':audience if audience>=3 and hierarchy_safe and overlap_safe and temporal_safe else None,
-                            'minimum_disclosure_population':3,
+            'data_quality':{'unique_active_students':audience if status=='eligible' else None,
+                            'minimum_disclosure_population':self.MIN_DISCLOSURE_STUDENTS,
                             'minimum_safe_complement_population':self.MIN_SAFE_COMPLEMENT_STUDENTS,
-                            'status':('nested_difference_suppressed' if not hierarchy_safe else
-                                      'overlapping_scope_suppressed' if not overlap_safe else
-                                      'temporal_disclosure_suppressed' if not temporal_safe else
-                                      'eligible' if audience>=3 else 'insufficient_population'),
+                            'status':status,
                             'limitations':['rates are observational, not causal',
                               'small hierarchical complements and small peer-cohort differences are suppressed; per-scope temporal commitments prevent changed live re-publication but cross-scope inference remains a disclosure risk',
                               'population reach is not proof of complete capture of all eligible events',
@@ -377,24 +329,15 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             academic_unit_id)
         # Counts below 3 are withheld by decision_brief; comparative disclosure
         # is subject to the STRICTER floor of 5, including at either side.
-        safe=(isinstance(old['data_quality']['unique_active_students'],int) and
-              old['data_quality']['unique_active_students']>=self.MIN_PERIOD_COMPARISON_STUDENTS and
-              isinstance(new['data_quality']['unique_active_students'],int) and
-              new['data_quality']['unique_active_students']>=self.MIN_PERIOD_COMPARISON_STUDENTS and
-              overlap==0)
+        safe=governance.period_comparison_is_safe(old['data_quality']['unique_active_students'],
+            new['data_quality']['unique_active_students'],overlap)
         out={}
         for key in self.INTELLIGENCE_METRICS:
             a=old['metrics'][key];b=new['metrics'][key]
-            comparable=(safe and a['status']=='available' and b['status']=='available' and
-                a['definition_version']==b['definition_version'] and
-                a['source_contract']==b['source_contract'] and
-                a['source_lineage_version']==b['source_lineage_version'] and
-                (key not in self.REACH_METRICS or
-                 (a['population_reach']['status']=='sufficient_observed_population' and
-                  b['population_reach']['status']=='sufficient_observed_population')))
+            comparable=governance.metrics_are_comparable(key,safe,a,b)
             out[key]={'previous':a['value'] if comparable else None,
                       'current':b['value'] if comparable else None,
-                      'delta_percentage_points':round(b['value']-a['value'],2) if comparable else None,
+                      'delta_percentage_points':governance.rate_delta(a['value'],b['value']) if comparable else None,
                       'status':'comparable' if comparable else
                          ('privacy_suppressed' if not safe else 'source_unavailable_or_version_mismatch'),
                       'definition_version':a['definition_version'],
@@ -406,7 +349,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             action='institutional_intelligence.period_comparison.viewed',
             entity_type='institution',entity_id=i,metadata={'scope':scope,'contract_version':1})
         return {'contract_version':1,'institution_id':i,'scope':scope,
-            'comparison_policy':{'minimum_distinct_students_per_period':5,
+            'comparison_policy':{'minimum_distinct_students_per_period':self.MIN_PERIOD_COMPARISON_STUDENTS,
                 'requires_disjoint_learner_populations':True,
                 'data_release':'eligible' if safe else 'privacy_suppressed',
                 'minimum_reach_percent_for_student_observation_comparisons':self.MIN_COMPARABLE_REACH_PERCENT,

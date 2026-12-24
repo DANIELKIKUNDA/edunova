@@ -2,12 +2,8 @@
 from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
-from app.modules.admissions_center.domain.policies import ensure_application_can_be_taken_in, ensure_document_is_under_review
+from app.modules.admissions_center.domain.policies import DECIDER_ROLES, ensure_application_can_be_taken_in, ensure_document_is_under_review
 from app.modules.applications.application.contracts import DocumentState
-from app.modules.campus.application.contracts import MemberRole
-WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
-DECIDE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}
-
 
 class AdmissionCenterCommands:
  def __init__(self, queries, unit_of_work, repo,apps,campus,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
@@ -50,7 +46,7 @@ class AdmissionCenterCommands:
  @transactional
  def decide(self,a,i,rid,expected,decision,reason=None):
   if ReviewState(decision)==ReviewState.ADMITTED:self.queries.ensure_capacity(rid)
-  self.queries.auth(a,i,DECIDE);x=self.repo.get(rid)
+  self.queries.auth(a,i,DECIDER_ROLES);x=self.repo.get(rid)
   if not x or x.institution_id!=i:raise ValueError('admission_review_not_found')
   x.ensure_version(expected)
   target=ReviewState(decision)
@@ -59,7 +55,7 @@ class AdmissionCenterCommands:
   self.repo.save_event(AdmissionEvent(uuid4().hex,x.id,actor,event,old.value if hasattr(old,'value') else old,x.state.value,note,self.now()))
  @transactional
  def create_committee(self,a,i,campaign_id,name,chair,members,quorum):
-  self.queries.auth(a,i,DECIDE)
+  self.queries.auth(a,i,DECIDER_ROLES)
   c,voters=AdmissionCommittee.convene(uuid4().hex,i,campaign_id,name,chair,members,quorum,self.now());self.repo.save_committee(c,[(x,True) for x in voters]);return c
  @transactional
  def vote(self,a,i,cid,rid,recommendation,note=None):

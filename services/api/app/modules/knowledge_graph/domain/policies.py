@@ -1,7 +1,43 @@
 """Graph rules that involve several nodes, or a relation that may be missing."""
-from app.modules.knowledge_graph.domain.model import GovernanceState, Origin, RelationKind
+from app.modules.knowledge_graph.domain.model import ExtractionState, GovernanceState, NodeKind, Origin, RelationKind
 
 DEPENDENCY_KINDS = {RelationKind.PREREQUISITE_OF, RelationKind.DEPENDS_ON}
+# Relations a new dependency must not loop back through.
+CYCLE_CHECKED_STATES = {GovernanceState.VALIDATED, GovernanceState.PUBLISHED}
+# Extraction candidates still waiting for a human decision.
+PENDING_REVIEW_STATES = {ExtractionState.DRAFT, ExtractionState.IN_REVIEW}
+# Node kinds expected to be linked to the rest of the graph.
+LINKABLE_NODE_KINDS = {NodeKind.CONCEPT, NodeKind.SUBCONCEPT}
+
+# How far dependencies are followed.
+DEFAULT_WALK_DEPTH = 5
+MAX_WALK_DEPTH = 8
+ASSESSMENT_PREREQUISITE_DEPTH = 2
+ASSESSMENT_TRANSFER_DEPTH = 1
+
+# A weak prerequisite explains less the further away it is, but never nothing.
+ROOT_CAUSE_TOP_SCORE = 100
+ROOT_CAUSE_DISTANCE_PENALTY = 12
+ROOT_CAUSE_MIN_SCORE = 10
+
+REVIEW_BELOW_MASTERY = 0.7
+MAX_CONFIDENCE = 100
+
+
+def root_cause_score(distance):
+    return max(ROOT_CAUSE_MIN_SCORE, ROOT_CAUSE_TOP_SCORE - distance * ROOT_CAUSE_DISTANCE_PENALTY)
+
+
+def bounded_mastery(value):
+    return max(0.0, min(1.0, value))
+
+
+def mastery_action(mastery):
+    return 'review' if mastery < REVIEW_BELOW_MASTERY else 'verify'
+
+
+def bounded_confidence(confidence):
+    return max(0, min(MAX_CONFIDENCE, confidence))
 
 
 def ensure_provenance(origin, provenance_sha256):

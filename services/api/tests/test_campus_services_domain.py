@@ -52,3 +52,17 @@ def test_full_event_refuses_a_registration():
     ensure_seat_left(1, 2)
     with pytest.raises(ValueError, match='campus_event_capacity_conflict'):
         ensure_seat_left(2, 2)
+
+
+def test_auditors_read_everything_and_change_nothing():
+    from app.modules.campus_services.domain.policies import can_administer, is_read_only, sees_all_records
+    assert sees_all_records('auditor') and is_read_only('auditor') and not can_administer('auditor')
+    assert not sees_all_records('faculty_admin')
+
+
+def test_alerts_follow_their_windows():
+    from app.modules.campus_services.domain.policies import event_is_soon, loan_alert_kind
+    assert loan_alert_kind(NOW, NOW) == 'library_overdue'
+    assert loan_alert_kind(NOW + timedelta(days=3), NOW) == 'library_due'
+    assert loan_alert_kind(NOW + timedelta(days=4), NOW) is None
+    assert event_is_soon(NOW + timedelta(hours=24), NOW) and not event_is_soon(NOW, NOW)

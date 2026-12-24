@@ -23,3 +23,11 @@ def test_a_published_result_is_immutable():
     with pytest.raises(ValueError, match="academic_delivery_published_result_already_recorded"):
         result.ensure_replays(SimpleNamespace(institution_id="i", student_id="s", gradebook_id="g",
                                               evidence_hash="other"))
+
+
+def test_a_failed_course_stays_assessable():
+    import pytest
+    from app.modules.academic_delivery.domain.policies import ensure_course_is_active
+    ensure_course_is_active('failed')
+    with pytest.raises(PermissionError, match='academic_delivery_course_not_active'):
+        ensure_course_is_active('validated')

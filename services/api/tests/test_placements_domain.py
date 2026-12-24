@@ -19,3 +19,8 @@ def test_placement_cannot_skip_approval():
 def test_log_stays_inside_the_placement_dates():
     with pytest.raises(ValueError, match='placement_log_outside_dates'):
         placement(PlacementState.ACTIVE).log_activity('l', '2027-01-01', 'Visite', NOW)
+
+
+def test_placements_staff_are_the_academic_officers():
+    from app.modules.placements.domain.policies import is_staff
+    assert is_staff('academic_admin') and not is_staff('admin')

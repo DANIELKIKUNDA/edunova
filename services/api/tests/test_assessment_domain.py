@@ -91,3 +91,21 @@ def test_a_grade_is_never_rewritten():
 def test_a_grade_needs_complete_evidence():
     with pytest.raises(ValueError, match='assessment_auto_sum_integrity_required'):
         ensure_auto_sum_evidence(SimpleNamespace(attempt_id='a'), None, {}, None)
+
+
+# --- business values held by the domain
+from app.modules.assessment.domain.model import BloomLevel
+from app.modules.assessment.domain.quality import (
+    assess_question_quality, clamp_difficulty, imported_difficulty, infer_bloom_level)
+
+def test_quality_score_loses_points_per_gap():
+    report = assess_question_quality('short', 'court', [], ['x'], '', (), 'remember', '')
+    assert report.score == 100 - 25 - 20 - 15 - 10
+    assert report.blocking_issues == ('stem_too_short', 'learning_objective_missing', 'source_pages_missing')
+
+
+def test_bloom_inference_and_difficulty():
+    assert infer_bloom_level('Analyser le circuit') == (BloomLevel.ANALYZE, 85)
+    assert infer_bloom_level('Le circuit') == (BloomLevel.REMEMBER, 55)
+    assert [imported_difficulty(level) for level in BloomLevel] == [1, 1, 2, 2, 3, 3]
+    assert clamp_difficulty(0) == 1 and clamp_difficulty(9) == 5

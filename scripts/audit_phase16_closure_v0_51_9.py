@@ -28,7 +28,7 @@ checks={
  'reconciliation_count': ('repo','calendar_count=calendar_count, teaching_count=teaching_count'),
  'alumni_account_scoping': ('alumni_repo','AlumniProfileRow.account_id == account'),
  'verified_only_alumni': ('alumni_repo',"AlumniProfileRow.status == 'verified'"),
- 'alumni_membership_revocation': ('alumni','MemberStatus.REVOKED, MemberStatus.SUSPENDED'),
+ 'alumni_membership_revocation': ('alumni','alumni_access_is_revoked('),
  'alumni_tenant_active': ('alumni','self.campus.is_institution_active(institution)'),
  'alumni_cannot_edit_expired_membership': ('alumni','self.queries.member(account, institution)'),
  'alumni_no_dossier_reference': ('alumni','result.append({\'institution_id\': institution, \'name\': self.campus.institution_name(institution)})'),

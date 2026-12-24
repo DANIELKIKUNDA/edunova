@@ -29,3 +29,10 @@ def test_a_chunk_is_replayed_only_with_the_same_content():
     UploadSession.ensure_same_chunk('a', 'a')
     with pytest.raises(ValueError, match='application_upload_chunk_conflict'):
         UploadSession.ensure_same_chunk('a', 'b')
+
+
+# --- business values held by the domain
+from app.modules.applications.domain.model import MAX_UPLOAD_CHUNK_BYTES
+
+def test_upload_chunk_limit_is_one_mebibyte():
+    assert MAX_UPLOAD_CHUNK_BYTES == 1024 * 1024

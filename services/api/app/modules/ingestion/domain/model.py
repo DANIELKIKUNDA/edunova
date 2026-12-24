@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -38,6 +39,48 @@ class PreflightStatus(StrEnum):
     REJECTED = "rejected"
 
 
+DEFAULT_PENDING_SLA_MINUTES = 30
+MIN_JOB_PRIORITY = 0
+MAX_JOB_PRIORITY = 100
+
+
+def clamp_priority(priority: int) -> int:
+    return max(MIN_JOB_PRIORITY, min(priority, MAX_JOB_PRIORITY))
+
+
+def age_seconds(since: datetime | None, now: Callable[[], datetime]) -> int | None:
+    """`now` is only asked when there is something to date."""
+    return max(0, int((now() - since).total_seconds())) if since else None
+
+
+def pending_sla_breached(oldest_pending_seconds: int | None, sla_minutes: int) -> bool:
+    return bool(oldest_pending_seconds is not None and oldest_pending_seconds > sla_minutes * 60)
+
+
+def throughput_per_hour(completed_jobs) -> float:
+    """Jobs finished per hour since the first was created, over at least one hour."""
+    if not completed_jobs:
+        return 0.0
+    span = max(1.0, (max(j.completed_at for j in completed_jobs) - min(j.created_at for j in completed_jobs)).total_seconds() / 3600)
+    return round(len(completed_jobs) / span, 2)
+
+
+def success_rate(succeeded: int, dead_lettered: int) -> float:
+    """Share of the terminal documents that succeeded."""
+    terminal = succeeded + dead_lettered
+    return round(succeeded / terminal, 4) if terminal else 0.0
+
+
+def settled_batch_state(jobs, documents: Callable[[], tuple]) -> BatchState | None:
+    """None while a job is still to run; errors are dead-lettered jobs or rejected documents."""
+    if any(j.is_unfinished for j in jobs):
+        return None
+    docs = documents()
+    failed = (any(j.state == JobState.DEAD_LETTER for j in jobs)
+              or any(d.state == DocumentState.REJECTED for d in docs))
+    return BatchState.COMPLETED_WITH_ERRORS if failed else BatchState.COMPLETED
+
+
 @dataclass(frozen=True, slots=True)
 class BatchDefaults:
     content_kind: str
@@ -70,6 +113,15 @@ class IngestionBatch:
         if len(name.strip()) < 3:
             raise ValueError("batch_name_too_short")
         return IngestionBatch(id, name.strip(), created_by, BatchState.DRAFT, defaults, 1, None, now, now)
+
+    @property
+    def is_completed(self) -> bool:
+        return self.state in {BatchState.COMPLETED_WITH_ERRORS, BatchState.COMPLETED}
+
+    @property
+    def is_closed(self) -> bool:
+        """Completed or cancelled: nothing left to cancel."""
+        return self.is_completed or self.state == BatchState.CANCELLED
 
     def ensure_manifest_open(self) -> None:
         """Files can be added or removed only before the batch is launched."""
@@ -107,6 +159,10 @@ class IngestionDocument:
     updated_at: datetime
     editorial_item_id: str | None = None
 
+    @property
+    def is_cancellable(self) -> bool:
+        return self.state in {DocumentState.ACCEPTED, DocumentState.QUEUED}
+
     def ensure_in_batch(self, batch_id: str) -> None:
         if self.batch_id != batch_id:
             raise ValueError("document_not_in_batch")
@@ -134,6 +190,19 @@ class IngestionJob:
     last_error: str | None
     created_at: datetime
     updated_at: datetime
+
+    @property
+    def is_waiting(self) -> bool:
+        """Queued for a worker, and therefore still cancellable."""
+        return self.state in {JobState.PENDING, JobState.RETRY}
+
+    @property
+    def is_unfinished(self) -> bool:
+        return self.is_waiting or self.state == JobState.LEASED
+
+    @property
+    def was_released_by_lease_expiry(self) -> bool:
+        return self.last_error == "worker_lease_expired" and self.state in {JobState.RETRY, JobState.DEAD_LETTER}
 
     @property
     def attempts_exhausted(self) -> bool:

@@ -78,3 +78,16 @@ def test_arrival_is_late_only_after_ten_minutes():
     session = planned()
     assert session.arrival_status(NOW + timedelta(minutes=10)) == AttendanceStatus.PRESENT
     assert session.arrival_status(NOW + timedelta(minutes=10, seconds=1)) == AttendanceStatus.LATE
+
+
+def test_teachers_publish_but_do_not_administer():
+    from app.modules.campus_operations.domain.policies import can_administer, can_publish, can_view_operations_dashboard
+    assert can_publish('teacher') and not can_administer('teacher')
+    assert can_view_operations_dashboard('faculty_admin') and not can_publish('faculty_admin')
+
+
+def test_unconfigured_institution_gets_the_default_attendance_policy():
+    from datetime import UTC, datetime
+    from app.modules.campus_operations.domain.model import AttendancePolicy
+    policy = AttendancePolicy.default('i', datetime(2026, 1, 1, tzinfo=UTC))
+    assert (policy.qr_ttl_seconds, policy.radius_meters, policy.require_device_binding) == (15, 80, True)

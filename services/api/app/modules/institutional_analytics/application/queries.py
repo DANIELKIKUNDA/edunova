@@ -1,13 +1,12 @@
 """Read side of institutional_analytics: never writes."""
 from __future__ import annotations
-from app.modules.institutional_analytics.application.policy import InstitutionalAnalyticsPolicy
+from app.modules.institutional_analytics.domain import governance
+from app.modules.institutional_analytics.domain.governance import InstitutionalAnalyticsPolicy
 import json
 import os
 import secrets
 import hmac
 from hashlib import sha256
-from math import isfinite
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.institutional_analytics.application.ports import CampusAccess
 from app.modules.institutional_analytics.domain.model import *
 from app.modules.institutional_analytics.domain.policies import (
@@ -19,7 +18,7 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
     def authorize(self,actor,i,offering_id=None):
         m=self.campus.active_member(i,actor)
         if not m or m.role not in self.STAFF:raise PermissionError('institutional_analytics_staff_required')
-        if m.role==MemberRole.TEACHER:
+        if governance.is_scoped_to_own_offering(m.role):
             if not offering_id:raise PermissionError('institutional_analytics_teacher_scope_required')
             a=self.teaching.assignment(offering_id,actor)
             if not a or not a.active:raise PermissionError('institutional_analytics_teacher_scope_denied')
@@ -90,7 +89,7 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
             off=self.teaching.offering(i,offering_id)
             if not off:raise ValueError('institutional_intelligence_offering_not_found')
             ensure_offering_in_intelligence_scope(off,academic_period_id,cohort_id)
-        if m.role==MemberRole.FACULTY_ADMIN:
+        if governance.is_scoped_to_own_unit(m.role):
             if not m.unit_id or not academic_unit_id:
                 raise PermissionError('institutional_intelligence_faculty_unit_required')
             # A unit administrator cannot request its parent or a sibling subtree.
@@ -101,54 +100,8 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
                 cur=node.parent_id if node and node.active else None
             if cur!=m.unit_id:raise PermissionError('institutional_intelligence_unit_scope_denied')
         return m
-    @staticmethod
-    def governed_metrics(data,unique_students):
-        enough=isinstance(unique_students,int) and not isinstance(unique_students,bool) and unique_students>=InstitutionalAnalyticsPolicy.MIN_DISCLOSURE_STUDENTS
-        metrics={}
-        provenance=data.get('_metric_contributors',{})
-        if not isinstance(provenance,dict):provenance={}
-        integrity=data.get('_source_integrity',{})
-        if not isinstance(integrity,dict):integrity={}
-        for name,(section,metric,denominator) in InstitutionalAnalyticsPolicy.INTELLIGENCE_METRICS.items():
-            group=data.get(section,{})
-            if not isinstance(group,dict):group={}
-            count=group.get(denominator)
-            contributors=provenance.get(name)
-            safe_contributors=(type(contributors) is int and contributors>=3 and
-                type(unique_students) is int and contributors<=unique_students) if name in InstitutionalAnalyticsPolicy.STUDENT_METRICS else True
-            source_valid=(integrity.get(name) is True if name in InstitutionalAnalyticsPolicy.REACH_METRICS else integrity.get(name,True) is True)
-            value=group.get(metric)
-            number_valid=(type(value) in (int,float) and isfinite(value) and 0<=value<=100)
-            released=bool(enough and type(count) is int and count>=3 and safe_contributors and number_valid and source_valid)
-            suppressed=not enough or type(count) is not int or count<3 or not safe_contributors
-            source_contract=InstitutionalAnalyticsPolicy.SOURCE_CONTRACTS[section]
-            # Participation reach is NOT completeness of all expected events.
-            # It measures how much of the enrolled population contributed at
-            # least one *eligible* observation, without revealing small cells.
-            reach=(round(contributors/unique_students*100,2) if released and name in InstitutionalAnalyticsPolicy.REACH_METRICS else None)
-            reach_status=('sufficient_observed_population' if reach is not None and
-                reach>=InstitutionalAnalyticsPolicy.MIN_COMPARABLE_REACH_PERCENT else
-                'limited_observed_population' if reach is not None else 'not_estimated')
-            # A public-release fingerprint contains only already-disclosable
-            # aggregates and a versioned contract (never student identifiers).
-            digest=(sha256(json.dumps({'metric':name,'value':value,
-                    'denominator':count,'scope':data.get('scope'),
-                    'institution_id':data.get('institution_id'),
-                    'source_contract':source_contract,
-                    'source_lineage_version':InstitutionalAnalyticsPolicy.SOURCE_LINEAGE_VERSION},
-                    sort_keys=True,separators=(',',':')).encode()).hexdigest() if released else None)
-            metrics[name]={
-                'value':value if released else None,
-                'denominator':count if released else None,
-                'status':'available' if released else ('suppressed_small_population' if suppressed else 'unavailable_or_untrusted_source'),
-                'definition_version':1,
-                'source_contract':source_contract,
-                'source_lineage_version':InstitutionalAnalyticsPolicy.SOURCE_LINEAGE_VERSION,
-                'source_fingerprint_sha256':digest,
-                'population_reach':{'percent':reach,'status':reach_status,
-                    'definition':'distinct eligible observed learners / distinct active learners' if name in InstitutionalAnalyticsPolicy.REACH_METRICS else 'not_estimated_for_this_source'},
-            }
-        return metrics
+    governed_metrics=staticmethod(governance.governed_metrics)
+    suppress_nested_metrics=staticmethod(governance.suppress_nested_metrics)
     def nested_scope_disclosure_safe(self,i,audience,*,academic_period_id=None,
             academic_unit_id=None,cohort_id=None,offering_id=None):
         """Protect a small *complement* when releasing nested, overlapping views.
@@ -171,18 +124,4 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
             if not co: return False
             parent_period_id=co.academic_period_id
         parent_count=self.repo.distinct_active_students(i,parent_period_id)
-        if type(parent_count) is not int or parent_count<audience:
-            return False
-        difference=parent_count-audience
-        return difference==0 or difference>=self.MIN_SAFE_COMPLEMENT_STUDENTS
-    @staticmethod
-    def suppress_nested_metrics(metrics,reason="suppressed_nested_difference"):
-        # No value, denominator, population coverage or fingerprint may survive.
-        for entry in metrics.values():
-            entry['value']=None
-            entry['denominator']=None
-            entry['source_fingerprint_sha256']=None
-            entry['status']=reason
-            entry['population_reach']['percent']=None
-            entry['population_reach']['status']='not_estimated'
-        return metrics
+        return governance.complement_is_safe(parent_count,audience)

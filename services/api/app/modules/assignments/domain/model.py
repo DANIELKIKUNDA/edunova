@@ -7,6 +7,29 @@ class SubmissionState(StrEnum):DRAFT='draft';SUBMITTED='submitted';LATE='late';R
 class AssignmentKind(StrEnum):INDIVIDUAL='individual';GROUP='group'
 class QuestionKind(StrEnum):MCQ='mcq';TRUE_FALSE='true_false';NUMERIC='numeric';SYMBOLIC='symbolic';OPEN='open'
 class ReviewState(StrEnum):NEEDS_REVIEW='needs_review';CLEARED='cleared';ESCALATED='escalated'
+# States in which learners are told about the work and may hand it in.
+OPEN_STATES=frozenset({AssignmentState.PUBLISHED,AssignmentState.SCHEDULED})
+STUDENT_VISIBLE_STATES=frozenset({AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.GRADING,AssignmentState.RESULTS_PUBLISHED})
+MAX_ATTACHMENT_BYTES=20*1024*1024
+# Campus roles (their string values) that act on any course of the institution.
+ACADEMIC_STAFF_ROLES=frozenset({'owner','rector','admin','academic_admin','faculty_admin'})
+DEFAULT_SIMILARITY_THRESHOLD=.75
+MIN_SIMILARITY_WORD_CHARS=3
+
+def manages_every_course(role):
+ return role in ACADEMIC_STAFF_ROLES
+def teaches_course(role,course_assignment):
+ """A teacher acts only on a course actively assigned to them."""
+ return bool(role=='teacher' and course_assignment and course_assignment.active)
+def is_learner(role):
+ return role=='student'
+def similarity_tokens(text):
+ """Distinct words long enough to be meaningful."""
+ return {z for z in ''.join(ch.lower() if ch.isalnum() else ' ' for ch in text).split() if len(z)>=MIN_SIMILARITY_WORD_CHARS}
+def similarity_score(a,b):
+ """Jaccard index of two non-empty word sets."""
+ return len(a&b)/len(a|b)
+
 _TRANSITIONS={
  AssignmentState.DRAFT:{AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.ARCHIVED},
  AssignmentState.SCHEDULED:{AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.ARCHIVED},
@@ -25,6 +48,8 @@ class Assignment:
   if opens_at and opens_at>=due_at:raise ValueError('assignment_invalid_dates')
   if closes_at and closes_at<due_at:raise ValueError('assignment_invalid_dates')
   return Assignment(id,institution_id,offering_id,title.strip(),instructions.strip(),AssignmentKind(kind),opens_at,due_at,closes_at,max_attempts,float(max_score),AssignmentState.DRAFT,1,created_by,now,now)
+ @property
+ def is_open_to_learners(self):return self.state in OPEN_STATES
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('assignment_concurrent_modification')
  def _moved_to(self,state,now):
@@ -50,12 +75,12 @@ class Assignment:
   return self._moved_to(target,now)
  def ensure_submission_window(self,student_account_id,group_key,grants,now):
   """Open state and dates; after closing only a live reopening lets a learner in."""
-  if self.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:raise ValueError('assignment_not_open')
+  if not self.is_open_to_learners:raise ValueError('assignment_not_open')
   if self.opens_at and now<self.opens_at:raise ValueError('assignment_not_open')
   if self.closes_at and now>self.closes_at and not any(g.covers(student_account_id,group_key,now) for g in grants):raise ValueError('assignment_closed')
  def can_submit(self,student_account_id,attempts,grants,now):
   """`grants` returns the reopenings; they only matter once the work is closed."""
-  if self.state not in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED}:return False
+  if not self.is_open_to_learners:return False
   if self.opens_at and now<self.opens_at:return False
   if attempts>=self.max_attempts:return False
   if self.closes_at and now>self.closes_at:return any(g.covers(student_account_id,None,now) for g in grants())

@@ -37,6 +37,14 @@ class EditorialItem:
     def is_high_risk(self):
         return self.risk in {RiskLevel.MEDICAL,RiskLevel.HIGH_STAKES}
 
+    @property
+    def rights_allow_review(self):
+        return self.rights_status not in {RightsStatus.UNKNOWN,RightsStatus.RESTRICTED}
+
+    @property
+    def rights_allow_publication(self):
+        return self.rights_status in {RightsStatus.AUTHORIZED,RightsStatus.PUBLIC_DOMAIN}
+
     def ensure_titled(self):
         if not self.title: raise ValueError('title_required')
 

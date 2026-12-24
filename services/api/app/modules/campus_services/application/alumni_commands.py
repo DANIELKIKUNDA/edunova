@@ -1,12 +1,10 @@
 """Write side of campus_services: each command is one transaction."""
 from app.shared.application.ports.unit_of_work import transactional
 """Opt-in alumni: tenant-specific consent and explicit institutional verification."""
-from app.modules.campus.application.contracts import MemberRole, MemberStatus
 from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.policies import (alumni_decision_reference, alumni_opportunity, alumni_profile,
     ensure_alumni_opportunity_version)
 
-_ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
 
 
 class CampusAlumniCommands:

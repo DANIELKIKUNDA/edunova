@@ -6,6 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 from app.modules.knowledge_graph.domain.model import *
 from app.modules.knowledge_graph.domain.policies import (
+ DEPENDENCY_KINDS,MAX_WALK_DEPTH,bounded_confidence,
  ensure_acyclic,ensure_candidate_is_located,ensure_not_self_relation,ensure_provenance,ensure_publishable,ensure_relation_endpoints)
 
 
@@ -21,7 +22,7 @@ class KnowledgeGraphCommands:
   if not self.repo.node(tenant,source_id) or not self.repo.node(tenant,target_id):raise ValueError('node_not_found')
   ensure_provenance(Origin(origin),provenance_sha256)
   ensure_acyclic(RelationKind(kind),lambda:self.queries.would_cycle(tenant,source_id,target_id))
-  x=KnowledgeRelation(uuid4().hex,tenant,source_id,target_id,RelationKind(kind),rationale.strip(),max(0,min(100,confidence)),GovernanceState.CANDIDATE,Origin(origin),source_revision_id,provenance_sha256,1,actor,None,self.now(),self.now());self.repo.save_relation(x);return x
+  x=KnowledgeRelation(uuid4().hex,tenant,source_id,target_id,RelationKind(kind),rationale.strip(),bounded_confidence(confidence),GovernanceState.CANDIDATE,Origin(origin),source_revision_id,provenance_sha256,1,actor,None,self.now(),self.now());self.repo.save_relation(x);return x
  @transactional
  def validate_relation(self,tenant,id,reviewer):
   x=self.repo.relation(tenant,id)
@@ -37,7 +38,7 @@ class KnowledgeGraphCommands:
   b=ExtractionBatch.open(uuid4().hex,tenant,source_revision_id,source_sha256,course_id,actor,len(candidates),self.now());self.repo.save_batch(b)
   out=[];seen=set()
   for raw in candidates:
-   locator=str(raw.get('source_locator','')).strip();confidence=max(0,min(100,int(raw.get('confidence',0))));ctype=str(raw.get('candidate_type','node'))
+   locator=str(raw.get('source_locator','')).strip();confidence=bounded_confidence(int(raw.get('confidence',0)));ctype=str(raw.get('candidate_type','node'))
    ensure_candidate_is_located(locator)
    key='|'.join([ctype,str(raw.get('label','')).strip().lower(),str(raw.get('source_label','')).strip().lower(),str(raw.get('target_label','')).strip().lower(),str(raw.get('kind','')).lower(),source_sha256,locator]);fp=sha256(key.encode()).hexdigest()
    if fp in seen:continue
@@ -79,10 +80,10 @@ class KnowledgeGraphCommands:
   if prev:self.repo.save_snapshot(replace(prev,state=SnapshotState.SUPERSEDED))
   x=GraphSnapshot(uuid4().hex,tenant,seq,digest,len(nodes),len(rels),reason.strip() or 'manual',actor,SnapshotState.ACTIVE,self.now());self.repo.save_snapshot(x);return x
  @transactional
- def impact_analysis(self,tenant,relation_id,max_depth=8):
+ def impact_analysis(self,tenant,relation_id,max_depth=MAX_WALK_DEPTH):
   r=self.repo.relation(tenant,relation_id)
   if not r:raise ValueError('relation_not_found')
-  if r.kind not in {RelationKind.PREREQUISITE_OF,RelationKind.DEPENDS_ON}:return ()
+  if r.kind not in DEPENDENCY_KINDS:return ()
   snap=self.repo.latest_snapshot(tenant);out=[];seen=set()
   for d in (LearningDependency(r.target_id,0,(r.target_id,),()),)+self.queries.dependents(tenant,r.target_id,max_depth):
    if d.concept_id in seen:continue

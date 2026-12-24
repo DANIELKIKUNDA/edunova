@@ -5,6 +5,20 @@ from enum import StrEnum
 from hashlib import sha256
 
 
+MIN_QUESTION_CHARS = 2
+MAX_QUESTION_CHARS = 6000
+MAX_TURN_CHARS = 2400
+# Previous turns that count in the prompt and in the cache identity.
+HISTORY_TURNS = 6
+# Passages a student may supply, and their total size.
+MAX_LOCAL_CHUNKS = 8
+MAX_LOCAL_CONTEXT_CHARS = 40000
+
+
+def exceeds_local_context_limit(total_chars: int) -> bool:
+    return total_chars > MAX_LOCAL_CONTEXT_CHARS
+
+
 class AssistantTask(StrEnum):
     EXPLAIN = "explain"
     SIMPLIFY = "simplify"
@@ -98,7 +112,7 @@ class ConversationTurn:
             raise ValueError("invalid_conversation_role")
         if not self.text.strip():
             raise ValueError("empty_conversation_turn")
-        if len(self.text) > 2400:
+        if len(self.text) > MAX_TURN_CHARS:
             raise ValueError("conversation_turn_too_long")
 
 
@@ -121,9 +135,9 @@ class AssistantRequest:
 
     def validated_question(self) -> str:
         question = self.question.strip()
-        if len(question) < 2:
+        if len(question) < MIN_QUESTION_CHARS:
             raise ValueError("question_too_short")
-        if len(question) > 6000:
+        if len(question) > MAX_QUESTION_CHARS:
             raise ValueError("question_too_long")
         return question
 
@@ -144,7 +158,7 @@ class AssistantRequest:
 
     def cache_key(self, source_fingerprints: tuple[str, ...]) -> str:
         normalized = " ".join(self.question.casefold().split())
-        history = "|".join(f"{t.role}:{' '.join(t.text.casefold().split())}" for t in self.conversation_turns[-6:])
+        history = "|".join(f"{t.role}:{' '.join(t.text.casefold().split())}" for t in self.conversation_turns[-HISTORY_TURNS:])
         raw = "|".join((self.prompt_version, self.language, self.explanation_depth, self.task.value, self.course_id or "", self.subject_domain, normalized, history, *sorted(source_fingerprints)))
         return sha256(raw.encode()).hexdigest()
 

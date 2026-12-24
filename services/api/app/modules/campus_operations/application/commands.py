@@ -6,6 +6,7 @@ from app.modules.engagement.application.contracts import NotificationIntent, Eng
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
+from app.modules.campus_operations.domain.policies import can_administer,can_publish,can_view_operations_dashboard
 
 
 class CampusOperationsCommands:
@@ -13,9 +14,9 @@ class CampusOperationsCommands:
  def _audit(self,a,action,t,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})
  @transactional
- def configure_policy(self,a,i,qr_ttl_seconds=15,require_device_binding=True,require_location=False,location_latitude=None,location_longitude=None,radius_meters=80,max_accuracy_meters=50,require_network_proof=False,proximity_mode='none',proximity_ttl_seconds=10):
+ def configure_policy(self,a,i,qr_ttl_seconds=DEFAULT_QR_TTL_SECONDS,require_device_binding=True,require_location=False,location_latitude=None,location_longitude=None,radius_meters=DEFAULT_RADIUS_METERS,max_accuracy_meters=DEFAULT_MAX_ACCURACY_METERS,require_network_proof=False,proximity_mode='none',proximity_ttl_seconds=DEFAULT_PROXIMITY_TTL_SECONDS):
   m=self.queries.member(a,i)
-  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('attendance_admin_required')
+  if not can_administer(m.role):raise PermissionError('attendance_admin_required')
   x=AttendancePolicy.configure(self.repo.policy(i),f'ap_{uuid.uuid4().hex}',i,qr_ttl_seconds=qr_ttl_seconds,require_device_binding=require_device_binding,require_location=require_location,location_latitude=location_latitude,location_longitude=location_longitude,radius_meters=radius_meters,max_accuracy_meters=max_accuracy_meters,require_network_proof=require_network_proof,proximity_mode=proximity_mode,proximity_ttl_seconds=proximity_ttl_seconds,now=self.now());self.repo.save_policy(x);self._audit(a,'attendance.policy.updated','institution',i,{'qr_ttl':qr_ttl_seconds});return x
  @transactional
  def create_attendance(self,a,i,teaching_session_id,opens_at=None,closes_at=None):
@@ -71,7 +72,7 @@ class CampusOperationsCommands:
  @transactional
  def create_announcement(self,a,i,title,body,audience='institution',offering_id=None,publish_at=None):
   m=self.queries.member(a,i)
-  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}:raise PermissionError('announcement_staff_required')
+  if not can_publish(m.role):raise PermissionError('announcement_staff_required')
   if m.role==MemberRole.TEACHER:
    if not offering_id:raise PermissionError('announcement_teacher_offering_required')
    self.queries.staff(a,i,offering_id)
@@ -85,7 +86,7 @@ class CampusOperationsCommands:
   Announcement.ensure_retractable(x,expected_version,reason)
   if x.offering_id:self.queries.staff(a,i,x.offering_id)
   # An institution-wide announcement belongs to the administration, as at creation.
-  elif self.queries.member(a,i).role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('announcement_staff_required')
+  elif not can_administer(self.queries.member(a,i).role):raise PermissionError('announcement_staff_required')
   y=x.retract(self.now());self.repo.save_announcement(y,x.row_version);self._audit(a,'announcement.retracted','announcement',id,{'reason':reason});return y
  @transactional
  def announcements(self,a,i):
@@ -128,7 +129,7 @@ class CampusOperationsCommands:
  @transactional
  def create_event(self,a,i,kind,title,starts_at,ends_at,details='',location=None,offering_id=None,cohort_id=None,source_ref=None):
   m=self.queries.member(a,i)
-  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}:raise PermissionError('calendar_staff_required')
+  if not can_publish(m.role):raise PermissionError('calendar_staff_required')
   if offering_id:self.queries.staff(a,i,offering_id)
   x=CalendarEvent.schedule(f'cev_{uuid.uuid4().hex}',i,offering_id,cohort_id,kind=kind,title=title,details=details,starts_at=starts_at,ends_at=ends_at,location=location,source_ref=source_ref,created_by=a,clock=self.now);self.repo.save_event(x);self._audit(a,'calendar.created','calendar_event',x.id,{'kind':kind});
   if cohort_id:
@@ -142,12 +143,12 @@ class CampusOperationsCommands:
   if x.offering_id:self.queries.staff(a,i,x.offering_id)
   else:
    m=self.queries.member(a,i)
-   if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('calendar_admin_required')
+   if not can_administer(m.role):raise PermissionError('calendar_admin_required')
   y=x.moved_to(state,self.now());self.repo.save_event(y,x.row_version);self._audit(a,'calendar.state_changed','calendar_event',id,{'state':state,'reason':reason});return y
  @transactional
  def operations_dashboard(self,a,i):
   m=self.queries.member(a,i)
-  if m.role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN,MemberRole.TEACHER}:raise PermissionError('operations_staff_required')
+  if not can_view_operations_dashboard(m.role):raise PermissionError('operations_staff_required')
   events=self.repo.events(i);absences=self.repo.absences(i);anns=self.repo.announcements(i)
   sessions=[]
   for off in self.teaching.list_offerings(i):
@@ -156,4 +157,4 @@ class CampusOperationsCommands:
   for ts in sessions:
    s=self.repo.attendance_for_teaching_session(i,ts.id)
    if s:att.extend(self.repo.records(s.id))
-  total=len(att);return {'institution_id':i,'teaching_sessions':len(sessions),'attendance_records':total,'present':sum(r.status==AttendanceStatus.PRESENT for r in att),'late':sum(r.status==AttendanceStatus.LATE for r in att),'justified':sum(r.status==AttendanceStatus.JUSTIFIED for r in att),'needs_review':sum(r.review==AttendanceReview.NEEDS_REVIEW for r in att),'absence_requests_pending':sum(x.state==AbsenceRequestState.PENDING for x in absences),'announcements_active':sum(x.state in {AnnouncementState.PUBLISHED,AnnouncementState.SCHEDULED} for x in anns),'calendar_upcoming':sum(x.state==CalendarEventState.SCHEDULED and x.ends_at>=self.now() for x in events)}
+  total=len(att);return {'institution_id':i,'teaching_sessions':len(sessions),'attendance_records':total,'present':sum(r.status==AttendanceStatus.PRESENT for r in att),'late':sum(r.status==AttendanceStatus.LATE for r in att),'justified':sum(r.status==AttendanceStatus.JUSTIFIED for r in att),'needs_review':sum(r.review==AttendanceReview.NEEDS_REVIEW for r in att),'absence_requests_pending':sum(x.state==AbsenceRequestState.PENDING for x in absences),'announcements_active':sum(x.state in ACTIVE_ANNOUNCEMENT_STATES for x in anns),'calendar_upcoming':sum(x.state==CalendarEventState.SCHEDULED and x.ends_at>=self.now() for x in events)}

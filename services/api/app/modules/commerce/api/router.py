@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.modules.commerce.domain.model import PaymentState
 from app.modules.commerce.domain.access_policy import AccessPolicy
+from app.modules.commerce.domain.commercial import DEFAULT_LICENSE_DURATION_DAYS, DEFAULT_LICENSE_GRACE_DAYS
+from app.modules.commerce.domain.payment_policy import has_usable_idempotency_key
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from app.runtime import runtime
@@ -79,7 +81,7 @@ def checkout(
         runtime.rate_limiter.check(key=f"checkout:{auth.account_id}", limit=8, window_seconds=600)
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="too_many_payment_attempts") from exc
-    if not idempotency_key or len(idempotency_key) < 8:
+    if not has_usable_idempotency_key(idempotency_key):
         raise HTTPException(status_code=400, detail="Idempotency-Key required")
     try:
         result = runtime.commerce_commands.create_checkout(
@@ -212,7 +214,7 @@ async def webhook(provider_name: str, request: Request) -> dict:
     return {"accepted": True, "payment_id": payment.id, "state": payment.state.value}
 
 class CampusLicenseRequest(BaseModel):
-    plan_code:str='campus-annual'; seats:int=Field(ge=1,le=100000); price_cdf:int=Field(ge=0); duration_days:int=Field(default=365,ge=1,le=3660); grace_days:int=Field(default=14,ge=0,le=90)
+    plan_code:str='campus-annual'; seats:int=Field(ge=1,le=100000); price_cdf:int=Field(ge=0); duration_days:int=Field(default=DEFAULT_LICENSE_DURATION_DAYS,ge=1,le=3660); grace_days:int=Field(default=DEFAULT_LICENSE_GRACE_DAYS,ge=0,le=90)
 class PartnerRequest(BaseModel):
     name:str=Field(min_length=2,max_length=160); share_bps:int=Field(ge=0,le=10000)
 class ShareRuleRequest(BaseModel):

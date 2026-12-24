@@ -3,7 +3,7 @@ from uuid import uuid4
 from hashlib import sha256
 import json
 from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment,follow_up_note
-from app.modules.campus.application.contracts import MemberRole
+from app.modules.student_success.domain.policies import attendance_summary,can_supervise_actions,detect_signals,reassessment_outcome
 from app.modules.student_success.application.ports import CampusAccess
 from app.modules.student_success.application.queries import StudentSuccessQueries
 from app.shared.application.ports.unit_of_work import transactional
@@ -34,11 +34,8 @@ class StudentSuccessCommands:
   self.queries._staff(a,i);stu=self.queries._student(i,sid)
   results,attendance=self.repo.evidence(i,sid,stu.account_id)
   failed=[r for r in results if not r.passed]
-  total=len(attendance);present=sum(r.status in ('present','late') for r in attendance);rate=round(present/total*100,2) if total else None
-  rules=[]
-  if len(failed)>=2:rules.append(('academic','high','published_failures',f'{len(failed)} published course results are failed.',[r.evidence_hash for r in failed]))
-  elif len(failed)==1:rules.append(('academic','medium','published_failures','1 published course result is failed.',[failed[0].evidence_hash]))
-  if total>=3 and rate<75:rules.append(('attendance','high' if rate<60 else 'medium','attendance_rate',f'Attendance rate is {rate}% across {total} closed-session records.',[f'{r.attendance_session_id}:{r.status}' for r in attendance]))
+  total,_,rate=attendance_summary(attendance)
+  rules=detect_signals(failed,attendance,total,rate)
   created=[];existing=[]
   for category,severity,kind,desc,evidence in rules:
    payload=json.dumps(sorted(evidence),separators=(',',':'));digest=sha256(payload.encode()).hexdigest();key=f'{sid}:{kind}:{digest}'
@@ -63,28 +60,17 @@ class StudentSuccessCommands:
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid);x=self.repo.get_action(aid)
   if not x or x.plan_id!=p.id:raise ValueError('success_action_not_found')
   x.ensure_completable(expected_version)
-  if a!=x.assigned_to and self.queries._member(a,i).role not in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:raise PermissionError('success_action_completion_forbidden')
+  if a!=x.assigned_to and not can_supervise_actions(self.queries._member(a,i).role):raise PermissionError('success_action_completion_forbidden')
   n=self.now();new=x.complete(note,n)
   self.repo.save_action_with_event(new,SuccessEvent(uuid4().hex,cid,a,'action_completed',new.completion_note,n),expected_version);return new
  @transactional
  def reassess_plan(self,a,i,cid):
   self.queries._staff(a,i);p=self.queries.get_plan(a,i,cid);stu=self.queries._student(i,p.student_id)
   results,attendance=self.repo.evidence(i,p.student_id,stu.account_id)
-  failed=sum(not r.passed for r in results);total=len(attendance);present=sum(r.status in ('present','late') for r in attendance);rate=round(present/total*100,2) if total else None
+  failed=sum(not r.passed for r in results);total,_,rate=attendance_summary(attendance)
   evidence=[getattr(r,'evidence_hash','') for r in results]+[f'{r.attendance_session_id}:{r.status}' for r in attendance]
   digest=sha256(json.dumps(sorted(evidence),separators=(',',':')).encode()).hexdigest()
-  previous=self.repo.assessments(p.id);outcome='baseline'
-  if previous:
-   prev=previous[-1]
-   if not results and total<3:outcome='insufficient'
-   else:
-    comparable_results=bool(results) and prev.published_results>0
-    comparable_attendance=total>=3 and prev.attendance_records>=3
-    if not comparable_results and not comparable_attendance:outcome='insufficient'
-    better=(comparable_results and failed<prev.failed_results) or (comparable_attendance and rate>=prev.attendance_rate+5)
-    worse=(comparable_results and failed>prev.failed_results) or (comparable_attendance and rate<=prev.attendance_rate-5)
-    outcome='improved' if better and not worse else 'worsened' if worse and not better else 'stable'
-  elif not results and total<3:outcome='insufficient'
+  outcome=reassessment_outcome(self.repo.assessments(p.id),results,failed,total,rate)
   n=self.now();x=SuccessAssessment(uuid4().hex,p.id,cid,i,p.student_id,failed,len(results),total,rate,outcome,digest,a,n)
   self.repo.add_assessment_with_event(x,SuccessEvent(uuid4().hex,cid,a,'plan_reassessed',f'Outcome {outcome}; deterministic evidence comparison.',n));return x
  @transactional

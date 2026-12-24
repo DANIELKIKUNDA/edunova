@@ -1,8 +1,7 @@
 """Read side of student success: never writes."""
 from datetime import date
-from app.modules.campus.application.contracts import MemberRole
+from app.modules.student_success.domain.policies import is_success_staff
 from app.modules.student_success.application.ports import CampusAccess
-STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.TEACHER}
 
 
 class StudentSuccessQueries:
@@ -13,7 +12,7 @@ class StudentSuccessQueries:
   return m
  def _staff(self,a,i):
   m=self._member(a,i)
-  if m.role not in STAFF:raise PermissionError('success_staff_required')
+  if not is_success_staff(m.role):raise PermissionError('success_staff_required')
   return m
  def _student(self,i,sid):
   x=self.students.get(sid)
@@ -22,11 +21,11 @@ class StudentSuccessQueries:
  def get(self,a,i,cid):
   m=self._member(a,i);c=self.repo.get(cid)
   if not c or c.institution_id!=i:raise ValueError('success_case_not_found')
-  if m.role not in STAFF and self._student(i,c.student_id).account_id!=a:raise PermissionError('success_case_forbidden')
+  if not is_success_staff(m.role) and self._student(i,c.student_id).account_id!=a:raise PermissionError('success_case_forbidden')
   return c
  def list(self,a,i,sid=None):
   m=self._member(a,i)
-  if m.role not in STAFF:
+  if not is_success_staff(m.role):
    own=self.students.by_account(i,a)
    if not own:raise PermissionError('success_case_forbidden')
    if sid and sid!=own.id:raise PermissionError('success_case_forbidden')

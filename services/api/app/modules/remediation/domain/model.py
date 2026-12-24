@@ -12,6 +12,8 @@ class RemediationEventType(StrEnum): DIAGNOSED="diagnosed"; PATH_CREATED="path_c
 class Misconception:
  id:str; account_id:str; course_id:str; chapter_id:str|None; concept_id:str; label:str; evidence:tuple[str,...]; bloom_gap:str; severity:int; confidence:int; state:MisconceptionState; created_at:datetime; updated_at:datetime; row_version:int=1; root_cause:RootCause=RootCause.INSUFFICIENT_EVIDENCE; hypothesis:str=""; counter_evidence:tuple[str,...]=(); relapse_count:int=0
 
+ @property
+ def is_high_severity(self):return self.severity>=60
  def after_verification(self,resolved,now):
   return replace(self,state=MisconceptionState.RESOLVED if resolved else MisconceptionState.IMPROVING,updated_at=now,row_version=self.row_version+1)
  def relapsed(self,now):
@@ -47,6 +49,10 @@ class RemediationPath:
   base=self.baseline_score if self.baseline_score is not None else score;gain=score-base;transfer_ok=self.last_transfer_score is not None and self.last_transfer_score>=75;resolved=score>=75 and transfer_ok and (self.baseline_score is None or gain>=10 or base>=75);status='completed' if resolved else 'active';review=now+timedelta(days=7) if resolved else None
   y=replace(self,verification_score=score,status=status,next_review_at=review,cumulative_gain=self.cumulative_gain+gain,updated_at=now,row_version=self.row_version+1)
   return y,VerificationResult(self.id,base,score,gain,resolved,'spaced_review' if resolved else 'targeted_practice',transfer_ok,resolved)
+ @staticmethod
+ def is_relapse(score):
+  """A retention check below this score reopens the path."""
+  return score<70
  def ensure_retention_due(self):
   if self.status!='completed':raise ValueError('retention_not_due')
  def after_retention(self,relapse,now):

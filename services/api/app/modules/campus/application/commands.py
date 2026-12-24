@@ -4,10 +4,7 @@ from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import *
-
-WRITE_ROLES={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}
-STRUCTURE_ROLES=WRITE_ROLES|{CampusRole.FACULTY_ADMIN}
-READ_ROLES=set(CampusRole)
+from app.modules.campus.domain.policies import STRUCTURE_ROLES,WRITE_ROLES
 
 
 class CampusCommands:
@@ -50,7 +47,7 @@ class CampusCommands:
         now=self.now();x=AcademicPeriod(uuid4().hex,institution_id,kind,name.strip(),starts_on,ends_on,parent_id,True,1,now);self.repo.save_period(x);self._audit(actor_id,'campus.period.created','campus_period',x.id);return x
     @transactional
     def invite_member(self,actor_id,institution_id,*,account_id,role,unit_id=None):
-        actor=self.queries.membership(actor_id,institution_id,WRITE_ROLES|{CampusRole.FACULTY_ADMIN});self.queries.ensure_writable(institution_id);self.queries.assert_can_assign_role(actor,role)
+        actor=self.queries.membership(actor_id,institution_id,STRUCTURE_ROLES);self.queries.ensure_writable(institution_id);self.queries.assert_can_assign_role(actor,role)
         Membership.ensure_role_is_scoped(role,unit_id)
         if unit_id and not self.repo.unit(institution_id,unit_id):raise ValueError('campus_unit_not_found')
         self.queries.assert_scope(actor,institution_id,unit_id)

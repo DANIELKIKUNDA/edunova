@@ -5,6 +5,8 @@ The repository reads the records; every figure and disclosure decision is made h
 from collections import defaultdict
 from math import isfinite
 
+from app.modules.institutional_analytics.domain.governance import InstitutionalAnalyticsPolicy as P
+
 ATTENDANCE_STATUSES = ('present', 'late', 'absent', 'justified')
 MARK_ATTENDANCES = ('present', 'absent', 'justified_absence', 'exempt')
 
@@ -49,16 +51,16 @@ def peer_overlap_discloses(parent_population, target_size, peer_counts):
     for peer_size, intersection in peer_counts:
         if peer_size > parent_population or intersection > min(target_size, peer_size):
             return True  # contradictory populations must fail closed
-        if peer_size < 3 or intersection == 0:
+        if peer_size < P.MIN_DISCLOSURE_STUDENTS or intersection == 0:
             continue
         peer_complement = parent_population - peer_size
         # A peer whose own release would be blocked by the parent
         # complement rule cannot be used to derive this difference.
-        if peer_complement not in (0,) and peer_complement < 3:
+        if peer_complement not in (0,) and peer_complement < P.MIN_SAFE_COMPLEMENT_STUDENTS:
             continue
         only_target = target_size - intersection
         only_peer = peer_size - intersection
-        if (0 < only_target < 3) or (0 < only_peer < 3):
+        if (0 < only_target < P.MIN_SAFE_COMPLEMENT_STUDENTS) or (0 < only_peer < P.MIN_SAFE_COMPLEMENT_STUDENTS):
             return True
     return False
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.modules.document_engine.application.contracts import DocumentChunk
+from app.modules.pedagogy.domain.generation_rules import (
+    DEFAULT_CONTEXT_TOKEN_BUDGET, SOURCE_EXCERPT_CHARS, clipped_char_budget, ensure_context_budget)
 from app.modules.pedagogy.domain.model import SourceRef
 from app.shared.domain.errors import ValidationError
 
@@ -17,9 +19,8 @@ class ContextBundle:
 class ContextBuilder:
     """Builds a bounded, source-preserving context for RAG/generation."""
 
-    def __init__(self, *, max_token_estimate: int = 6000) -> None:
-        if max_token_estimate < 500:
-            raise ValidationError("max_token_estimate must be >= 500")
+    def __init__(self, *, max_token_estimate: int = DEFAULT_CONTEXT_TOKEN_BUDGET) -> None:
+        ensure_context_budget(max_token_estimate)
         self.max_token_estimate = max_token_estimate
 
     def build(self, *, document_id: str, chunks: list[DocumentChunk]) -> ContextBundle:
@@ -32,7 +33,7 @@ class ContextBuilder:
                 break
             if chunk.token_estimate > self.max_token_estimate and not selected:
                 # Keep a bounded prefix rather than silently dropping the only source.
-                char_budget = self.max_token_estimate * 4
+                char_budget = clipped_char_budget(self.max_token_estimate)
                 clipped = chunk.text[:char_budget]
                 selected.append(
                     DocumentChunk(
@@ -56,7 +57,7 @@ class ContextBuilder:
                 chunk_id=chunk.id,
                 start_page=chunk.start_page,
                 end_page=chunk.end_page,
-                excerpt=chunk.text[:280].strip(),
+                excerpt=chunk.text[:SOURCE_EXCERPT_CHARS].strip(),
             )
             for chunk in selected
         )

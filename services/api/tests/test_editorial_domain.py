@@ -49,3 +49,18 @@ def test_ocr_source_needs_a_second_person():
     with pytest.raises(ValueError, match="source_verification_requires_second_person"):
         source.verify("a")
     assert source.verify("b").human_verified
+
+
+# --- business values held by the domain
+from types import SimpleNamespace
+
+from app.modules.editorial.domain.model import EditorialItem, RightsStatus
+
+def test_rights_gates():
+    def gates(status):
+        item = SimpleNamespace(rights_status=status)
+        return (EditorialItem.rights_allow_review.fget(item), EditorialItem.rights_allow_publication.fget(item))
+
+    assert gates(RightsStatus.UNKNOWN) == (False, False)
+    assert gates(RightsStatus.INTERNAL_ONLY) == (True, False)
+    assert gates(RightsStatus.PUBLIC_DOMAIN) == (True, True)

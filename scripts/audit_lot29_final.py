@@ -16,7 +16,7 @@ checks={
 'settlement paid':'mark_settlement_paid' in UseCases('.','commerce','commercial_').read_text(),
 'settlement uniqueness':'uq_partner_settlement_period' in Path('services/api/app/modules/commerce/infrastructure/sqlalchemy_repo.py').read_text(),
 'provider reconciliation':'reconcile_provider' in UseCases('.','commerce','commercial_').read_text(),
-'campus RBAC':'ADMIN_ROLES' in UseCases('.','commerce','commercial_').read_text(),
+'campus RBAC':'may_administer_campus_commerce(' in UseCases('.','commerce','commercial_').read_text(),
 'migration 0049':Path('services/api/migrations/0049_commerce_mobile_money_campus_licensing_v0_30_0.sql').exists(),
 'final certification doc':Path('docs/certification/LOT29_v0.30.2_FINAL.md').exists(),
 }

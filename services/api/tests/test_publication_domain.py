@@ -27,3 +27,15 @@ def test_only_a_published_release_can_be_withdrawn():
     with pytest.raises(ValueError, match='release_not_published'):
         draft().withdrawn(1, NOW)
     assert draft().published(NOW).withdrawn(2, NOW).state == ReleaseState.WITHDRAWN
+
+
+# --- business values held by the domain
+from types import SimpleNamespace
+
+from app.modules.publication.domain.model import can_release, release_preflight
+
+def test_release_needs_a_publisher_and_a_complete_item():
+    assert can_release(SimpleNamespace(active=True, role='publisher'))
+    assert not can_release(SimpleNamespace(active=True, role='editor'))
+    report = release_preflight(None, None, 'i', 'r')
+    assert not report['passed'] and report['checks'][0] == {'code': 'item_exists', 'passed': False}

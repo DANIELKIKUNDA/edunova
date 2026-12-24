@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import re
 import unicodedata
 
-from app.modules.planning.domain.model import TimetableEntry
+from app.modules.planning.domain.model import TimetableEntry, is_time_range_within_day, minute_of_day
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,8 +46,8 @@ class ScheduleTextParser:
             if day is None:
                 continue
             h1,m1,h2,m2 = (int(match.group(k)) for k in ('h1','m1','h2','m2'))
-            start,end = h1*60+m1,h2*60+m2
-            if not 0 <= start < end <= 1440:
+            start,end = minute_of_day(h1,m1),minute_of_day(h2,m2)
+            if not is_time_range_within_day(start,end):
                 continue
             label = match.group('label').strip()
             if not label:

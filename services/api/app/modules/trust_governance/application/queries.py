@@ -6,14 +6,13 @@ import hashlib, json
 from app.modules.trust_governance.application.ports import MfaVault
 from app.modules.trust_governance.domain.model import *
 
-PERSONAL_ONLY={'tutor_conversation','private_document','personal_study_activity','personal_note'}
 
 
 class TrustGovernanceQueries:
     def __init__(self, repo, now, mfa_vault:MfaVault|None=None): self.repo=repo; self.now=now; self.mfa_vault=mfa_vault
     def consent_history(self, account_id): return self.repo.list_consents(account_id)
     def institutional_access_allowed(self, *, resource_type:str, institutional_context:bool)->bool:
-        return institutional_context and resource_type not in PERSONAL_ONLY
+        return institutional_context and not is_personal_only(resource_type)
     def assert_institutional_access(self, *, resource_type:str, institutional_context:bool):
         if not self.institutional_access_allowed(resource_type=resource_type,institutional_context=institutional_context): raise PermissionError('personal_space_isolation')
     def verify_mfa(self,account_id:str,code:str,at:int|None=None)->bool:

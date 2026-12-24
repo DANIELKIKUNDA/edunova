@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.modules.delivery.application.ports import DeliveryStoragePort
-from app.modules.delivery.domain.model import ByteSlice, DeliveryGrant
+from app.modules.delivery.domain.model import ByteSlice, DeliveryGrant, bounded_grant_ttl
 from app.modules.library.application.contracts import LibraryResource
 from app.modules.delivery.application.ranges import DeliveryError, RangeNotSatisfiable, parse_single_range
 
@@ -41,7 +41,7 @@ class DeliveryQueries:
             raise DeliveryError("delivery_size_mismatch")
         if resource.checksum_sha256 and stat.checksum_sha256 and resource.checksum_sha256.lower() != stat.checksum_sha256.lower():
             raise DeliveryError("delivery_storage_checksum_mismatch")
-        ttl_seconds = max(30, min(int(ttl_seconds), 900))
+        ttl_seconds = bounded_grant_ttl(int(ttl_seconds))
         direct = self.storage.presign_get(resource.storage_locator, ttl_seconds=ttl_seconds)
         url = direct or f"{public_base_url.rstrip('/')}/v1/delivery/resources/{resource.id}/content?token={token}"
         return DeliveryGrant(

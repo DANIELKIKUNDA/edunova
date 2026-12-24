@@ -3,7 +3,7 @@ from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from uuid import uuid4
 
 from app.modules.commerce.application.ports import (
@@ -26,7 +26,7 @@ from app.modules.commerce.domain.model import (
     WebhookEvent,
 )
 from app.modules.commerce.application.checkout_results import CheckoutResult
-from app.modules.commerce.domain.payment_policy import (
+from app.modules.commerce.domain.payment_policy import (CHECKOUT_LIFETIME,
     ensure_known_payment_reference, ensure_known_plan, ensure_phone_number_given, ensure_supported_provider,
 )
 
@@ -87,7 +87,7 @@ class CommerceCommands:
             provider_reference=None,
             created_at=now,
             updated_at=now,
-            expires_at=now + timedelta(minutes=15),
+            expires_at=now + CHECKOUT_LIFETIME,
         )
         start = provider.create_payment(payment)
         payment.mark_pending(start.provider_reference, now)

@@ -2,10 +2,9 @@
 from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
 
-import re
 from dataclasses import replace
 
-from app.modules.assistant.application.context import (
+from app.modules.assistant.domain.evidence import (
     build_context,
     citations_for,
     detect_prompt_injection,
@@ -15,9 +14,20 @@ from app.modules.assistant.application.context import (
     unsupported_numeric_claims,
 )
 from app.modules.assistant.application.prompts import PROMPT_VERSION, SYSTEM_PROMPT, max_output_tokens, user_prompt
-from app.modules.assistant.domain.policies import rank_models
+from app.modules.assistant.domain.policies import ANSWER_CACHE_TTL_SECONDS, context_tokens_for, rank_models
+from app.modules.assistant.domain.grounding import (
+    SOLVER_CONFIDENCE,
+    confidence_when_weakly_grounded,
+    confidence_with_unsupported_numbers,
+    is_evidence_too_weak,
+    is_grounding_rejected,
+    is_weakly_grounded,
+    reported_confidence,
+)
+from app.modules.assistant.domain.medical import is_medical_domain, looks_like_personal_medical_advice
+from app.modules.assistant.domain.retrieval import RESULTS_PER_QUERY, best_passages, retrieval_queries
 from app.modules.assistant.application.ports import AssistantCache, CreditGate, GlobalAiBudgetGate, KnowledgeRetriever, LlmProvider, ModelCatalog, ScientificSolver
-from app.modules.assistant.domain.model import AssistantAnswer, AssistantRequest, AssistantTask, PrivacyMode, SourceChunk
+from app.modules.assistant.domain.model import MAX_LOCAL_CHUNKS, AssistantAnswer, AssistantRequest, AssistantTask, PrivacyMode, SourceChunk
 
 
 class AssistantCommands:
@@ -53,7 +63,7 @@ class AssistantCommands:
                     text=solved,
                     citations=(),
                     grounded=True,
-                    confidence=0.99,
+                    confidence=SOLVER_CONFIDENCE,
                     abstained=False,
                     provider="sympy",
                     model="deterministic",
@@ -64,8 +74,8 @@ class AssistantCommands:
                     prompt_version=PROMPT_VERSION,
                 )
 
-        medical_domain = request.subject_domain.casefold() in {"medicine", "medical", "médecine"}
-        if medical_domain and self._looks_like_personal_medical_advice(question):
+        medical_domain = is_medical_domain(request.subject_domain)
+        if medical_domain and looks_like_personal_medical_advice(question):
             return AssistantAnswer(
                 text="EduNova peut expliquer le contenu médical à des fins d’étude, mais ne fournit pas de diagnostic ni de traitement personnel. Reformule la question comme une notion de cours ou, pour un problème de santé réel, consulte un professionnel de santé.",
                 citations=(), grounded=False, confidence=0.0, abstained=True, credits_charged=0,
@@ -90,7 +100,7 @@ class AssistantCommands:
                 safety_flags=safety_flags, credits_charged=0, route_reason="abstain_no_evidence",
                 grounding_coverage=0.0, source_count=0, prompt_version=PROMPT_VERSION,
             )
-        if request.requires_sources and confidence < 0.08:
+        if request.requires_sources and is_evidence_too_weak(confidence):
             return AssistantAnswer(
                 text="Les passages retrouvés sont trop faibles pour produire une réponse fiable. Je préfère ne pas inventer.",
                 citations=citations_for(selected), grounded=False, confidence=confidence, abstained=True,
@@ -118,10 +128,8 @@ class AssistantCommands:
                 last_error = ValueError("selected_ai_provider_unavailable")
                 continue
 
-            effective_context_tokens = min(
-                request.max_context_tokens,
-                max(1000, decision.profile.max_context_tokens - output_budget - 800),
-            )
+            effective_context_tokens = context_tokens_for(
+                request.max_context_tokens, decision.profile.max_context_tokens, output_budget)
             attempt_context, attempt_selected = build_context(chunks, max_tokens=effective_context_tokens, query=question)
             attempt_confidence = evidence_confidence(attempt_selected)
             attempt_safety_flags = safety_flags
@@ -148,15 +156,15 @@ class AssistantCommands:
                 coverage = grounding_coverage(answer_text, question, attempt_selected) if request.requires_sources else 1.0
                 if numeric_flags:
                     attempt_safety_flags = tuple((*attempt_safety_flags, "unsupported_numeric_claim:" + ",".join(numeric_flags)))
-                    attempt_confidence = min(attempt_confidence, 0.55)
-                if request.requires_sources and coverage < 0.22:
+                    attempt_confidence = confidence_with_unsupported_numbers(attempt_confidence)
+                if request.requires_sources and is_weakly_grounded(coverage):
                     attempt_safety_flags = tuple((*attempt_safety_flags, f"low_grounding_coverage:{coverage:.3f}"))
-                    attempt_confidence = min(attempt_confidence, max(0.15, coverage))
+                    attempt_confidence = confidence_when_weakly_grounded(attempt_confidence, coverage)
 
                 # Premium behavior: reject a badly grounded answer and refund the
                 # student's credits. Vendor spend is still counted globally because
                 # the external call actually happened.
-                if request.requires_sources and coverage < 0.10:
+                if request.requires_sources and is_grounding_rejected(coverage):
                     self.credits.release(reservation.id)
                     if budget_reservation is not None:
                         # Vendor spend happened even though the user is not charged.
@@ -214,7 +222,7 @@ class AssistantCommands:
             text=answer_text,
             citations=citations_for(selected),
             grounded=bool(selected) or request.privacy_mode == PrivacyMode.NO_DOCUMENT,
-            confidence=max(confidence, 0.55 if request.privacy_mode == PrivacyMode.NO_DOCUMENT else confidence),
+            confidence=reported_confidence(confidence, request.privacy_mode),
             abstained=False,
             provider=decision.profile.provider,
             model=decision.profile.model,
@@ -228,48 +236,18 @@ class AssistantCommands:
             prompt_version=PROMPT_VERSION,
         )
         if cache_allowed:
-            self.cache.set(cache_key, answer, ttl_seconds=86400 * 7)
+            self.cache.set(cache_key, answer, ttl_seconds=ANSWER_CACHE_TTL_SECONDS)
         return answer
-    @staticmethod
-    def _looks_like_personal_medical_advice(question: str) -> bool:
-        q = " ".join(question.casefold().split())
-        patterns = (
-            "mes symptômes", "mon symptôme", "je souffre", "j'ai mal", "jai mal",
-            "quel médicament dois-je", "quel medicament dois-je", "que dois-je prendre",
-            "diagnostique-moi", "quel traitement pour moi", "est-ce que j'ai", "est ce que j'ai",
-        )
-        return any(p in q for p in patterns)
-    @staticmethod
-    def _retrieval_queries(question: str, task: AssistantTask) -> tuple[str, ...]:
-        """Small deterministic multi-query expansion without an extra paid model call."""
-        normalized = " ".join(question.split()).strip()
-        queries = [normalized]
-        if task == AssistantTask.COMPARE:
-            parts = re.split(r"\b(?:versus|vs\.?|et|avec|contre|différence entre|difference entre)\b", normalized, flags=re.I)
-            for part in parts:
-                part = part.strip(" ?,:;-")
-                if len(part) >= 4 and part.casefold() != normalized.casefold():
-                    queries.append(part)
-        quoted = re.findall(r'["“”«»]([^"“”«»]{4,120})["“”«»]', normalized)
-        queries.extend(quoted[:2])
-        # Preserve order and bound retrieval fan-out.
-        out = []
-        for q in queries:
-            if q and q.casefold() not in {x.casefold() for x in out}:
-                out.append(q)
-        return tuple(out[:3])
+    _retrieval_queries = staticmethod(retrieval_queries)
     def _resolve_context(self, request: AssistantRequest) -> tuple[SourceChunk, ...]:
         if request.privacy_mode == PrivacyMode.PERSONAL_DOCUMENT:
             request.ensure_personal_analysis_allowed(self.allow_personal_remote)
             # Context is supplied ephemerally by the client and is never persisted by this service.
-            return tuple(request.local_context[:8])
+            return tuple(request.local_context[:MAX_LOCAL_CHUNKS])
         if request.privacy_mode == PrivacyMode.SHARED_COURSE:
             request.ensure_course_selected()
-            merged: dict[str, SourceChunk] = {}
-            for query in self._retrieval_queries(request.question, request.task):
-                for chunk in self.retriever.search(course_id=request.course_id, query=query, limit=8):
-                    current = merged.get(chunk.chunk_id)
-                    if current is None or chunk.score > current.score:
-                        merged[chunk.chunk_id] = chunk
-            return tuple(sorted(merged.values(), key=lambda c: (-c.score, c.chunk_id))[:16])
+            return best_passages(
+                chunk
+                for query in retrieval_queries(request.question, request.task)
+                for chunk in self.retriever.search(course_id=request.course_id, query=query, limit=RESULTS_PER_QUERY))
         return ()

@@ -21,3 +21,8 @@ def test_admission_requires_a_complete_file():
 def test_quorum_counts_the_chair_once():
     with pytest.raises(ValueError, match='admission_committee_quorum_exceeds_members'):
         AdmissionCommittee.convene('c', 'i', 'k', 'n', 'chair', ['chair'], 2, NOW)
+
+
+def test_faculty_admins_handle_files_but_do_not_convene_committees():
+    from app.modules.admissions_center.domain.policies import DECIDER_ROLES, FILE_HANDLER_ROLES
+    assert FILE_HANDLER_ROLES - DECIDER_ROLES == {'faculty_admin'}

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from .ports import EngagementRepository, PushRegistry, PushSender
+from ..domain.policies import due_assessment_reminders
 from ..domain.model import (
     DeliveryChannel, EngagementCategory, NotificationIntent,
     NotificationPreferences, StreakSummary,
@@ -20,12 +21,7 @@ class EngagementQueries:
     def assessment_reminders(self, *, account_id: str, event_id: str, course_title: str, starts_at: datetime, readiness: int) -> tuple[NotificationIntent, ...]:
         now = self.now()
         result = []
-        for label, delta, priority in (("j3", timedelta(days=3), 72), ("j1", timedelta(days=1), 86), ("h3", timedelta(hours=3), 96)):
-            fire_at = starts_at - delta
-            if fire_at <= now or fire_at >= starts_at:
-                continue
-            if label == "j3" and readiness >= 85:
-                continue
+        for label, fire_at, priority in due_assessment_reminders(starts_at=starts_at, now=now, readiness=readiness):
             body = f"Préparation actuelle : {readiness} %. Continue avec la prochaine action utile."
             result.append(NotificationIntent(
                 id=str(uuid4()), account_id=account_id, dedupe_key=f"assessment:{event_id}:{label}",

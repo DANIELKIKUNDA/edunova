@@ -1,7 +1,10 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
+
+HOURS_PER_DAY = 24
+FIRST_WEEKEND_WEEKDAY = 5  # date.weekday(): Saturday
 
 class PlanItemState(StrEnum): PLANNED='planned'; DONE='done'; SKIPPED='skipped'; SUPERSEDED='superseded'
 class PlanSource(StrEnum): ADAPTIVE='adaptive'; EXAM='exam'; REVIEW='review'; ERROR='error'; MANUAL='manual'
@@ -13,6 +16,15 @@ class PlannerPreferences:
 
     def ensure_version(self, expected_version):
         if expected_version!=self.row_version: raise ValueError('planner_version_conflict')
+
+    def allows_day(self, day):
+        return day.weekday()<FIRST_WEEKEND_WEEKDAY or self.weekend_enabled
+
+    def study_window(self, day, tz):
+        """Start and end of the study window; an end hour of 24 means the next midnight."""
+        start=datetime.combine(day,time(self.preferred_start_hour),tz); end=datetime.combine(day,time(self.preferred_end_hour%HOURS_PER_DAY),tz)
+        if self.preferred_end_hour==HOURS_PER_DAY: end=datetime.combine(day+timedelta(days=1),time(0),tz)
+        return start,end
 
     def ensure_within_bounds(self):
         """Protects the student: bounded daily load, session length and study window."""

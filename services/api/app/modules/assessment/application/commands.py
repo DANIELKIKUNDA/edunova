@@ -9,6 +9,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from uuid import uuid4
 from app.modules.assessment.domain.model import *
+from app.modules.assessment.domain.quality import imported_difficulty
 
 
 class AssessmentCommands:
@@ -38,7 +39,7 @@ class AssessmentCommands:
      else:
       tokens=re.findall(r'([~=])([^~=]+)',ans);choices=[v.strip() for _,v in tokens];correct=[v.strip() for sig,v in tokens if sig=='='];kind=QuestionType.MULTIPLE if len(correct)>1 else QuestionType.SINGLE
      ExamQuestion.ensure_gift_has_answer(correct)
-     bloom,conf=self.queries.infer_bloom(prompt);q=self.create_question(bank_id,course_id,chapter_id,kind,prompt,choices,correct,'Importé depuis questionnaire historique — explication à enrichir avant approbation.',(),block,False,1,max(1,min(5,1+list(BloomLevel).index(bloom)//2)),bloom,f'Évaluer: {prompt[:120]}',(),(),False)
+     bloom,conf=self.queries.infer_bloom(prompt);q=self.create_question(bank_id,course_id,chapter_id,kind,prompt,choices,correct,'Importé depuis questionnaire historique — explication à enrichir avant approbation.',(),block,False,1,imported_difficulty(bloom),bloom,f'Évaluer: {prompt[:120]}',(),(),False)
      origin,dup=self._save_origin(q,source_document_id,ImportFormat.GIFT,title,block,bloom,conf)
      if dup:
       dups+=1

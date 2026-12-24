@@ -41,3 +41,17 @@ def ensure_result_final(*, complete, published):
 def ensure_offering_bound(link):
     if not link:
         raise ValueError('academic_delivery_offering_unbound')
+
+
+ADMINISTRATOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+# A failed course is still attended and may be assessed again.
+ASSESSABLE_REGISTRATION_STATES = frozenset({'enrolled', 'failed'})
+
+
+def can_administer(role):
+    return role in ADMINISTRATOR_ROLES
+
+
+def ensure_course_is_active(registration_state):
+    if registration_state not in ASSESSABLE_REGISTRATION_STATES:
+        raise PermissionError('academic_delivery_course_not_active')

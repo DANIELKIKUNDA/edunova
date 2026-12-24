@@ -28,3 +28,21 @@ def test_evidence_needs_a_curriculum_link_and_a_stable_mapping():
 
 def test_small_groups_have_no_evidence_label():
     assert quality_label({"verified_auto_sum"}, False) == "suppressed"
+
+
+# --- business values held by the domain
+from app.modules.pedagogical_intelligence.domain.policies import (
+    prioritized_objective, sees_every_offering, suppress_small_cell, with_evidence_caution)
+
+def test_small_cells_are_suppressed():
+    signal = {'learner_count': 2, 'assessed_count': 2, 'mean_score': 40, 'failure_count': 1, 'attendance_rate': 9}
+    assert suppress_small_cell(signal)['mean_score'] is None
+    kept = suppress_small_cell({**signal, 'learner_count': 3, 'assessed_count': 3})
+    assert kept['mean_score'] == 40 and kept['aggregate_suppressed'] is False
+
+
+def test_priority_caution_and_reach():
+    assert prioritized_objective({'learner_count': 4, 'assessed_count': 0})['priority'] == 'unassessed'
+    insight = with_evidence_caution({'mapping_provenance': 'unknown'}, {'confidence': 'high', 'reason': 'r'})
+    assert insight['confidence'] == 'low'
+    assert sees_every_offering('rector') and not sees_every_offering('faculty_admin')

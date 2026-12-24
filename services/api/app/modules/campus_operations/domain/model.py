@@ -11,6 +11,10 @@ class AnnouncementState(StrEnum): DRAFT='draft'; SCHEDULED='scheduled'; PUBLISHE
 class AbsenceRequestState(StrEnum): PENDING='pending'; APPROVED='approved'; REJECTED='rejected'; WITHDRAWN='withdrawn'
 class CalendarEventKind(StrEnum): SESSION='session'; EXAM='exam'; DEADLINE='deadline'; EVENT='event'; CHANGE='change'
 class CalendarEventState(StrEnum): SCHEDULED='scheduled'; CANCELLED='cancelled'; COMPLETED='completed'
+# An announcement still live: it counts as active and can be retracted.
+ACTIVE_ANNOUNCEMENT_STATES=frozenset({AnnouncementState.PUBLISHED,AnnouncementState.SCHEDULED})
+# Attendance policy of an institution that has not configured its own.
+DEFAULT_QR_TTL_SECONDS=15; DEFAULT_RADIUS_METERS=80; DEFAULT_MAX_ACCURACY_METERS=50; DEFAULT_PROXIMITY_TTL_SECONDS=10
 # Attendance scan scoring: each failed proof adds risk, capped at the maximum.
 RISK_DEVICE_BINDING=70; RISK_LEGACY_NETWORK_PROOF=20; RISK_PROXIMITY=80; RISK_LOCATION_MISSING=50; RISK_LOCATION_ACCURACY=25; RISK_OUTSIDE_RADIUS=70
 RISK_MAXIMUM=100; RISK_REVIEW_THRESHOLD=40
@@ -33,6 +37,10 @@ class ScanAssessment:
 class AttendancePolicy:
  id:str; institution_id:str; qr_ttl_seconds:int; require_device_binding:bool; require_location:bool; location_latitude:float|None; location_longitude:float|None; radius_meters:int; max_accuracy_meters:int; require_network_proof:bool; proximity_mode:ProximityMode; proximity_ttl_seconds:int; row_version:int; updated_at:datetime
 
+ @staticmethod
+ def default(institution_id,now):
+  """Device binding is required, location and proximity proofs are not."""
+  return AttendancePolicy('default',institution_id,DEFAULT_QR_TTL_SECONDS,True,False,None,None,DEFAULT_RADIUS_METERS,DEFAULT_MAX_ACCURACY_METERS,False,ProximityMode.NONE,DEFAULT_PROXIMITY_TTL_SECONDS,1,now)
  @staticmethod
  def configure(previous,new_id,institution_id,*,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,proximity_mode,proximity_ttl_seconds,now):
   if not 5<=qr_ttl_seconds<=60 or not 5<=proximity_ttl_seconds<=30 or not 10<=radius_meters<=1000 or not 5<=max_accuracy_meters<=500 or (require_location and (location_latitude is None or location_longitude is None)) or not coordinates_are_plausible(location_latitude,location_longitude):raise ValueError('attendance_policy_invalid')
@@ -113,7 +121,7 @@ class Announcement:
   return Announcement(id,institution_id,offering_id,title.strip(),body.strip(),audience,state,due,now if state==AnnouncementState.PUBLISHED else None,created_by,1,now,now)
  @staticmethod
  def ensure_retractable(announcement,expected_version,reason):
-  if not announcement or announcement.row_version!=expected_version or announcement.state not in {AnnouncementState.PUBLISHED,AnnouncementState.SCHEDULED} or not reason.strip():raise ValueError('announcement_retract_invalid')
+  if not announcement or announcement.row_version!=expected_version or announcement.state not in ACTIVE_ANNOUNCEMENT_STATES or not reason.strip():raise ValueError('announcement_retract_invalid')
  def retract(self,now):
   return replace(self,state=AnnouncementState.RETRACTED,row_version=self.row_version+1,updated_at=now)
  def is_due(self,now):

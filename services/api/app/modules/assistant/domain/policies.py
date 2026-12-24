@@ -1,7 +1,32 @@
 """Which model may serve a request, cheapest sufficient one first."""
 from __future__ import annotations
 
+from .medical import is_medical_domain
 from .model import AssistantRequest, AssistantTask, ModelProfile, RouteDecision
+
+# Tokens reserved for the answer, by task.
+OUTPUT_TOKENS_BY_TASK = {
+    AssistantTask.EXPLAIN: 1100,
+    AssistantTask.SIMPLIFY: 900,
+    AssistantTask.COMPARE: 1500,
+    AssistantTask.QUIZ_COACH: 1200,
+    AssistantTask.CHECK_ANSWER: 1400,
+    AssistantTask.SOLVE_SCIENTIFIC: 1600,
+    AssistantTask.GENERAL_TUTOR: 1100,
+}
+DEFAULT_OUTPUT_TOKENS = 1100
+# Room kept in the model's window for instructions, and the smallest source context worth sending.
+PROMPT_OVERHEAD_TOKENS = 800
+MIN_CONTEXT_TOKENS = 1000
+ANSWER_CACHE_TTL_SECONDS = 86400 * 7
+
+
+def output_budget_for(task: AssistantTask) -> int:
+    return OUTPUT_TOKENS_BY_TASK.get(task, DEFAULT_OUTPUT_TOKENS)
+
+
+def context_tokens_for(requested: int, model_window: int, output_budget: int) -> int:
+    return min(requested, max(MIN_CONTEXT_TOKENS, model_window - output_budget - PROMPT_OVERHEAD_TOKENS))
 
 
 def rank_models(request: AssistantRequest, profiles: tuple[ModelProfile, ...]) -> tuple[RouteDecision, ...]:
@@ -9,7 +34,7 @@ def rank_models(request: AssistantRequest, profiles: tuple[ModelProfile, ...]) -
         raise ValueError("no_ai_provider_configured")
     capability = "reasoning" if request.task in {AssistantTask.SOLVE_SCIENTIFIC, AssistantTask.CHECK_ANSWER, AssistantTask.COMPARE} else "chat"
     candidates = [p for p in profiles if p.supports(capability)]
-    medical = request.subject_domain.casefold() in {"medicine", "medical", "médecine"}
+    medical = is_medical_domain(request.subject_domain)
     if medical:
         high_reliability = [p for p in candidates if p.supports("high_reliability")]
         if high_reliability:

@@ -1,7 +1,6 @@
 """Rules of access shared by the commands and queries of the gradebook."""
 from app.modules.campus.application.contracts import MemberRole
-
-ACADEMIC_STAFF={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}
+from app.modules.gradebook.domain.policies import is_academic_staff
 
 
 class GradebookAccess:
@@ -12,7 +11,7 @@ class GradebookAccess:
   return m
  def staff(self,a,i,o):
   m=self.member(a,i)
-  if m.role in ACADEMIC_STAFF:return
+  if is_academic_staff(m.role):return
   ta=self.teaching.assignment(o,a)
   if m.role==MemberRole.TEACHER and ta and ta.active:return
   raise PermissionError('gradebook_staff_required')

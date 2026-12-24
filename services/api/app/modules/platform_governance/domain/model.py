@@ -73,6 +73,9 @@ INSTITUTION_ADMIN_ROLES = ('admin', 'academic_admin', 'faculty_admin')
 TICKET_PRIORITIES = ('low', 'normal', 'high', 'critical')
 TICKET_STATES = ('open', 'in_progress', 'resolved', 'closed')
 NEW_TICKET_STATE = 'open'
+INSTITUTION_STATES = ('active', 'suspended', 'archived')
+# Archiving is not reachable from the institution control.
+INSTITUTION_CONTROL_STATES = ('active', 'suspended')
 _SUPPORT_ASSIGNEE_ROLES = (PlatformRole.OWNER, PlatformRole.PLATFORM_ADMIN, PlatformRole.SUPPORT_OPERATOR)
 
 

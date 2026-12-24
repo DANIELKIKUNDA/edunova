@@ -7,14 +7,11 @@ Physical rooms and lab/equipment reservations complement existing campus
 calendar and teaching timetable; they do not replace those modules.
 """
 import uuid
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.model import CampusResource, CampusBooking, MaintenanceTicket
 from app.modules.campus_services.domain.policies import (ensure_academic_allocation_version, ensure_maintenance_transition_request,
-    ensure_resource_version, ensure_teaching_assignment_version)
-
-_STAFF = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
-_VIEW_STAFF = _STAFF | {MemberRole.FACULTY_ADMIN, MemberRole.AUDITOR}
+    ensure_resource_version, ensure_teaching_assignment_version,
+    can_administer, is_read_only)
 
 
 class CampusServicesCommands:
@@ -38,7 +35,7 @@ class CampusServicesCommands:
     @transactional
     def report_maintenance(self, account, institution, resource_id, description):
         member = self.queries.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_services_auditor_read_only')
         ticket = MaintenanceTicket.report('mnt_' + uuid.uuid4().hex, institution,
                                           resource_id=resource_id, reported_by=account,
@@ -64,8 +61,8 @@ class CampusServicesCommands:
     @transactional
     def book(self, account, institution, *, resource_id, purpose, starts_at, ends_at):
         member = self.queries.member(account, institution)
-        # Auditors are strictly read-only. Other active campus members can request a resource.
-        if member.role == MemberRole.AUDITOR:
+        # Other active campus members can request a resource.
+        if is_read_only(member.role):
             raise PermissionError('campus_services_auditor_read_only')
         booking = CampusBooking.request('bkg_' + uuid.uuid4().hex, institution,
                                         resource_id=resource_id, requested_by=account,
@@ -109,9 +106,9 @@ class CampusServicesCommands:
         current = self.repo.booking(institution, booking_id)
         if current is None:
             raise ValueError('campus_booking_not_found')
-        if current.requested_by != account and member.role not in _STAFF:
+        if current.requested_by != account and not can_administer(member.role):
             raise PermissionError('campus_booking_owner_required')
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             raise PermissionError('campus_services_auditor_read_only')
         booking = self.repo.cancel_booking(institution, booking_id, expected_version, self.now())
         self._audit(account, 'campus.booking.cancelled', 'campus_booking', booking.id)

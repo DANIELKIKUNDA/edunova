@@ -2,12 +2,9 @@
 from __future__ import annotations
 import uuid
 from datetime import timedelta, timezone
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
+from app.modules.campus_services.domain.policies import can_administer, sees_all_records
 from app.modules.campus_services.domain.model import CampusResource, CampusBooking, ResourceKind, BookingState, MaintenanceTicket, MaintenanceState
-
-_STAFF = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
-_VIEW_STAFF = _STAFF | {MemberRole.FACULTY_ADMIN, MemberRole.AUDITOR}
 
 
 class CampusServicesQueries:
@@ -23,7 +20,7 @@ class CampusServicesQueries:
         return membership
     def staff(self, account: str, institution: str):
         member = self.member(account, institution)
-        if member.role not in _STAFF:
+        if not can_administer(member.role):
             raise PermissionError('campus_services_administrator_required')
         return member
     def list_resources(self, account, institution):
@@ -33,7 +30,7 @@ class CampusServicesQueries:
         member = self.member(account, institution)
         if resource_id and not any(r.id == resource_id for r in self.repo.resources(institution)):
             raise ValueError('campus_resource_not_found')
-        owner = None if member.role in (_VIEW_STAFF - {MemberRole.FACULTY_ADMIN}) else account
+        owner = None if sees_all_records(member.role) else account
         return self.repo.maintenance_tickets(institution, resource_id, reported_by=owner)
     def unassigned_academic_sessions(self, account, institution):
         self.staff(account, institution)
@@ -48,5 +45,5 @@ class CampusServicesQueries:
         member = self.member(account, institution)
         # Apply row-level visibility in SQL BEFORE pagination. A student must
         # never lose their own bookings because other users filled the first page.
-        owner = None if member.role in (_VIEW_STAFF - {MemberRole.FACULTY_ADMIN}) else account
+        owner = None if sees_all_records(member.role) else account
         return self.repo.bookings(institution, resource_id=resource_id, requested_by=owner)

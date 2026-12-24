@@ -4,11 +4,12 @@ from dataclasses import replace
 from uuid import uuid4
 from app.modules.academic_catalog.domain.model import *
 from app.modules.academic_catalog.domain.policies import (
+    CURRICULUM_EDITOR_ROLES,
     ensure_accepts_prerequisite, ensure_clone_source, ensure_cohort_can_follow,
     ensure_cohort_unbound, ensure_prerequisite_keeps_graph_acyclic,
 )
 from app.modules.academic_catalog.application.ports import CampusAccess
-from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries, WRITE
+from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -17,7 +18,7 @@ class AcademicCatalogViewCommands:
   self.queries = queries
   self.unit_of_work = unit_of_work
   self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
- def _auth(self,a,i):return self.campus.membership(a,i,WRITE)
+ def _auth(self,a,i):return self.campus.membership(a,i,CURRICULUM_EDITOR_ROLES)
  def _audit(self,a,action,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='academic_curriculum',entity_id=id,metadata=meta or {})
  @transactional

@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from app.modules.pedagogy.domain.generation_rules import ensure_item_count, option_id
 from app.modules.pedagogy.domain.model import (
     AdaptiveReadinessCalculator,
     Answer,
@@ -148,3 +149,11 @@ def test_free_text_accepts_normalized_variants():
         prompt="Ion ?", expected_text="Sodium", accepted_text_answers=("Na+", "ion sodium"),
     )
     assert QuizEvaluator().evaluate(question, Answer(text_value="  NA+ ")).correct is True
+
+
+def test_generation_counts_and_option_letters():
+    ensure_item_count("quiz", 3)
+    ensure_item_count("quiz", 50)
+    with pytest.raises(ValidationError, match="quiz count must be between 3 and 50"):
+        ensure_item_count("quiz", 51)
+    assert [option_id(i) for i in range(4)] == ["A", "B", "C", "D"]

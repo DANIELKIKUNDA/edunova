@@ -82,3 +82,8 @@ def test_recorded_canonical_results_block_retraction():
     published = Gradebook('g', 'i', 'o', 't', GradebookState.PUBLISHED, 50.0, 1, 'a', now, now)
     with pytest.raises(ValueError, match='gradebook_canonical_result_reversal_required'):
         published.retract(1, 'erreur', now, canonical_results_recorded=True)
+
+
+def test_teachers_are_not_academic_staff():
+    from app.modules.gradebook.domain.policies import is_academic_staff
+    assert is_academic_staff('academic_admin') and not is_academic_staff('teacher')

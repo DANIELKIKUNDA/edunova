@@ -28,6 +28,18 @@ class StudyTaskKind(StrEnum):
     DIAGNOSTIC = "diagnostic"
 
 
+MINUTES_PER_HOUR = 60
+MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
+
+
+def minute_of_day(hour: int, minute: int) -> int:
+    return hour * MINUTES_PER_HOUR + minute
+
+
+def is_time_range_within_day(start_minute: int, end_minute: int) -> bool:
+    return 0 <= start_minute < end_minute <= MINUTES_PER_DAY
+
+
 @dataclass(frozen=True, slots=True)
 class TimetableEntry:
     id: str
@@ -40,7 +52,7 @@ class TimetableEntry:
     def __post_init__(self) -> None:
         if not 1 <= self.weekday <= 7:
             raise ValidationError("weekday must be between 1 and 7")
-        if not 0 <= self.start_minute < self.end_minute <= 24 * 60:
+        if not is_time_range_within_day(self.start_minute, self.end_minute):
             raise ValidationError("invalid timetable time range")
 
 

@@ -27,3 +27,8 @@ def test_an_identity_correction_must_change_something():
 def test_an_administrative_change_states_its_reason():
     with pytest.raises(ValueError, match="student_administrative_reason_required"):
         ensure_administrative_reason("  a ")
+
+
+def test_who_manages_student_records():
+    from app.modules.student_records.domain.policies import can_manage_records
+    assert can_manage_records('academic_admin') and not can_manage_records('faculty_admin')

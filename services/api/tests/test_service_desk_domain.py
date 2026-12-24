@@ -21,3 +21,8 @@ def test_request_follows_its_workflow():
 def test_only_approved_requests_are_fulfilled():
     with pytest.raises(ValueError, match="service_request_not_approved"):
         request().fulfilled("doc", "0" * 64, 1, NOW)
+
+
+def test_faculty_admins_work_the_desk():
+    from app.modules.service_desk.domain.policies import is_staff
+    assert is_staff('faculty_admin') and not is_staff('teacher')

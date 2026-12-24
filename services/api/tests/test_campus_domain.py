@@ -24,3 +24,14 @@ def test_owner_cannot_be_revoked_or_demoted():
         owner.change_state(MembershipState.REVOKED, 1, NOW)
     with pytest.raises(ValueError, match='campus_owner_role_immutable'):
         owner.change_role(CampusRole.ADMIN, 1, NOW)
+
+
+def test_nobody_grants_a_role_above_their_reach():
+    import pytest
+    from app.modules.campus.domain.model import CampusRole
+    from app.modules.campus.domain.policies import ensure_can_assign_role
+    ensure_can_assign_role(CampusRole.ADMIN, CampusRole.TEACHER)
+    for actor, target in ((CampusRole.OWNER, CampusRole.OWNER), (CampusRole.ADMIN, CampusRole.RECTOR),
+                          (CampusRole.FACULTY_ADMIN, CampusRole.AUDITOR)):
+        with pytest.raises(PermissionError, match='campus_role_escalation_forbidden'):
+            ensure_can_assign_role(actor, target)

@@ -4,6 +4,7 @@ import re
 import uuid
 
 from ..domain.model import DocumentChunk, DocumentSection, ExtractedPage
+from ..domain.policies import CHUNK_OVERLAP_CHARS, CHUNK_TARGET_CHARS
 from ..domain.text_metrics import estimate_tokens
 
 _SENTENCE = re.compile(r"(?<=[.!?;:])\s+(?=[A-ZÀ-ÖØ-Þ0-9])")
@@ -13,8 +14,8 @@ def build_chunks(
     pages: tuple[ExtractedPage, ...],
     sections: tuple[DocumentSection, ...],
     *,
-    target_chars: int = 3200,
-    overlap_chars: int = 420,
+    target_chars: int = CHUNK_TARGET_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
 ) -> tuple[DocumentChunk, ...]:
     page_map = {page.number: page.text for page in pages}
     ranges = list(sections) or [DocumentSection("root", "Document", 1, 1, pages[-1].number if pages else 1)]

@@ -2,12 +2,12 @@
 from uuid import uuid4
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.academic_delivery.domain.policies import (
-    ensure_binding_unchanged, ensure_cohort_has_curriculum, ensure_course_of_cohort_curriculum,
+    can_administer, ensure_binding_unchanged, ensure_cohort_has_curriculum, ensure_course_of_cohort_curriculum,
     ensure_offering_fits_curriculum, ensure_published_curriculum, ensure_result_final,
 )
 from app.modules.academic_delivery.application.ports import CampusAccess
 from app.modules.student_records.application.contracts import CourseRegistrationState
-from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries, ADMIN
+from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -25,7 +25,7 @@ class AcademicDeliveryCommands:
     @transactional
     def bind_offering(self,a,i,offering_id,curriculum_course_id):
         m=self._member(a,i)
-        if m.role not in ADMIN:raise PermissionError('academic_delivery_admin_required')
+        if not can_administer(m.role):raise PermissionError('academic_delivery_admin_required')
         off=self.teaching.offering(i,offering_id)
         if not off:raise ValueError('academic_delivery_offering_not_found')
         binding=self.academic.binding_for_cohort(i,off.cohort_id)

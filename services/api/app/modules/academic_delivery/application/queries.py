@@ -1,10 +1,7 @@
 """Read side of academic delivery: never writes."""
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.academic_delivery.domain.policies import ensure_offering_bound
-from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
-
+from app.modules.academic_delivery.domain.policies import ensure_course_is_active, ensure_offering_bound
+from app.modules.student_records.application.contracts import RegistrationState, StudentState
 
 class AcademicDeliveryQueries:
     def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
@@ -19,5 +16,5 @@ class AcademicDeliveryQueries:
         if not regs:raise PermissionError('academic_delivery_active_registration_required')
         cr=self.repo.course_registration(student.id,link.curriculum_course_id)
         if not cr or cr.registration_id not in {r.id for r in regs}:raise PermissionError('academic_delivery_course_registration_required')
-        if cr.state not in {CourseRegistrationState.ENROLLED,CourseRegistrationState.FAILED}:raise PermissionError('academic_delivery_course_not_active')
+        ensure_course_is_active(cr.state)
         return cr

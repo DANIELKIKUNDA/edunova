@@ -4,10 +4,7 @@ import re
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import *
-
-WRITE_ROLES={CampusRole.OWNER,CampusRole.RECTOR,CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN}
-STRUCTURE_ROLES=WRITE_ROLES|{CampusRole.FACULTY_ADMIN}
-READ_ROLES=set(CampusRole)
+from app.modules.campus.domain.policies import READ_ROLES,ensure_can_assign_role
 
 
 class CampusQueries:
@@ -29,13 +26,7 @@ class CampusQueries:
         if actor.role!=CampusRole.FACULTY_ADMIN:return
         if not actor.unit_id:raise PermissionError('campus_scope_forbidden')
         if not unit_id or unit_id not in self._descendant_unit_ids(institution_id,actor.unit_id):raise PermissionError('campus_scope_forbidden')
-    def assert_can_assign_role(self,actor,target_role):
-        if target_role==CampusRole.OWNER: raise PermissionError('campus_role_escalation_forbidden')
-        if actor.role==CampusRole.OWNER:return
-        if actor.role==CampusRole.RECTOR and target_role not in {CampusRole.RECTOR,CampusRole.OWNER}:return
-        if actor.role in {CampusRole.ADMIN,CampusRole.ACADEMIC_ADMIN} and target_role in {CampusRole.FACULTY_ADMIN,CampusRole.TEACHER,CampusRole.STUDENT,CampusRole.AUDITOR}:return
-        if actor.role==CampusRole.FACULTY_ADMIN and target_role in {CampusRole.TEACHER,CampusRole.STUDENT}:return
-        raise PermissionError('campus_role_escalation_forbidden')
+    def assert_can_assign_role(self,actor,target_role):ensure_can_assign_role(actor.role,target_role)
     def membership(self,actor_id,institution_id,roles=None):
         m=self.repo.membership(institution_id,actor_id)
         if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('campus_membership_required')

@@ -18,10 +18,12 @@ EXCEPTIONS = ROOT / 'tests' / 'business_values_exceptions.json'
 NEUTRAL = {0, 1}
 
 
-def _layer(path):
-    if '/application' in path or '/api/' in path or path.endswith(('router.py', '/api.py')):
-        return True
-    return False
+def _layer(relative):
+    """`relative` starts with the module name; the module `applications` is not a layer."""
+    inner = relative.split('/')[1:]
+    if not inner:
+        return False
+    return inner[0].split('.')[0] in ('application', 'api') or inner[-1] in ('router.py', 'api.py')
 
 
 def _number(node):
@@ -49,7 +51,7 @@ def decisions():
     allowed = json.loads(EXCEPTIONS.read_text()) if EXCEPTIONS.exists() else {}
     for path in sorted((ROOT / 'app' / 'modules').rglob('*.py')):
         relative = path.relative_to(ROOT / 'app' / 'modules').as_posix()
-        if not _layer('/' + relative):
+        if not _layer(relative):
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if _decides(node):

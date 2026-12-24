@@ -6,9 +6,8 @@ from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
+from app.modules.teaching.domain.policies import can_administer
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
-
 
 class TeachingCommands(TeachingPolicy):
  def __init__(self, queries, unit_of_work, repo,campus:CampusAccess,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.campus=campus;self.now=now;self.audit=audit
@@ -17,13 +16,13 @@ class TeachingCommands(TeachingPolicy):
  @transactional
  def create_course(self,a,i,*,code,title,description='',credits=None):
   m=self.queries.member(a,i);self.queries.writable(i)
-  if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
+  if not can_administer(m.role):raise PermissionError('teaching_admin_required')
   Course.ensure_code_available(self.repo.course_by_code(i,code))
   n=self.now();x=Course(uuid4().hex,i,code.strip().upper(),title.strip(),description.strip(),credits,CourseState.DRAFT,1,a,n,n);self.repo.save_course(x);self._audit(a,'teaching.course.created','teaching_course',x.id);return x
  @transactional
  def create_offering(self,a,i,*,course_id,cohort_id,academic_period_id,label):
   m=self.queries.member(a,i);self.queries.writable(i)
-  if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
+  if not can_administer(m.role):raise PermissionError('teaching_admin_required')
   if not self.repo.course(i,course_id):raise ValueError('teaching_course_not_found')
   c=self.campus.cohort(i,cohort_id);p=self.campus.period_exists(i,academic_period_id)
   CourseOffering.ensure_academic_scope(c,p)
@@ -32,7 +31,7 @@ class TeachingCommands(TeachingPolicy):
  @transactional
  def assign_teacher(self,a,i,offering_id,*,teacher_account_id,role=TeacherRole.LEAD):
   m=self.queries.member(a,i);self.queries.writable(i)
-  if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
+  if not can_administer(m.role):raise PermissionError('teaching_admin_required')
   o=self.repo.offering(i,offering_id);tm=self.campus.active_member(i,teacher_account_id)
   if not o:raise ValueError('teaching_offering_not_found')
   if m.role==MemberRole.FACULTY_ADMIN:self.queries.scope_offering(m,i,offering_id)
@@ -84,7 +83,7 @@ class TeachingCommands(TeachingPolicy):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self.queries.member(a,i);self.queries.writable(i)
-  if m.role not in ADMIN and not (m.role==MemberRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
+  if not can_administer(m.role) and not (m.role==MemberRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
   y=sy.approve(expected_version,self.repo.list_topics(syllabus_id),a,self.now())
   for previous in self.repo.list_syllabi(sy.offering_id):
    if previous.id!=sy.id and previous.state==SyllabusState.APPROVED:
@@ -108,7 +107,7 @@ class TeachingCommands(TeachingPolicy):
  @transactional
  def deactivate_teacher(self,a,i,offering_id,teacher_account_id):
   m=self.queries.member(a,i);self.queries.writable(i)
-  if m.role not in ADMIN:raise PermissionError('teaching_admin_required')
+  if not can_administer(m.role):raise PermissionError('teaching_admin_required')
   self.queries.scope_offering(m,i,offering_id);x=self.repo.assignment(offering_id,teacher_account_id)
   if not x or not x.active:raise ValueError('teaching_assignment_not_found')
   y=x.deactivate(self.repo.list_assignments(offering_id),self.repo.offering(i,offering_id));self.repo.save_assignment(y);self._audit(a,'teaching.teacher.deactivated','teaching_assignment',x.id);return y

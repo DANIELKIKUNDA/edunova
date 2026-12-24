@@ -2,18 +2,18 @@
 from __future__ import annotations
 import base64,hashlib,hmac,json,math,os,time,uuid
 from dataclasses import replace
-from datetime import timedelta
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer
 
 
 class CampusOperationsQueries:
  def __init__(self,repo,campus:CampusAccess,teaching,now,audit=None,secret=None,proximity_secret=None,engagement=None,delivery=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.now=now;self.audit=audit;self.engagement=engagement;self.delivery=delivery;self.secret=(secret or os.getenv('ATTENDANCE_QR_SECRET') or 'development-attendance-secret-change-me').encode();self.proximity_secret=(proximity_secret or os.getenv('ATTENDANCE_PROXIMITY_SECRET') or 'development-proximity-secret-change-me').encode()
  def notify(self,account,title,body,key,link='/campus'):
   if not self.engagement:return False
-  now=self.now();return self.engagement.schedule(NotificationIntent(id=f'cn_{uuid.uuid4().hex}',account_id=account,dedupe_key=key,category=EngagementCategory.SYSTEM,channel=DeliveryChannel.PUSH,title=title,body=body,deep_link=link,fire_at=now,expires_at=now+timedelta(days=7),priority=85))
+  now=self.now();return self.engagement.schedule(NotificationIntent(id=f'cn_{uuid.uuid4().hex}',account_id=account,dedupe_key=key,category=EngagementCategory.SYSTEM,channel=DeliveryChannel.PUSH,title=title,body=body,deep_link=link,fire_at=now,expires_at=now+CAMPUS_NOTICE_LIFETIME,priority=CAMPUS_NOTICE_PRIORITY))
  def announcement_targets(self,i,x):
   if x.offering_id:
    off=self.teaching.offering(i,x.offering_id)
@@ -28,11 +28,11 @@ class CampusOperationsQueries:
   return m
  def staff(self,a,i,offering):
   m=self.member(a,i)
-  if m.role in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}:return m
+  if can_administer(m.role):return m
   ta=self.teaching.assignment(offering,a)
   if m.role!=MemberRole.TEACHER or not ta or not ta.active:raise PermissionError('attendance_teacher_required')
   return m
- def policy(self,i):return self.repo.policy(i) or AttendancePolicy('default',i,15,True,False,None,None,80,50,False,ProximityMode.NONE,10,1,self.now())
+ def policy(self,i):return self.repo.policy(i) or AttendancePolicy.default(i,self.now())
  def session(self,i,sid):
   x=self.repo.attendance_session(i,sid)
   if not x:raise ValueError('attendance_session_not_found')

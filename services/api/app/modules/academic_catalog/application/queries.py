@@ -1,10 +1,7 @@
 """Read side of academic catalog: never writes."""
 from __future__ import annotations
 from app.modules.academic_catalog.domain.model import *
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.academic_catalog.application.ports import CampusAccess
-WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}
-
 
 class AcademicCatalogViewQueries:
  def __init__(self,repo,campus,structure:CampusAccess,source_catalog,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from app.modules.assistant.domain.model import AssistantRequest, AssistantTask
+from app.modules.assistant.domain.model import HISTORY_TURNS, AssistantRequest, AssistantTask
+from app.modules.assistant.domain.policies import output_budget_for
 
 PROMPT_VERSION = "lot6-v2.1"
 
@@ -26,26 +27,15 @@ _TASK_GUIDANCE = {
     AssistantTask.GENERAL_TUTOR: "Réponds comme un tuteur universitaire : réponse directe, explication, exemple si utile, puis prochaine action de révision possible.",
 }
 
-_OUTPUT_BUDGET = {
-    AssistantTask.EXPLAIN: 1100,
-    AssistantTask.SIMPLIFY: 900,
-    AssistantTask.COMPARE: 1500,
-    AssistantTask.QUIZ_COACH: 1200,
-    AssistantTask.CHECK_ANSWER: 1400,
-    AssistantTask.SOLVE_SCIENTIFIC: 1600,
-    AssistantTask.GENERAL_TUTOR: 1100,
-}
-
-
 def max_output_tokens(request: AssistantRequest) -> int:
-    return _OUTPUT_BUDGET.get(request.task, 1100)
+    return output_budget_for(request.task)
 
 
 def _history_block(request: AssistantRequest) -> str:
     if not request.conversation_turns:
         return "Aucun échange précédent pertinent."
     lines = []
-    for turn in request.conversation_turns[-6:]:
+    for turn in request.conversation_turns[-HISTORY_TURNS:]:
         label = "Étudiant" if turn.role == "user" else "EduNova"
         lines.append(f"{label}: {turn.text.strip()}")
     return "\n".join(lines)
