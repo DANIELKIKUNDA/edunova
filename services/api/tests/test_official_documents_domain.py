@@ -30,3 +30,9 @@ from app.modules.official_documents.domain.policies import could_be_verification
 
 def test_short_tokens_are_not_looked_up():
     assert could_be_verification_token('a' * 32) and not could_be_verification_token('a' * 31)
+
+
+def test_a_revoked_document_is_no_longer_issued():
+    from app.modules.official_documents.domain.model import OfficialDocument
+    assert OfficialDocument.is_issued.fget(SimpleNamespace(state=DocumentState.ISSUED))
+    assert not OfficialDocument.is_issued.fget(SimpleNamespace(state=DocumentState.REVOKED))

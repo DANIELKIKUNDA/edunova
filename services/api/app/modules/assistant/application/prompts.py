@@ -36,7 +36,7 @@ def _history_block(request: AssistantRequest) -> str:
         return "Aucun échange précédent pertinent."
     lines = []
     for turn in request.conversation_turns[-HISTORY_TURNS:]:
-        label = "Étudiant" if turn.role == "user" else "EduNova"
+        label = "Étudiant" if turn.is_from_student else "EduNova"
         lines.append(f"{label}: {turn.text.strip()}")
     return "\n".join(lines)
 

@@ -35,3 +35,11 @@ def test_nobody_grants_a_role_above_their_reach():
                           (CampusRole.FACULTY_ADMIN, CampusRole.AUDITOR)):
         with pytest.raises(PermissionError, match='campus_role_escalation_forbidden'):
             ensure_can_assign_role(actor, target)
+
+
+def test_what_counts_as_active():
+    from app.modules.campus.domain.model import InstitutionState, is_active_institution, is_active_membership
+    from app.modules.campus.domain.policies import is_limited_to_own_units
+    assert is_active_institution(InstitutionState.ACTIVE) and not is_active_institution(InstitutionState.SUSPENDED)
+    assert is_active_membership(MembershipState.ACTIVE) and not is_active_membership(MembershipState.INVITED)
+    assert is_limited_to_own_units(CampusRole.FACULTY_ADMIN) and not is_limited_to_own_units(CampusRole.ADMIN)

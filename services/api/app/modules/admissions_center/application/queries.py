@@ -3,7 +3,6 @@ from dataclasses import replace
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
 from app.modules.admissions_center.domain.policies import FILE_HANDLER_ROLES,ensure_campaign_has_room
-from app.modules.applications.application.contracts import ApplicationState, DocumentState
 
 class AdmissionCenterQueries:
  def __init__(self,repo,apps,campus,now,audit=None):self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
@@ -17,7 +16,7 @@ class AdmissionCenterQueries:
  def candidate_status(self,account,aid):
   app=self.apps.get(aid)
   if not app or app.account_id!=account:raise ValueError('application_not_found')
-  r=self.repo.by_application(aid);return {'application_id':aid,'status':r.state.value if r else ('submitted' if app.state==ApplicationState.SUBMITTED else app.state.value),'reason':r.decision_reason if r and r.state==ReviewState.CORRECTION_REQUIRED else None}
+  r=self.repo.by_application(aid);return {'application_id':aid,'status':r.state.value if r else ('submitted' if app.is_submitted else app.state.value),'reason':r.decision_reason if r and r.requires_correction else None}
  def committee_tally(self,a,i,cid,rid):
   self.auth(a,i);c=self.repo.committee(cid)
   if not c or c.institution_id!=i:raise ValueError('admission_committee_not_found')

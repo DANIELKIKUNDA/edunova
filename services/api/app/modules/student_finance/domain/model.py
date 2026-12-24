@@ -36,6 +36,10 @@ class FeeItem:
 @dataclass(frozen=True)
 class StudentCharge:
  id:str;institution_id:str;student_id:str;registration_id:str;fee_item_id:str;code:str;label:str;amount_minor:int;paid_minor:int;currency:str;due_on:date|None;state:ChargeState;created_at:datetime
+
+ @property
+ def is_fully_paid(self):
+  return self.state==ChargeState.PAID
 @dataclass(frozen=True)
 class LedgerEntry:
  id:str;institution_id:str;student_id:str;kind:TxKind;amount_minor:int;currency:str;reference:str;charge_id:str|None;actor_id:str;note:str|None;created_at:datetime

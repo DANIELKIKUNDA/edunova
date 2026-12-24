@@ -45,14 +45,14 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             elif not peers:self.queries.suppress_nested_metrics(metrics,'suppressed_overlapping_scope')
             status=governance.disclosure_status(audience,hierarchy,peers,temporal_safe)
             brief={'scope':data['scope'],'metrics':metrics,
-                   'data_quality':{'status':status,'unique_active_students':audience if status=='eligible' else None}}
+                   'data_quality':{'status':status,'unique_active_students':audience if governance.is_disclosure_eligible(status) else None}}
         else:
             brief=self.decision_brief(actor,i,academic_period_id=academic_period_id,
                 academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
         # Only release a known metric if its EXACT cell passed all of the
         # contributor, integrity, tenant, hierarchy and peer checks.  Never
         # copy a raw counter or an untrusted source into a legacy response.
-        metrics=brief['metrics']; visible=lambda key: metrics[key]['status']=='available'
+        metrics=brief['metrics']; visible=lambda key: governance.is_metric_available(metrics[key]['status'])
         # Read no second raw projection: mismatched snapshots under concurrent
         # writes could yield a protected rate with an unprotected counter.
         denominator=lambda key: metrics[key]['denominator'] if visible(key) else None
@@ -131,7 +131,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         kw=self._snapshot_scope(actor,i,scope_type=scope_type,scope_id=scope_id,
                                 academic_period_id=academic_period_id)
         current=self._legacy_governed(actor,i,**kw)
-        permitted=current['privacy']['status']=='eligible'
+        permitted=governance.is_disclosure_eligible(current['privacy']['status'])
         items=self.repo.list_snapshots(i,scope_type,scope_id,academic_period_id,limit)
         earliest=self.repo.first_snapshot_id(i,scope_type,scope_id)
         out=[]
@@ -157,7 +157,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             status=governance.archive_release_status(item,permitted,verified,earliest)
             # Internal HMAC/nonce must never be returned even on the happy path.
             item.pop('stored_integrity_ok',None)
-            if status=='governed_current_archive':
+            if governance.is_releasable_archive(status):
                 item['payload']={k:v for k,v in item['payload'].items()
                                  if k!='_internal_archive_proof'}
             else:
@@ -256,7 +256,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             entity_type='institution',entity_id=i,metadata={'scope':scope,'contract_version':1})
         status=governance.disclosure_status(audience,hierarchy_safe,overlap_safe,temporal_safe)
         return {'contract_version':1,'institution_id':i,'scope':scope,
-            'data_quality':{'unique_active_students':audience if status=='eligible' else None,
+            'data_quality':{'unique_active_students':audience if governance.is_disclosure_eligible(status) else None,
                             'minimum_disclosure_population':self.MIN_DISCLOSURE_STUDENTS,
                             'minimum_safe_complement_population':self.MIN_SAFE_COMPLEMENT_STUDENTS,
                             'status':status,
@@ -282,18 +282,18 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         signalled={f['metric']:f for f in brief['findings']}
         for key,metric in brief['metrics'].items():
             item={'metric':key,'status':metric['status'],
-                  'observed_percent':metric['value'] if metric['status']=='available' else None,
+                  'observed_percent':metric['value'] if governance.is_metric_available(metric['status']) else None,
                   'population_reach_status':metric['population_reach']['status'],
                   'source_contract':metric['source_contract'],
                   'source_lineage_version':metric['source_lineage_version'],
                   'source_fingerprint_sha256':metric['source_fingerprint_sha256']}
             indicators.append(item)
-            if key in signalled and metric['status']=='available':
+            if key in signalled and governance.is_metric_available(metric['status']):
                 priorities.append({'metric':key,'priority':'review',
                     'observed_percent':metric['value'],
                     'recommended_action':self.EXECUTIVE_ACTIONS[key],
                     'requires_human_review':True})
-        missing=sum(x['status']!='available' for x in indicators)
+        missing=sum(not governance.is_metric_available(x['status']) for x in indicators)
         result={'contract_version':1,'institution_id':i,'scope':brief['scope'],
                 'quality':{'status':brief['data_quality']['status'],
                     'metric_count':len(indicators),'unavailable_metric_count':missing,

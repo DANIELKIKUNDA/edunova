@@ -23,7 +23,7 @@ class TrustGovernanceQueries:
         items=[x for x in self.repo.list_consents(account_id) if x.purpose==purpose]
         return items[-1] if items else None
     def external_ai_allowed(self, account_id:str)->bool:
-        x=self.latest_consent(account_id,'external_ai'); return bool(x and x.state==ConsentState.GRANTED)
+        x=self.latest_consent(account_id,'external_ai'); return bool(x and x.is_granted)
     def verify_ledger(self):
         prev='GENESIS'
         for e in self.repo.list_ledger():

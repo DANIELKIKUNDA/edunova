@@ -41,12 +41,12 @@ class ApplicationCommands(ApplicationPolicy):
   ensure_content_matches_declared_type(content_type,payload)
   safe=PurePath(filename).name[:180] or 'document';digest=sha256(payload).hexdigest()
   for z in self.repo.documents(x.id):
-   if z.requirement_code==requirement_code and z.sha256==digest and z.state==DocumentState.UPLOADED:return z
+   if z.requirement_code==requirement_code and z.sha256==digest and z.is_uploaded:return z
   if self.scanner:self.scanner.scan(payload,filename=safe)
   did=uuid4().hex;key=f'applications/{x.institution_id}/{x.id}/{did}-{safe}'
   self.storage.put(key,payload,content_type=content_type)
   d=ApplicationDocument(did,x.id,requirement_code,safe,content_type,len(payload),digest,key,DocumentState.UPLOADED,self.now())
-  current=[z for z in self.repo.documents(x.id) if z.requirement_code==requirement_code and z.state==DocumentState.UPLOADED]
+  current=[z for z in self.repo.documents(x.id) if z.requirement_code==requirement_code and z.is_uploaded]
   self.repo.add_document(d)
   for z in current:self.repo.mark_replaced(z.id,d.id)
   self._audit(account,'application.document.uploaded',aid,{'requirement_code':requirement_code,'sha256':digest,'size_bytes':len(payload)});return d
@@ -59,7 +59,7 @@ class ApplicationCommands(ApplicationPolicy):
  def delete_document(self,account,aid,did):
   x=self.queries.owned(account,aid)
   x.ensure_editable()
-  d=next((z for z in self.repo.documents(aid) if z.id==did and z.state==DocumentState.UPLOADED),None)
+  d=next((z for z in self.repo.documents(aid) if z.id==did and z.is_uploaded),None)
   if not d:raise ValueError('application_document_not_found')
   self.repo.delete_document(did);self.storage.delete(d.storage_key);self._audit(account,'application.document.deleted',aid,{'document_id':did})
  @transactional
@@ -80,7 +80,7 @@ class ApplicationCommands(ApplicationPolicy):
   ensure_campaign_is_open(c,n)
   ensure_dossier_complete(self.queries.readiness(account,aid)['ready'])
   ensure_required_consents({z.kind for z in self.repo.consents(aid)})
-  docs=sorted((d.requirement_code,d.sha256,d.size_bytes) for d in self.repo.documents(aid) if d.state==DocumentState.UPLOADED)
+  docs=sorted((d.requirement_code,d.sha256,d.size_bytes) for d in self.repo.documents(aid) if d.is_uploaded)
   payload=repr((x.given_names,x.family_name,x.birth_date,x.nationality_code,x.gender,x.address,x.city,x.country_code,x.phone_number,x.email)).encode();manifest=json.dumps(docs,separators=(',',':')).encode()
   snap=SubmissionSnapshot(uuid4().hex,aid,x.row_version,sha256(payload).hexdigest(),sha256(manifest).hexdigest(),n);self.repo.add_snapshot(snap)
   y=x.submitted(n);self.repo.save(y,x.row_version);self._audit(account,'application.submitted',aid);return y

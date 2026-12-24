@@ -12,5 +12,5 @@ class GradebookQueries:
   stu=student or a
   if student:self.access.staff(a,i,g.offering_id)
   else:self.access.student(a,i,g.offering_id)
-  if not student and g.state!=GradebookState.PUBLISHED:raise PermissionError('gradebook_results_not_published')
+  if not student and not g.is_published:raise PermissionError('gradebook_results_not_published')
   return compute_result(g,self.repo.components(g.id),self.repo.marks(g.id,stu),stu)

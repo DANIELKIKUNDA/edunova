@@ -14,6 +14,8 @@ class Misconception:
 
  @property
  def is_high_severity(self):return self.severity>=60
+ @property
+ def is_relapsed(self):return self.state==MisconceptionState.RELAPSED
  def after_verification(self,resolved,now):
   return replace(self,state=MisconceptionState.RESOLVED if resolved else MisconceptionState.IMPROVING,updated_at=now,row_version=self.row_version+1)
  def relapsed(self,now):

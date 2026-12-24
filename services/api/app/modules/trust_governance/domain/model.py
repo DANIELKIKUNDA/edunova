@@ -22,6 +22,10 @@ class PrivacyRequestState(StrEnum):
 class ConsentRecord:
     id:str; account_id:str; purpose:str; policy_version:str; state:ConsentState; recorded_at:datetime; source:str='user'
 
+    @property
+    def is_granted(self):
+        return self.state==ConsentState.GRANTED
+
     @classmethod
     def record(cls,id,account_id,purpose,policy_version,granted,recorded_at,source):
         """A consent always names what it covers and which policy text was shown."""

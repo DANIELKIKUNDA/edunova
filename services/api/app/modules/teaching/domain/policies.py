@@ -11,3 +11,15 @@ def can_administer(role) -> bool:
 
 def completion_percent(taught_topics: int, planned_topics: int) -> int:
     return round(taught_topics * 100 / planned_topics) if planned_topics else 0
+
+
+def is_limited_to_own_units(role) -> bool:
+    return role == 'faculty_admin'
+
+
+def is_student(role) -> bool:
+    return role == 'student'
+
+
+def is_teacher(role) -> bool:
+    return role == 'teacher'

@@ -18,7 +18,7 @@ class ApplicationQueries(ApplicationPolicy):
   if not x or x.account_id!=account:raise ValueError('application_not_found')
   return x
  def readiness(self,account,aid):
-  x=self.owned(account,aid);rs=self.catalog_repo.requirements(x.campaign_id);docs=self.repo.documents(aid);active={d.requirement_code for d in docs if d.state==DocumentState.UPLOADED};missing=[]
+  x=self.owned(account,aid);rs=self.catalog_repo.requirements(x.campaign_id);docs=self.repo.documents(aid);active={d.requirement_code for d in docs if d.is_uploaded};missing=[]
   if not x.given_names.strip() or not x.family_name.strip():missing.append('identity')
   for r in rs:
    if r.required and r.document_required and r.code not in active:missing.append(r.code)

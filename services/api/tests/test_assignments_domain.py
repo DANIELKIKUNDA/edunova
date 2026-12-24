@@ -50,3 +50,13 @@ def test_who_acts_on_a_course():
 def test_similarity_ignores_short_words():
     assert similarity_tokens('La loi, de Ohm!') == {'loi', 'ohm'}
     assert similarity_score({'loi', 'ohm'}, {'ohm'}) == 0.5
+
+
+def test_results_and_offering_predicates():
+    from dataclasses import replace
+    from app.modules.assignments.domain.model import AssignmentState, is_offering_available
+
+    assert replace(assignment(), state=AssignmentState.GRADING).is_in_grading
+    assert replace(assignment(), state=AssignmentState.RESULTS_PUBLISHED).has_published_results
+    assert not assignment().has_published_results
+    assert is_offering_available('published') and not is_offering_available('draft')

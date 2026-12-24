@@ -3,7 +3,6 @@ from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
 from app.modules.admissions_center.domain.policies import DECIDER_ROLES, ensure_application_can_be_taken_in, ensure_document_is_under_review
-from app.modules.applications.application.contracts import DocumentState
 
 class AdmissionCenterCommands:
  def __init__(self, queries, unit_of_work, repo,apps,campus,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
@@ -35,7 +34,7 @@ class AdmissionCenterCommands:
   self.queries.auth(a,i);x=self.repo.get(rid)
   if not x or x.institution_id!=i:raise ValueError('admission_review_not_found')
   x.ensure_version(expected)
-  active=[d for d in self.apps.documents(x.application_id) if d.state==DocumentState.UPLOADED];reviews={r.document_id:r for r in self.repo.doc_reviews(rid)}
+  active=[d for d in self.apps.documents(x.application_id) if d.is_uploaded];reviews={r.document_id:r for r in self.repo.doc_reviews(rid)}
   y=x.completed(active,reviews,self.now());self.repo.save(y,x.row_version);self._audit(a,'admission.review.complete',rid);self._event(a,y,'completed',x.state);return y
  @transactional
  def request_correction(self,a,i,rid,expected,reason):
@@ -45,7 +44,7 @@ class AdmissionCenterCommands:
   y=x.sent_back_for_correction(reason,self.now());self.repo.save(y,x.row_version);self.application_commands.reopen_for_correction(x.application_id);self._audit(a,'admission.correction.requested',rid);self._event(a,y,'correction_requested',x.state,reason);return y
  @transactional
  def decide(self,a,i,rid,expected,decision,reason=None):
-  if ReviewState(decision)==ReviewState.ADMITTED:self.queries.ensure_capacity(rid)
+  if is_admission(decision):self.queries.ensure_capacity(rid)
   self.queries.auth(a,i,DECIDER_ROLES);x=self.repo.get(rid)
   if not x or x.institution_id!=i:raise ValueError('admission_review_not_found')
   x.ensure_version(expected)

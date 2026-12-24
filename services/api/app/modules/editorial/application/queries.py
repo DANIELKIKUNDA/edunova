@@ -14,7 +14,7 @@ class EditorialQueries:
         return m
     def require(self, actor_id:str, *roles:EditorialRole):
         m=self.member(actor_id)
-        if m.role not in roles and m.role != EditorialRole.OWNER: raise PermissionError('editorial_role_denied')
+        if not m.may_act_as(*roles): raise PermissionError('editorial_role_denied')
         return m
     def item(self,item_id):
         item=self.repo.get_item(item_id)

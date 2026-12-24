@@ -16,6 +16,12 @@ class PaymentIntent:
   if amount_minor>balance:raise ValueError('payment_exceeds_student_balance')
   return PaymentIntent(id,institution_id,student_id,amount_minor,currency,provider,payer_msisdn,idempotency_key,'PAY-'+id[:16].upper(),None,PaymentStatus.PENDING,created_by,now,now,now+timedelta(minutes=30),None,None)
  @staticmethod
+ def reports_success(status):
+  return status=='succeeded'
+ @staticmethod
+ def reports_failure(status):
+  return status=='failed'
+ @staticmethod
  def ensure_callback_outcome(status):
   if status not in {'succeeded','failed'}:raise ValueError('payment_callback_status_invalid')
  def succeeded(self,provider_reference,receipt_id,now):

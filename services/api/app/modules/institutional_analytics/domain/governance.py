@@ -9,6 +9,26 @@ MIN_RATE_PERCENT = 0
 MAX_RATE_PERCENT = 100
 
 
+# Status of a metric that passed every release check.
+METRIC_AVAILABLE = 'available'
+# Disclosure status of a scope whose figures may be shown.
+DISCLOSURE_ELIGIBLE = 'eligible'
+# The only archive status whose content is returned.
+GOVERNED_ARCHIVE = 'governed_current_archive'
+
+
+def is_metric_available(status):
+    return status == METRIC_AVAILABLE
+
+
+def is_disclosure_eligible(status):
+    return status == DISCLOSURE_ELIGIBLE
+
+
+def is_releasable_archive(status):
+    return status == GOVERNED_ARCHIVE
+
+
 class InstitutionalAnalyticsPolicy:
     STAFF={'owner','rector','admin','academic_admin','faculty_admin','teacher','auditor'}
     ARCHIVE_CONTRACT_VERSION=5
@@ -87,7 +107,7 @@ def disclosure_status(audience, hierarchy_safe, overlap_safe, temporal_safe):
     return ('nested_difference_suppressed' if not hierarchy_safe else
             'overlapping_scope_suppressed' if not overlap_safe else
             'temporal_disclosure_suppressed' if not temporal_safe else
-            'eligible' if population_is_disclosable(audience) else 'insufficient_population')
+            DISCLOSURE_ELIGIBLE if population_is_disclosable(audience) else 'insufficient_population')
 
 
 def complement_is_safe(parent_count, audience):
@@ -136,7 +156,7 @@ def governed_metrics(data,unique_students):
         metrics[name]={
             'value':value if released else None,
             'denominator':count if released else None,
-            'status':'available' if released else ('suppressed_small_population' if suppressed else 'unavailable_or_untrusted_source'),
+            'status':METRIC_AVAILABLE if released else ('suppressed_small_population' if suppressed else 'unavailable_or_untrusted_source'),
             'definition_version':1,
             'source_contract':source_contract,
             'source_lineage_version':P.SOURCE_LINEAGE_VERSION,
@@ -167,7 +187,7 @@ def review_findings(metrics):
     findings = []
     for key, threshold in P.WATCH_THRESHOLDS.items():
         metric = metrics[key]
-        if (metric['status'] == 'available' and metric['value'] < threshold and
+        if (is_metric_available(metric['status']) and metric['value'] < threshold and
                 (key not in P.REACH_METRICS or _reach_sufficient(metric))):
             findings.append({'metric': key, 'level': 'watch', 'observed': metric['value'],
                              'threshold': threshold, 'message': 'Vérification institutionnelle recommandée',
@@ -198,7 +218,7 @@ def period_comparison_is_safe(previous_audience, current_audience, overlap):
 
 
 def metrics_are_comparable(key, safe, previous, current):
-    return (safe and previous['status'] == 'available' and current['status'] == 'available' and
+    return (safe and is_metric_available(previous['status']) and is_metric_available(current['status']) and
             previous['definition_version'] == current['definition_version'] and
             previous['source_contract'] == current['source_contract'] and
             previous['source_lineage_version'] == current['source_lineage_version'] and
@@ -235,4 +255,4 @@ def archive_release_status(item, permitted, verified, earliest_id):
         # Once any snapshot of this exact scope was exposed, NEVER
         # expose a later one, even through a period filter or limit=1.
         return 'historical_temporal_suppressed'
-    return 'governed_current_archive'
+    return GOVERNED_ARCHIVE

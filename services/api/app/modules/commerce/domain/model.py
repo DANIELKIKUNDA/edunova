@@ -23,6 +23,26 @@ class EntitlementState(StrEnum):
     SUSPENDED = "suspended"
 
 
+def is_success(state) -> bool:
+    return state == PaymentState.SUCCEEDED
+
+
+def is_reversal(state) -> bool:
+    return state == PaymentState.REVERSED
+
+
+def is_failure(state) -> bool:
+    return state == PaymentState.FAILED
+
+
+def is_cancellation(state) -> bool:
+    return state == PaymentState.CANCELED
+
+
+def is_expiry(state) -> bool:
+    return state == PaymentState.EXPIRED
+
+
 def success_already_settled(state) -> bool:
     """True when a success is repeated; a reversed payment never succeeds again."""
     if state == PaymentState.SUCCEEDED:
@@ -83,6 +103,14 @@ class Plan:
             raise ValueError("ai_pack duration_days must be 0")
         if self.included_ai_credits < 0:
             raise ValueError("included_ai_credits must be >= 0")
+
+    @property
+    def is_subscription(self) -> bool:
+        return self.kind == "subscription"
+
+    @property
+    def is_ai_pack(self) -> bool:
+        return self.kind == "ai_pack"
 
 
 @dataclass

@@ -32,3 +32,8 @@ def test_an_administrative_change_states_its_reason():
 def test_who_manages_student_records():
     from app.modules.student_records.domain.policies import can_manage_records
     assert can_manage_records('academic_admin') and not can_manage_records('faculty_admin')
+
+
+def test_a_student_only_reads_their_own_dossier():
+    from app.modules.student_records.domain.policies import sees_only_own_dossier
+    assert sees_only_own_dossier('student') and not sees_only_own_dossier('admin')

@@ -15,6 +15,10 @@ class KnowledgeNode:
 class KnowledgeRelation:
  id:str; tenant_id:str; source_id:str; target_id:str; kind:RelationKind; rationale:str; confidence:int; state:GovernanceState; origin:Origin; source_revision_id:str|None; provenance_sha256:str|None; version:int; created_by:str; validated_by:str|None; created_at:datetime; updated_at:datetime
 
+ @property
+ def is_published(self):return self.state==GovernanceState.PUBLISHED
+ @property
+ def is_candidate(self):return self.state==GovernanceState.CANDIDATE
  def validated(self,reviewer,now):
   """Nobody validates an AI proposal they raised themselves."""
   if self.origin==Origin.AI_PROPOSAL and reviewer==self.created_by:raise ValueError('independent_review_required')

@@ -115,17 +115,25 @@ class IngestionBatch:
         return IngestionBatch(id, name.strip(), created_by, BatchState.DRAFT, defaults, 1, None, now, now)
 
     @property
+    def is_draft(self) -> bool:
+        return self.state == BatchState.DRAFT
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.state == BatchState.CANCELLED
+
+    @property
     def is_completed(self) -> bool:
         return self.state in {BatchState.COMPLETED_WITH_ERRORS, BatchState.COMPLETED}
 
     @property
     def is_closed(self) -> bool:
         """Completed or cancelled: nothing left to cancel."""
-        return self.is_completed or self.state == BatchState.CANCELLED
+        return self.is_completed or self.is_cancelled
 
     def ensure_manifest_open(self) -> None:
         """Files can be added or removed only before the batch is launched."""
-        if self.state != BatchState.DRAFT:
+        if not self.is_draft:
             raise ValueError("batch_manifest_frozen")
 
     def ensure_room_for_file(self, document_count: int, max_files: int) -> None:
@@ -158,6 +166,10 @@ class IngestionDocument:
     created_at: datetime
     updated_at: datetime
     editorial_item_id: str | None = None
+
+    @property
+    def is_processing(self) -> bool:
+        return self.state == DocumentState.PROCESSING
 
     @property
     def is_cancellable(self) -> bool:
@@ -195,6 +207,18 @@ class IngestionJob:
     def is_waiting(self) -> bool:
         """Queued for a worker, and therefore still cancellable."""
         return self.state in {JobState.PENDING, JobState.RETRY}
+
+    @property
+    def awaits_retry(self) -> bool:
+        return self.state == JobState.RETRY
+
+    @property
+    def is_succeeded(self) -> bool:
+        return self.state == JobState.SUCCEEDED
+
+    @property
+    def is_dead_lettered(self) -> bool:
+        return self.state == JobState.DEAD_LETTER
 
     @property
     def is_unfinished(self) -> bool:

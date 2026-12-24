@@ -47,10 +47,13 @@ class StudyPlanItem:
     @property
     def minutes(self): return max(0,int((self.ends_at-self.starts_at).total_seconds()//60))
 
+    @property
+    def is_planned(self): return self.state==PlanItemState.PLANNED
+
     def transitioned(self, state, expected_version):
         """Only a planned item can change state."""
         if self.row_version!=expected_version: raise ValueError('planner_version_conflict')
-        if self.state!=PlanItemState.PLANNED: raise ValueError('plan_item_not_planned')
+        if not self.is_planned: raise ValueError('plan_item_not_planned')
         return replace(self,state=PlanItemState(state),row_version=self.row_version+1)
 
 @dataclass(frozen=True)

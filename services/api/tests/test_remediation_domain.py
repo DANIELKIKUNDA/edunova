@@ -53,3 +53,10 @@ def test_a_proven_personal_strategy_overrides_the_default_one():
 
 def test_retention_below_the_bar_is_a_relapse():
     assert RemediationPath.is_relapse(69) and not RemediationPath.is_relapse(70)
+
+
+def test_relapsed_misconception():
+    from app.modules.remediation.domain.model import Misconception, MisconceptionState
+
+    m = Misconception("m", "a", "c", None, "k", "l", (), "apply", 50, 50, MisconceptionState.OPEN, NOW, NOW)
+    assert not m.is_relapsed and m.relapsed(NOW).is_relapsed

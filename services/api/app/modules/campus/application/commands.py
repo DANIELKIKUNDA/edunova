@@ -4,7 +4,7 @@ from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import *
-from app.modules.campus.domain.policies import STRUCTURE_ROLES,WRITE_ROLES
+from app.modules.campus.domain.policies import STRUCTURE_ROLES,WRITE_ROLES,is_limited_to_own_units
 
 
 class CampusCommands:
@@ -27,7 +27,7 @@ class CampusCommands:
     @transactional
     def add_unit(self,actor_id,institution_id,*,kind,name,code,parent_id=None):
         actor=self.queries.membership(actor_id,institution_id,STRUCTURE_ROLES);self.queries.ensure_writable(institution_id)
-        if actor.role==CampusRole.FACULTY_ADMIN:self.queries.assert_scope(actor,institution_id,parent_id)
+        if is_limited_to_own_units(actor.role):self.queries.assert_scope(actor,institution_id,parent_id)
         if parent_id:
             p=self.repo.unit(institution_id,parent_id)
             if not p:raise ValueError('campus_parent_unit_not_found')
@@ -58,7 +58,7 @@ class CampusCommands:
     def accept_invitation(self,actor_id,institution_id):
         x=self.repo.membership(institution_id,actor_id)
         if x:Membership.ensure_role_is_scoped(x.role,x.unit_id)
-        if not x or x.state!=MembershipState.INVITED:raise ValueError('campus_invitation_not_found')
+        if not x or not x.is_pending_invitation:raise ValueError('campus_invitation_not_found')
         now=self.now();y=replace(x,state=MembershipState.ACTIVE,joined_at=now,row_version=x.row_version+1,updated_at=now);self.repo.save_membership(y,x.row_version);self._audit(actor_id,'campus.member.joined','campus_membership',y.id);return y
     @transactional
     def set_member_state(self,actor_id,institution_id,account_id,state,expected_version):
@@ -108,7 +108,7 @@ class CampusStudentCommands:
             repo.save_membership(Membership(
                 uuid4().hex, institution_id, account_id, CampusRole.STUDENT, MembershipState.ACTIVE,
                 unit_id, actor_id, now, 1, now, now))
-        elif membership.state != MembershipState.ACTIVE:
+        elif not is_active_membership(membership.state):
             updated = replace(membership, role=CampusRole.STUDENT, state=MembershipState.ACTIVE,
                               unit_id=unit_id, joined_at=now,
                               row_version=membership.row_version + 1, updated_at=now)

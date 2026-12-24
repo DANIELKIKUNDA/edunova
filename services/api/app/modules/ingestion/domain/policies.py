@@ -4,6 +4,12 @@ from __future__ import annotations
 from .model import BatchDefaults, DocumentState, IngestionDocument, IngestionJob, JobState
 
 MAX_BUNDLE_PAGES = 100
+# Editorial role (its string value) that may do anything in ingestion.
+SUPERVISING_ROLE = "owner"
+
+
+def may_act_in_ingestion(role, required_roles) -> bool:
+    return role in required_roles or role == SUPERVISING_ROLE
 
 
 def ensure_image_bundle_size(files) -> None:
@@ -28,7 +34,7 @@ def ensure_leased_by(job: IngestionJob | None, worker_id: str) -> None:
 
 
 def ensure_dead_letter(job: IngestionJob | None) -> None:
-    if not job or job.state != JobState.DEAD_LETTER:
+    if not job or not job.is_dead_lettered:
         raise ValueError("dead_letter_job_required")
 
 

@@ -39,7 +39,7 @@ class AssignmentCommands(AssignmentPolicy):
   x.ensure_group_member(a,group_key,self.repo.group(assignment_id,group_key) if x.kind==AssignmentKind.GROUP and group_key else None)
   s=x.new_submission(uuid4().hex,a,previous_attempts=len(self.repo.submissions_for_student(assignment_id,a)),group_key=group_key,text_content=text_content,attachment_refs=attachment_refs,now=now)
   self.queries.check_own_refs(i,assignment_id,a,s.attachment_refs)
-  self.repo.save_submission(s);self._audit(a,'assignment.submitted','submission',s.id,{'late':s.state==SubmissionState.LATE,'attempt':s.attempt_no});return s
+  self.repo.save_submission(s);self._audit(a,'assignment.submitted','submission',s.id,{'late':s.is_late,'attempt':s.attempt_no});return s
  @transactional
  def propose_grade(self,a,i,submission_id,*,proposed_score,feedback='',criterion_scores=(),confidence=None,source='ai_assist'):
   s=self.repo.submission(i,submission_id)
@@ -124,7 +124,7 @@ class AssignmentCommands(AssignmentPolicy):
   if not x:raise ValueError('assignment_not_found')
   self.queries.teacher(a,i,x.offering_id)
   subs=self.repo.submissions(x.id)
-  x.ensure_results_publishable(expected_version,subs,[self.repo.grade_for_submission(s.id) for s in subs] if x.state==AssignmentState.GRADING else [])
+  x.ensure_results_publishable(expected_version,subs,[self.repo.grade_for_submission(s.id) for s in subs] if x.is_in_grading else [])
   return self.transition(a,i,x.id,to_state=AssignmentState.RESULTS_PUBLISHED,expected_version=expected_version)
  @transactional
  def retract_results(self,a,i,assignment_id,*,expected_version,reason):
@@ -144,7 +144,7 @@ class AssignmentCommands(AssignmentPolicy):
   if x.is_open_to_learners:
    due=x.due_at.strftime('%d/%m/%Y à %H:%M UTC')
    return self.notifier.notify(self.queries.offering_students_of(x.institution_id,x.offering_id),title=f'Nouveau TP : {x.title}',body=f'{course} : à déposer avant le {due}.',dedupe_key=f'assignment:{x.id}:published',deep_link=link,fire_at=x.opens_at)
-  if x.state==AssignmentState.RESULTS_PUBLISHED:
+  if x.has_published_results:
    submitters={s.student_account_id for s in self.repo.submissions(x.id)}
    return self.notifier.notify(sorted(submitters),title=f'Résultat disponible : {x.title}',body=f'{course} : votre note est publiée.',dedupe_key=f'assignment:{x.id}:results:{x.row_version}',deep_link=link)
   return 0

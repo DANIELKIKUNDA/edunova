@@ -31,7 +31,7 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
         Fail closed on missing server secret, uninitialized ledger, or integrity
         problems; this is a per-scope temporal guard, not differential privacy.
         """
-        if not any(metrics[key]['status']=='available' for key in self.STUDENT_METRICS):
+        if not any(governance.is_metric_available(metrics[key]['status']) for key in self.STUDENT_METRICS):
             # With no student-level aggregated metric published, a new metric
             # may become eligible in future. Nothing sensitive was released.
             return True

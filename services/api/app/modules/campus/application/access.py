@@ -6,7 +6,7 @@ from app.modules.campus.application.contracts import (
     NamedRef, PublicInstitution,
     PeriodRef, PeriodType, UnitRef, UnitType,
 )
-from app.modules.campus.domain.model import InstitutionState, MembershipState
+from app.modules.campus.domain.model import is_active_institution, is_active_membership
 
 
 class CampusAccessQueries:
@@ -15,7 +15,7 @@ class CampusAccessQueries:
 
     def active_member(self, institution_id: str, account_id: str) -> ActiveMember | None:
         membership = self.repository.membership(institution_id, account_id)
-        if not membership or membership.state != MembershipState.ACTIVE:
+        if not membership or not is_active_membership(membership.state):
             return None
         return ActiveMember(account_id, MemberRole(membership.role.value), getattr(membership, "unit_id", None))
 
@@ -35,7 +35,7 @@ class CampusAccessQueries:
         institution = self.repository.institution(institution_id)
         if not institution:
             return False
-        return getattr(institution.state, "value", institution.state) == InstitutionState.ACTIVE.value
+        return is_active_institution(getattr(institution.state, "value", institution.state))
 
     def institution_exists(self, institution_id: str) -> bool:
         return bool(self.repository.institution(institution_id))
@@ -101,7 +101,7 @@ class CampusAccessQueries:
         return tuple(
             ActiveMember(m.account_id, MemberRole(m.role.value), getattr(m, "unit_id", None))
             for m in self.repository.list_members(institution_id)
-            if m.state == MembershipState.ACTIVE
+            if is_active_membership(m.state)
         )
 
     def public_institution(self, institution_id: str) -> PublicInstitution | None:
@@ -125,5 +125,5 @@ class CampusAccessQueries:
         return PublicInstitution(
             institution.id, institution.slug, institution.name, institution.city,
             institution.country_code, institution.logo_url,
-            institution.state == InstitutionState.ACTIVE,
+            is_active_institution(institution.state),
         )

@@ -55,3 +55,11 @@ def can_administer(role):
 def ensure_course_is_active(registration_state):
     if registration_state not in ASSESSABLE_REGISTRATION_STATES:
         raise PermissionError('academic_delivery_course_not_active')
+
+
+def is_active_student(student_state) -> bool:
+    return student_state == 'active'
+
+
+def is_current_registration(registration_state) -> bool:
+    return registration_state == 'enrolled'

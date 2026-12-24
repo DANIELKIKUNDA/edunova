@@ -36,3 +36,13 @@ from app.modules.applications.domain.model import MAX_UPLOAD_CHUNK_BYTES
 
 def test_upload_chunk_limit_is_one_mebibyte():
     assert MAX_UPLOAD_CHUNK_BYTES == 1024 * 1024
+
+
+def test_only_uploaded_documents_are_part_of_the_file():
+    from app.modules.applications.domain.model import ApplicationDocument, DocumentState
+
+    def document(state):
+        return ApplicationDocument('d', 'x', 'id', 'a.pdf', 'application/pdf', 1, 'h', 'k', state, NOW)
+
+    assert document(DocumentState.UPLOADED).is_uploaded and not document(DocumentState.REPLACED).is_uploaded
+    assert application(ApplicationState.SUBMITTED).is_submitted and not application(ApplicationState.DRAFT).is_submitted

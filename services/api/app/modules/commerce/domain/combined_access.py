@@ -9,6 +9,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 
+def holds_campus_seat(role: str) -> bool:
+    """Only students take a Campus seat (campus role string values)."""
+    return role == "student"
+
+
 @dataclass(frozen=True)
 class CombinedAccess:
     personal_premium: bool

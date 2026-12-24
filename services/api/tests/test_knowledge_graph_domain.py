@@ -20,3 +20,17 @@ def test_distant_prerequisites_weigh_less_but_never_nothing():
 
     assert (root_cause_score(1), root_cause_score(20)) == (88, 10)
     assert (mastery_action(0.69), mastery_action(0.7)) == ("review", "verify")
+
+
+def test_relation_governance_predicates():
+    from datetime import UTC, datetime
+    from app.modules.knowledge_graph.domain.model import GovernanceState, KnowledgeRelation
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def relation(state):
+        return KnowledgeRelation("r", "t", "a", "b", RelationKind.DEPENDS_ON, "", 80, state, Origin.HUMAN,
+                                 None, None, 1, "u", None, now, now)
+
+    assert relation(GovernanceState.PUBLISHED).is_published and not relation(GovernanceState.VALIDATED).is_published
+    assert relation(GovernanceState.CANDIDATE).is_candidate

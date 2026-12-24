@@ -26,3 +26,9 @@ def test_only_approved_requests_are_fulfilled():
 def test_faculty_admins_work_the_desk():
     from app.modules.service_desk.domain.policies import is_staff
     assert is_staff('faculty_admin') and not is_staff('teacher')
+
+
+def test_cancellation_belongs_to_the_requester():
+    from app.modules.service_desk.domain.policies import only_requester_may_apply
+    assert only_requester_may_apply(RequestState.CANCELLED)
+    assert not only_requester_may_apply(RequestState.APPROVED)

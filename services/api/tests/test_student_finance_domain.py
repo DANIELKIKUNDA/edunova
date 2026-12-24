@@ -53,3 +53,8 @@ def test_balances_age_by_days_past_due():
     charges = [SimpleNamespace(amount_minor=10, paid_minor=0, due_on=None if d is None else today - timedelta(days=d))
                for d in (None, 30, 31, 90, 91)]
     assert aged_balances(charges, today) == {'current': 10, '1_30': 10, '31_60': 10, '61_90': 10, '90_plus': 10}
+
+
+def test_only_a_paid_charge_is_fully_paid():
+    from app.modules.student_finance.domain.model import StudentCharge
+    assert [s for s in ChargeState if StudentCharge.is_fully_paid.fget(SimpleNamespace(state=s))] == [ChargeState.PAID]

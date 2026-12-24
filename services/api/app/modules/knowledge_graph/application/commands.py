@@ -73,7 +73,7 @@ class KnowledgeGraphCommands:
  @transactional
  def create_snapshot(self,tenant,actor,reason='manual'):
   import json
-  nodes=sorted(self.repo.nodes(tenant),key=lambda x:x.id);rels=sorted((r for r in self.repo.relations(tenant) if r.state==GovernanceState.PUBLISHED),key=lambda x:x.id)
+  nodes=sorted(self.repo.nodes(tenant),key=lambda x:x.id);rels=sorted((r for r in self.repo.relations(tenant) if r.is_published),key=lambda x:x.id)
   canonical={'nodes':[{'id':n.id,'kind':n.kind.value,'label':n.label,'version':n.version,'state':n.state.value,'provenance':n.provenance_sha256} for n in nodes], 'relations':[{'id':r.id,'source':r.source_id,'target':r.target_id,'kind':r.kind.value,'version':r.version,'confidence':r.confidence,'provenance':r.provenance_sha256} for r in rels]}
   digest=sha256(json.dumps(canonical,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest();prev=self.repo.latest_snapshot(tenant);seq=(prev.sequence+1) if prev else 1
   if prev and prev.content_sha256==digest:return prev
@@ -95,5 +95,5 @@ class KnowledgeGraphCommands:
   x=self.repo.relation(tenant,id)
   if not x:raise ValueError('relation_not_found')
   x.ensure_version(expected_version)
-  impacts=self.impact_analysis(tenant,id) if x.state==GovernanceState.PUBLISHED else ()
+  impacts=self.impact_analysis(tenant,id) if x.is_published else ()
   y=replace(x,state=GovernanceState.RETIRED,version=x.version+1,updated_at=self.now());self.repo.save_relation(y);return y,impacts

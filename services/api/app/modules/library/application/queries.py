@@ -13,7 +13,7 @@ class LibraryQueries:
         self.access = access
         self.delivery = delivery
     def list_catalog(self, **filters) -> tuple[LibraryCourse, ...]:
-        return tuple(c for c in self.repository.list_courses(**filters) if c.publication_state.value == "published")
+        return tuple(c for c in self.repository.list_courses(**filters) if c.is_published)
     def catalog_page(self, *, faculty_domain=None, program=None, level=None, semester=None, query=None, cursor=None, limit=100) -> CatalogPage:
         offset = decode_cursor(cursor)
         limit = max(1, min(int(limit), 200))
@@ -32,6 +32,6 @@ class LibraryQueries:
         return CatalogPage(courses=page_rows, next_cursor=next_cursor, etag=etag)
     def get_course(self, course_id: str) -> LibraryCourse:
         course = self.repository.get_course(course_id)
-        if course is None or course.publication_state.value != "published":
+        if course is None or not course.is_published:
             raise ValueError("library_course_not_found")
         return course

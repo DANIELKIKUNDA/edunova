@@ -40,3 +40,8 @@ def test_a_provider_event_is_replayed_only_identically():
     ensure_same_event(recorded, 'a', 'd')
     with pytest.raises(PermissionError, match='payment_provider_event_replay_conflict'):
         ensure_same_event(recorded, 'a', 'other')
+
+
+def test_a_callback_reports_success_or_failure():
+    assert PaymentIntent.reports_success('succeeded') and not PaymentIntent.reports_success('failed')
+    assert PaymentIntent.reports_failure('failed') and not PaymentIntent.reports_failure('succeeded')

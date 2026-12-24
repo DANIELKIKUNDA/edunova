@@ -62,13 +62,13 @@ def plans() -> list[dict]:
             "max_personal_documents": p.max_personal_documents,
             "offline_enabled": p.offline_enabled,
         }
-        for p in runtime.catalog.list() if p.kind == "subscription"
+        for p in runtime.catalog.list() if p.is_subscription
     ]
 
 
 @router.get("/ai-packs")
 def ai_packs() -> list[dict]:
-    return [{"code": p.code, "kind": p.kind, "name": p.name, "price_cdf": p.price.amount, "credits": p.included_ai_credits} for p in runtime.catalog.list() if p.kind == "ai_pack"]
+    return [{"code": p.code, "kind": p.kind, "name": p.name, "price_cdf": p.price.amount, "credits": p.included_ai_credits} for p in runtime.catalog.list() if p.is_ai_pack]
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
@@ -143,8 +143,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
     This is a read-only presentation snapshot, never an authorization bypass.
     """
     from datetime import datetime, timezone
-    from app.modules.commerce.domain.combined_access import resolve_combined_access
-    from app.modules.campus.application.contracts import MemberRole
+    from app.modules.commerce.domain.combined_access import holds_campus_seat, resolve_combined_access
 
     snapshot = runtime.commerce_queries.snapshot(auth.account_id)
     now = datetime.now(timezone.utc)
@@ -154,7 +153,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
     seat_available = False
     if institution_id:
         member = runtime.campus_access.active_member(institution_id, auth.account_id)
-        active_member = bool(member and member.role == MemberRole.STUDENT)
+        active_member = bool(member and holds_campus_seat(member.role))
         active_institution = runtime.campus_access.is_institution_active(institution_id)
         if active_member and active_institution:
             license = runtime.commercial_queries.repo.current_license(institution_id)

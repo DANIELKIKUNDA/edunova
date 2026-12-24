@@ -20,3 +20,11 @@ def test_a_course_is_not_its_own_prerequisite():
 def test_curricula_are_not_edited_by_faculty_admins():
     from app.modules.academic_catalog.domain.policies import CURRICULUM_EDITOR_ROLES
     assert 'academic_admin' in CURRICULUM_EDITOR_ROLES and 'faculty_admin' not in CURRICULUM_EDITOR_ROLES
+
+
+def test_only_a_published_curriculum_is_published():
+    from app.modules.academic_catalog.domain.model import CurriculumState, CurriculumVersion
+    def version(state):
+        return CurriculumVersion('c', 'i', 'p', 'C', 't', 1, state, 'y', None, 1, 'a', None, None)
+    assert version(CurriculumState.PUBLISHED).is_published
+    assert not version(CurriculumState.RETIRED).is_published

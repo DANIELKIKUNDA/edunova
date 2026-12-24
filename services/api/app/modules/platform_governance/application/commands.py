@@ -1,6 +1,6 @@
 """Write side of platform governance: each command is one transaction."""
 from __future__ import annotations
-from app.modules.platform_governance.domain.model import PlatformMembership,PlatformRole
+from app.modules.platform_governance.domain.model import PlatformMembership,PlatformRole,ensure_may_change_membership,ensure_may_grant_role
 from app.modules.platform_governance.application.queries import PlatformGovernanceQueries
 from app.shared.application.ports.unit_of_work import transactional
 
@@ -14,8 +14,8 @@ class PlatformGovernanceCommands:
  @transactional
  def grant(self,actor_id,target_id,role,expected_version=None):
   actor=self.queries.require(actor_id,'platform.roles.manage'); now=self.now(); old=self.repo.get(target_id)
-  if role==PlatformRole.OWNER and actor.role!=PlatformRole.OWNER:raise PermissionError('owner_role_requires_owner')
-  if old and old.role==PlatformRole.OWNER and actor.role!=PlatformRole.OWNER:raise PermissionError('owner_membership_requires_owner')
+  ensure_may_grant_role(actor.role,role)
+  ensure_may_change_membership(actor.role,old)
   if old:
    x=old.reassigned(role,actor_id,expected_version,self._owner_count,now);self.repo.save(x,expected_version)
   else:
@@ -25,7 +25,7 @@ class PlatformGovernanceCommands:
  @transactional
  def deactivate(self,actor_id,target_id,expected_version):
   actor=self.queries.require(actor_id,'platform.roles.manage'); old=self.repo.get(target_id)
-  if old and old.role==PlatformRole.OWNER and actor.role!=PlatformRole.OWNER:raise PermissionError('owner_membership_requires_owner')
+  ensure_may_change_membership(actor.role,old)
   if not old:raise ValueError('platform_membership_not_found')
   x=old.deactivated(actor_id,self._owner_count,self.now());self.repo.save(x,expected_version)
   if self.audit:self.audit.write(actor_id=actor_id,action='platform.role.deactivated',entity_type='platform_membership',entity_id=target_id)

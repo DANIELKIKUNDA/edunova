@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import *
-from app.modules.campus.domain.policies import READ_ROLES,ensure_can_assign_role
+from app.modules.campus.domain.policies import READ_ROLES,ensure_can_assign_role,is_limited_to_own_units
 
 
 class CampusQueries:
@@ -12,7 +12,7 @@ class CampusQueries:
     def ensure_writable(self,institution_id):
         x=self.repo.institution(institution_id)
         if not x: raise ValueError('campus_institution_not_found')
-        if x.state!=InstitutionState.ACTIVE: raise PermissionError('campus_institution_not_writable')
+        if not is_active_institution(x.state): raise PermissionError('campus_institution_not_writable')
         return x
     def _descendant_unit_ids(self,institution_id,root_id):
         units=self.repo.list_units(institution_id); children={}
@@ -23,19 +23,19 @@ class CampusQueries:
                 if child not in seen: seen.add(child);stack.append(child)
         return seen
     def assert_scope(self,actor,institution_id,unit_id):
-        if actor.role!=CampusRole.FACULTY_ADMIN:return
+        if not is_limited_to_own_units(actor.role):return
         if not actor.unit_id:raise PermissionError('campus_scope_forbidden')
         if not unit_id or unit_id not in self._descendant_unit_ids(institution_id,actor.unit_id):raise PermissionError('campus_scope_forbidden')
     def assert_can_assign_role(self,actor,target_role):ensure_can_assign_role(actor.role,target_role)
     def membership(self,actor_id,institution_id,roles=None):
         m=self.repo.membership(institution_id,actor_id)
-        if not m or m.state!=MembershipState.ACTIVE:raise PermissionError('campus_membership_required')
+        if not m or not is_active_membership(m.state):raise PermissionError('campus_membership_required')
         if roles and m.role not in roles:raise PermissionError('campus_role_forbidden')
         return m
     def institution(self,actor_id,institution_id):self.membership(actor_id,institution_id,READ_ROLES);return self.repo.institution(institution_id)
     def list_members(self,actor_id,institution_id):
         actor=self.membership(actor_id,institution_id,READ_ROLES);members=self.repo.list_members(institution_id)
-        if actor.role!=CampusRole.FACULTY_ADMIN:return members
+        if not is_limited_to_own_units(actor.role):return members
         allowed=self._descendant_unit_ids(institution_id,actor.unit_id) if actor.unit_id else set()
         return tuple(m for m in members if m.account_id==actor_id or (m.unit_id and m.unit_id in allowed))
     def overview(self,actor_id,institution_id):

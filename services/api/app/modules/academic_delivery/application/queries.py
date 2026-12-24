@@ -1,7 +1,7 @@
 """Read side of academic delivery: never writes."""
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.academic_delivery.domain.policies import ensure_course_is_active, ensure_offering_bound
-from app.modules.student_records.application.contracts import RegistrationState, StudentState
+from app.modules.academic_delivery.domain.policies import (ensure_course_is_active, ensure_offering_bound,
+    is_active_student, is_current_registration)
 
 class AcademicDeliveryQueries:
     def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
@@ -10,9 +10,9 @@ class AcademicDeliveryQueries:
         link=self.repo.link_for_offering(i,offering_id)
         ensure_offering_bound(link)
         student=self.students.by_account(i,account_id)
-        if not student or student.state!=StudentState.ACTIVE:raise PermissionError('academic_delivery_active_student_required')
+        if not student or not is_active_student(student.state):raise PermissionError('academic_delivery_active_student_required')
         if student.cohort_id!=link.cohort_id or student.curriculum_id!=link.curriculum_id:raise PermissionError('academic_delivery_student_scope_mismatch')
-        regs=[r for r in self.students.registrations(student.id) if r.cohort_id==link.cohort_id and r.curriculum_id==link.curriculum_id and r.state==RegistrationState.ENROLLED]
+        regs=[r for r in self.students.registrations(student.id) if r.cohort_id==link.cohort_id and r.curriculum_id==link.curriculum_id and is_current_registration(r.state)]
         if not regs:raise PermissionError('academic_delivery_active_registration_required')
         cr=self.repo.course_registration(student.id,link.curriculum_course_id)
         if not cr or cr.registration_id not in {r.id for r in regs}:raise PermissionError('academic_delivery_course_registration_required')

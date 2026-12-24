@@ -39,6 +39,10 @@ class LibraryCourse:
     active_version_id: str | None
     updated_at: datetime
 
+    @property
+    def is_published(self) -> bool:
+        return self.publication_state.value == "published"
+
     def required_version_id(self) -> str:
         """A course can only be delivered once a version has been activated."""
         if not self.active_version_id:

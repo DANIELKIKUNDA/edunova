@@ -147,7 +147,7 @@ class IngestionCommands:
     def start_batch(self, *, actor_id: str, batch_id: str, priority: int = 50) -> IngestionBatch:
         self.queries.member(actor_id, EditorialRole.EDITOR)
         batch = self.queries.batch(batch_id)
-        if batch.state != BatchState.DRAFT:
+        if not batch.is_draft:
             return batch
         all_docs = self.repo.list_documents(batch_id)
         valid_docs, docs = launchable_documents(all_docs)
@@ -289,8 +289,8 @@ class IngestionCommands:
                 for job in self.repo.list_jobs(batch.id):
                     if job.was_released_by_lease_expiry:
                         doc=self.repo.get_document(job.document_id)
-                        if doc and doc.state==DocumentState.PROCESSING:
-                            self.repo.save_document(replace(doc,state=DocumentState.QUEUED if job.state==JobState.RETRY else DocumentState.DEAD_LETTER,updated_at=self.now(),rejection_code="worker_lease_expired"))
+                        if doc and doc.is_processing:
+                            self.repo.save_document(replace(doc,state=DocumentState.QUEUED if job.awaits_retry else DocumentState.DEAD_LETTER,updated_at=self.now(),rejection_code="worker_lease_expired"))
                 self._refresh_batch(batch.id)
         return count
 
@@ -302,7 +302,7 @@ class IngestionCommands:
     def retry_dead_letters_bulk(self, *, actor_id: str, batch_id: str) -> dict:
         self.queries.member(actor_id, EditorialRole.OWNER)
         batch = self.queries.batch(batch_id)
-        jobs = [j for j in self.repo.list_jobs(batch_id) if j.state == JobState.DEAD_LETTER]
+        jobs = [j for j in self.repo.list_jobs(batch_id) if j.is_dead_lettered]
         retried = []
         for job in jobs:
             retried.append(self.retry_dead_letter(actor_id=actor_id, job_id=job.id).id)
@@ -323,7 +323,7 @@ class IngestionCommands:
 
     def _refresh_batch(self,batch_id:str)->None:
         batch=self.queries.batch(batch_id)
-        if batch.state==BatchState.CANCELLED:return
+        if batch.is_cancelled:return
         jobs=self.repo.list_jobs(batch_id)
         if not jobs:return
         state=settled_batch_state(jobs,lambda:self.repo.list_documents(batch_id))

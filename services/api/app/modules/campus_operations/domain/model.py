@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from math import asin,cos,radians,sin,sqrt, isfinite
+from app.modules.campus_operations.domain.policies import is_student
 class AttendanceSessionState(StrEnum): DRAFT='draft'; OPEN='open'; CLOSED='closed'; CANCELLED='cancelled'
 class AttendanceStatus(StrEnum): PRESENT='present'; LATE='late'; ABSENT='absent'; JUSTIFIED='justified'
 class AttendanceReview(StrEnum): CLEAR='clear'; NEEDS_REVIEW='needs_review'; CONFIRMED='confirmed'; REJECTED='rejected'
@@ -99,13 +100,19 @@ class AttendanceRecord:
 
  @staticmethod
  def ensure_device_bindable(member_role,device_id):
-  if member_role!='student' or len(device_id.strip())<8:raise ValueError('attendance_device_invalid')
+  if not is_student(member_role) or len(device_id.strip())<8:raise ValueError('attendance_device_invalid')
  @staticmethod
  def ensure_not_recorded(existing):
   if existing:raise ValueError('attendance_already_recorded')
  @staticmethod
  def ensure_reviewable(record,expected_version,reason):
   if not record or record.row_version!=expected_version or not reason.strip():raise ValueError('attendance_review_invalid')
+ @property
+ def is_present(self):return self.status==AttendanceStatus.PRESENT
+ @property
+ def is_late(self):return self.status==AttendanceStatus.LATE
+ @property
+ def is_justified(self):return self.status==AttendanceStatus.JUSTIFIED
  def reviewed(self,status,decision,reason,now):
   return replace(self,status=AttendanceStatus(status),review=AttendanceReview(decision),evidence=(self.evidence+';review:'+reason.strip()).strip(';'),row_version=self.row_version+1,updated_at=now)
  def justified_by_absence(self,absence_request_id,now):
@@ -122,6 +129,9 @@ class Announcement:
  @staticmethod
  def ensure_retractable(announcement,expected_version,reason):
   if not announcement or announcement.row_version!=expected_version or announcement.state not in ACTIVE_ANNOUNCEMENT_STATES or not reason.strip():raise ValueError('announcement_retract_invalid')
+ @property
+ def is_published(self):
+  return self.state==AnnouncementState.PUBLISHED
  def retract(self,now):
   return replace(self,state=AnnouncementState.RETRACTED,row_version=self.row_version+1,updated_at=now)
  def is_due(self,now):
@@ -134,13 +144,17 @@ class AbsenceRequest:
 
  @staticmethod
  def ensure_submittable(member_role,reason):
-  if member_role!='student' or not reason.strip():raise ValueError('absence_request_invalid')
+  if not is_student(member_role) or not reason.strip():raise ValueError('absence_request_invalid')
  @staticmethod
  def ensure_none_exists(existing):
   if existing:raise ValueError('absence_request_exists')
  @staticmethod
  def ensure_decidable(request,expected_version,decision,reason):
   if not request or request.row_version!=expected_version or request.state!=AbsenceRequestState.PENDING or decision not in {'approved','rejected'} or not reason.strip():raise ValueError('absence_decision_invalid')
+ @property
+ def is_pending(self):return self.state==AbsenceRequestState.PENDING
+ @property
+ def is_approved(self):return self.state==AbsenceRequestState.APPROVED
  def decide(self,decision,reason,decided_by,now):
   return replace(self,state=AbsenceRequestState(decision),decision_reason=reason.strip(),decided_by=decided_by,row_version=self.row_version+1,updated_at=now)
 @dataclass(frozen=True,slots=True)
@@ -155,5 +169,8 @@ class CalendarEvent:
  @staticmethod
  def ensure_transition_allowed(event,expected_version,state,reason):
   if not event or event.row_version!=expected_version or state not in {'cancelled','completed'} or not reason.strip():raise ValueError('calendar_transition_invalid')
+ def is_upcoming(self,clock):
+  """Still scheduled and not over; the clock is only read for a scheduled event."""
+  return self.state==CalendarEventState.SCHEDULED and self.ends_at>=clock()
  def moved_to(self,state,now):
   return replace(self,state=CalendarEventState(state),row_version=self.row_version+1,updated_at=now)

@@ -3,10 +3,9 @@ from __future__ import annotations
 from app.shared.application.ports.unit_of_work import transactional
 import base64,hashlib,hmac,json,os,time,uuid
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import can_administer,can_publish,can_view_operations_dashboard
+from app.modules.campus_operations.domain.policies import audience_admits,can_administer,can_publish,can_view_operations_dashboard,is_student,is_teacher
 
 
 class CampusOperationsCommands:
@@ -42,7 +41,7 @@ class CampusOperationsCommands:
      if self.delivery:
       try:self.delivery.assert_student_eligible(student_id,i,x.offering_id)
       except (PermissionError,ValueError):continue
-     req=self.repo.absence_for_student_session(sid,student_id);justified=bool(req and req.state==AbsenceRequestState.APPROVED)
+     req=self.repo.absence_for_student_session(sid,student_id);justified=bool(req and req.is_approved)
      self.repo.save_record(AttendanceRecord(f'ar_{uuid.uuid4().hex}',i,sid,student_id,AttendanceStatus.JUSTIFIED if justified else AttendanceStatus.ABSENT,now,'closure',None,0,AttendanceReview.CONFIRMED if justified else AttendanceReview.CLEAR,'approved_absence_on_close' if justified else 'auto_absent_on_close',1,now))
   self._audit(a,'attendance.closed','attendance_session',sid);return y
  @transactional
@@ -55,7 +54,7 @@ class CampusOperationsCommands:
  @transactional
  def scan(self,a,i,sid,token,device_id=None,latitude=None,longitude=None,accuracy_m=None,network_proof=False,proximity_token=None):
   m=self.queries.member(a,i)
-  if m.role!=MemberRole.STUDENT:raise PermissionError('attendance_student_required')
+  if not is_student(m.role):raise PermissionError('attendance_student_required')
   x,p=self.queries.verify(token,i,sid)
   off=self.teaching.offering(i,x.offering_id)
   if not off or a not in self.campus.cohort_student_ids(off.cohort_id):raise PermissionError('attendance_enrollment_required')
@@ -73,11 +72,11 @@ class CampusOperationsCommands:
  def create_announcement(self,a,i,title,body,audience='institution',offering_id=None,publish_at=None):
   m=self.queries.member(a,i)
   if not can_publish(m.role):raise PermissionError('announcement_staff_required')
-  if m.role==MemberRole.TEACHER:
+  if is_teacher(m.role):
    if not offering_id:raise PermissionError('announcement_teacher_offering_required')
    self.queries.staff(a,i,offering_id)
   x=Announcement.compose(f'an_{uuid.uuid4().hex}',i,offering_id,title=title,body=body,audience=audience,publish_at=publish_at,created_by=a,clock=self.now);state=x.state;self.repo.save_announcement(x);self._audit(a,'announcement.created','announcement',x.id,{'audience':audience,'state':state.value});
-  if state==AnnouncementState.PUBLISHED:
+  if x.is_published:
    for target in self.queries.announcement_targets(i,x):self.queries.notify(target,title.strip(),body.strip(),f'announcement:{x.id}',f'/campus/announcements/{x.id}')
   return x
  @transactional
@@ -95,13 +94,12 @@ class CampusOperationsCommands:
    if x.is_due(now):
     x=x.publish(now);self.repo.save_announcement(x,x.row_version-1)
     for target in self.queries.announcement_targets(i,x):self.queries.notify(target,x.title,x.body,f'announcement:{x.id}',f'/campus/announcements/{x.id}')
-   if x.state!=AnnouncementState.PUBLISHED:continue
-   if x.audience=='students' and m.role!=MemberRole.STUDENT:continue
-   if x.audience=='teachers' and m.role!=MemberRole.TEACHER:continue
+   if not x.is_published:continue
+   if not audience_admits(x.audience,m.role):continue
    if x.offering_id:
     off=self.teaching.offering(i,x.offering_id)
-    if m.role==MemberRole.STUDENT and (not off or a not in self.campus.cohort_student_ids(off.cohort_id)):continue
-    if m.role==MemberRole.TEACHER and not self.teaching.assignment(x.offering_id,a):continue
+    if is_student(m.role) and (not off or a not in self.campus.cohort_student_ids(off.cohort_id)):continue
+    if is_teacher(m.role) and not self.teaching.assignment(x.offering_id,a):continue
    result.append(x)
   return tuple(result)
  @transactional
@@ -157,4 +155,4 @@ class CampusOperationsCommands:
   for ts in sessions:
    s=self.repo.attendance_for_teaching_session(i,ts.id)
    if s:att.extend(self.repo.records(s.id))
-  total=len(att);return {'institution_id':i,'teaching_sessions':len(sessions),'attendance_records':total,'present':sum(r.status==AttendanceStatus.PRESENT for r in att),'late':sum(r.status==AttendanceStatus.LATE for r in att),'justified':sum(r.status==AttendanceStatus.JUSTIFIED for r in att),'needs_review':sum(r.review==AttendanceReview.NEEDS_REVIEW for r in att),'absence_requests_pending':sum(x.state==AbsenceRequestState.PENDING for x in absences),'announcements_active':sum(x.state in ACTIVE_ANNOUNCEMENT_STATES for x in anns),'calendar_upcoming':sum(x.state==CalendarEventState.SCHEDULED and x.ends_at>=self.now() for x in events)}
+  total=len(att);return {'institution_id':i,'teaching_sessions':len(sessions),'attendance_records':total,'present':sum(r.is_present for r in att),'late':sum(r.is_late for r in att),'justified':sum(r.is_justified for r in att),'needs_review':sum(r.review==AttendanceReview.NEEDS_REVIEW for r in att),'absence_requests_pending':sum(x.is_pending for x in absences),'announcements_active':sum(x.state in ACTIVE_ANNOUNCEMENT_STATES for x in anns),'calendar_upcoming':sum(x.is_upcoming(self.now) for x in events)}

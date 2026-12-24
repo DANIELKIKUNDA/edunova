@@ -64,3 +64,10 @@ def test_rights_gates():
     assert gates(RightsStatus.UNKNOWN) == (False, False)
     assert gates(RightsStatus.INTERNAL_ONLY) == (True, False)
     assert gates(RightsStatus.PUBLIC_DOMAIN) == (True, True)
+
+
+def test_an_owner_may_act_in_every_editorial_role():
+    from app.modules.editorial.domain.model import EditorialMember, EditorialRole
+    assert EditorialMember('a', EditorialRole.OWNER).may_act_as(EditorialRole.PUBLISHER)
+    assert EditorialMember('a', EditorialRole.EDITOR).may_act_as(EditorialRole.EDITOR)
+    assert not EditorialMember('a', EditorialRole.EDITOR).may_act_as(EditorialRole.REVIEWER)

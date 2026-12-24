@@ -1,4 +1,5 @@
 """Service desk rules that concern other people or the queue."""
+from app.modules.service_desk.domain.model import RequestState
 
 
 def ensure_valid_assignee(member, staff_roles):
@@ -17,3 +18,8 @@ STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_
 
 def is_staff(role) -> bool:
     return role in STAFF_ROLES
+
+
+def only_requester_may_apply(target) -> bool:
+    """A cancellation belongs to the requester; every other move belongs to the staff."""
+    return target == RequestState.CANCELLED

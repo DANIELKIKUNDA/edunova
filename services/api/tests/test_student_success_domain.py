@@ -43,3 +43,9 @@ def test_a_plan_improves_from_five_attendance_points():
     assert reassessment_outcome([], [], 0, 0, None) == "insufficient"
     assert reassessment_outcome(previous, [], 0, 3, 65.0) == "improved"
     assert reassessment_outcome(previous, [], 0, 3, 64.9) == "stable"
+
+
+def test_only_closing_closes_a_case():
+    from app.modules.student_success.domain.model import closes_case
+
+    assert closes_case("closed") and not closes_case("resolved")

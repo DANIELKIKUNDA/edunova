@@ -52,3 +52,10 @@ def test_long_pages_are_cut_into_overlapping_segments():
 
     chunks = list(generate_baseline_assets([{"number": 1, "text": "a" * 1500}], {"rag_chunk"}))
     assert [len(c[2]["text"]) for c in chunks] == [1400, 300]
+
+
+def test_run_ready_for_review():
+    def run(state):
+        return FactoryRun("r", "d", None, "u", state, "p", "v", "s", "{}", "[]", NOW, NOW)
+
+    assert run(FactoryState.READY_FOR_REVIEW).is_ready_for_review and not run(FactoryState.QUEUED).is_ready_for_review

@@ -1,9 +1,9 @@
 """Read side of campus_services: never writes."""
 from urllib.parse import urlsplit
 from ipaddress import ip_address
-from app.modules.campus.application.contracts import MemberStatus
 from app.modules.campus_services.application.ports import CampusAccess
-from app.modules.campus_services.domain.policies import alumni_access_is_revoked, can_administer
+from app.modules.campus_services.domain.policies import (alumni_access_is_revoked, can_administer,
+    holds_active_membership, is_verified_alumni)
 
 
 class CampusAlumniQueries:
@@ -21,14 +21,14 @@ class CampusAlumniQueries:
     def _viewer(self, account, institution):
         self._check_tenant(institution)
         status = self.campus.member_status(institution, account)
-        if status == MemberStatus.ACTIVE:
+        if holds_active_membership(status):
             return
         if alumni_access_is_revoked(status):
             raise PermissionError('alumni_membership_revoked')
         # Previously verified alumni keep access to their alumni network after
         # academic membership has expired, but not to campus staff endpoints.
         p = self.repo.own(institution, account)
-        if not p or p['status'] != 'verified':
+        if not p or not is_verified_alumni(p['status']):
             raise PermissionError('alumni_verified_membership_required')
     def staff(self, account, institution):
         m = self.member(account, institution)
