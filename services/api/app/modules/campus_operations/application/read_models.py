@@ -18,3 +18,40 @@ class AttendanceRecordView:
     evidence: Any
     row_version: Any
     updated_at: Any
+
+
+@dataclass(frozen=True)
+class AttendanceSessionView:
+    id: Any
+    institution_id: Any
+    teaching_session_id: Any
+    offering_id: Any
+    state: Any
+    opens_at: Any
+    closes_at: Any
+    qr_epoch: Any
+    row_version: Any
+    created_by: Any
+    created_at: Any
+    updated_at: Any
+
+
+@dataclass(frozen=True)
+class CalendarEventView:
+    id: Any
+    institution_id: Any
+    offering_id: Any
+    cohort_id: Any
+    kind: Any
+    title: Any
+    details: Any
+    starts_at: Any
+    ends_at: Any
+    location: Any
+    state: Any
+    source_ref: Any
+    registration_capacity: Any
+    row_version: Any
+    created_by: Any
+    created_at: Any
+    updated_at: Any

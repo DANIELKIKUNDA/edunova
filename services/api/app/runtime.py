@@ -1,5 +1,13 @@
 from __future__ import annotations
 
+from app.modules.campus_operations.infrastructure.read_queries import SqlCalendarAdapter
+from app.modules.teaching.infrastructure.read_queries import SqlTeachingSessionReads, SqlTeachingReads
+from app.modules.campus.infrastructure.read_queries import SqlCampusReads, SqlCampusPlatformAdapter
+from app.modules.identity.infrastructure.read_queries import SqlAccountStatusReads
+from app.modules.service_desk.infrastructure.fulfilment import SqlRequestFulfilment
+from app.modules.student_records.infrastructure.registration_adapter import SqlCourseRegistrationAdapter
+from app.modules.assignments.infrastructure.read_queries import SqlAssignmentReads
+from app.modules.knowledge_graph.infrastructure.read_queries import SqlKnowledgeGraphReads
 from app.modules.academic_delivery.infrastructure.read_queries import SqlAcademicDeliveryReads
 from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
 from app.modules.assessment.infrastructure.read_queries import SqlAssessmentReads
@@ -211,7 +219,7 @@ class Runtime:
         self.gradebook_repo = SqlAlchemyGradebookRepository(self.sessions)
         self.gradebook_commands = GradebookCommands(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, self.sessions, _now, audit=self.audit)
         self.gradebook_queries = GradebookQueries(self.gradebook_repo, self.gradebook_commands.access)
-        self.campus_services_repo = SqlCampusServicesRepository(self.sessions)
+        self.campus_services_repo = SqlCampusServicesRepository(self.sessions, SqlCalendarAdapter(self.sessions), SqlTeachingSessionReads(self.sessions))
         self.campus_services = CampusServicesService(self.campus_services_repo, self.campus_access, _now, audit=self.audit)
         self.campus_alumni = CampusAlumniService(
             SqlCampusAlumniRepository(self.sessions), self.campus_access, _now, audit=self.audit)
@@ -225,13 +233,13 @@ class Runtime:
         if self.production_like and not proximity_secret:
             raise RuntimeError('ATTENDANCE_PROXIMITY_SECRET is mandatory in production')
         self.campus_operations = CampusOperationsService(self.campus_operations_repo, self.campus_access, self.teaching_repo, _now, audit=self.audit, secret=attendance_secret, proximity_secret=proximity_secret)
-        self.campus_event_registration_repo = SqlCampusEventRegistrationRepository(self.sessions)
+        self.campus_event_registration_repo = SqlCampusEventRegistrationRepository(self.sessions, SqlCalendarAdapter(self.sessions))
         self.campus_events = CampusEventRegistrationService(
             self.campus_event_registration_repo, self.campus_services,
             self.campus_operations, _now, audit=self.audit)
         self.campus_alerts = CampusAlertsService(
-            SqlCampusAlertsRepository(self.sessions), self.campus_services, _now)
-        self.institutional_analytics_repo = SqlAlchemyInstitutionalAnalyticsRepository(self.sessions)
+            SqlCampusAlertsRepository(self.sessions, SqlCalendarAdapter(self.sessions)), self.campus_services, _now)
+        self.institutional_analytics_repo = SqlAlchemyInstitutionalAnalyticsRepository(self.sessions, SqlCampusReads(self.sessions), SqlTeachingReads(self.sessions), SqlAssignmentReads(self.sessions), SqlGradebookReads(self.sessions), SqlAttendanceReads(self.sessions), SqlAssessmentReads(self.sessions), SqlKnowledgeGraphReads(self.sessions))
         self.institutional_analytics = InstitutionalAnalyticsService(self.institutional_analytics_repo, self.campus_access, self.teaching_repo, audit=self.audit)
         self.trust_governance_repo = SqlTrustGovernanceRepository(self.sessions)
         mfa_key = os.getenv('MFA_ENCRYPTION_KEY')
@@ -240,8 +248,8 @@ class Runtime:
         self.mfa_vault = MfaVault(mfa_key or 'development-mfa-key-change-me-32-characters')
         self.trust_governance = TrustGovernanceService(self.trust_governance_repo, _now, self.mfa_vault)
         self.platform_governance_repo = SqlPlatformGovernanceRepository(self.sessions)
-        self.platform_institution_controls = InstitutionControlRepository(self.sessions)
-        self.platform_central_operations = CentralOperationsRepository(self.sessions)
+        self.platform_institution_controls = InstitutionControlRepository(self.sessions, SqlCampusPlatformAdapter(self.sessions))
+        self.platform_central_operations = CentralOperationsRepository(self.sessions, SqlCampusPlatformAdapter(self.sessions), SqlAccountStatusReads())
         self.platform_governance_queries = PlatformGovernanceQueries(self.platform_governance_repo, _now, audit=self.audit)
         self.platform_governance_commands = PlatformGovernanceCommands(self.platform_governance_queries, self.sessions, self.platform_governance_repo, _now, audit=self.audit)
         platform_owner = os.getenv('PLATFORM_OWNER_ACCOUNT_ID')
@@ -439,7 +447,7 @@ class Runtime:
         self.admission_center = AdmissionCenterService(self.admission_review_repo, self.applications, self.campus, _now, audit=self.audit)
         self.admission_center.catalog = self.admissions_catalog_repo
         self.student_record_repo = SqlStudentRecordRepository(self.sessions)
-        self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions)
+        self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions, SqlCourseRegistrationAdapter(self.sessions))
         self.academic_delivery_queries = AcademicDeliveryQueries(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
         self.academic_delivery_commands = AcademicDeliveryCommands(self.academic_delivery_queries, self.sessions, self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
         self.placement_repo = SqlPlacementRepository(self.sessions)
@@ -456,7 +464,7 @@ class Runtime:
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
         self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo)
         self.service_desk_commands = ServiceDeskCommands(self.service_desk_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
-        self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)
+        self.official_document_repo = SqlOfficialDocumentRepository(self.sessions, SqlRequestFulfilment())
         self.jury_repo = SqlJuryRepository(self.sessions)
         self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)

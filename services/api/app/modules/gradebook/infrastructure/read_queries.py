@@ -34,3 +34,24 @@ class SqlGradebookReads:
             criteria.append(MarkRow.student_account_id.in_(accounts))
         with self.sessions() as s:
             return tuple(_view(GradeMarkView, row) for row in s.scalars(select(MarkRow).where(*criteria)).all())
+
+    def of_offerings(self, institution_id, offering_ids):
+        with self.sessions() as s:
+            rows = s.scalars(select(GradebookRow).where(
+                GradebookRow.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids))).all()
+            return tuple(_view(GradebookView, row) for row in rows)
+
+    def components_of(self, gradebook_id, institution_id=None):
+        criteria = [ComponentRow.gradebook_id == gradebook_id]
+        if institution_id is not None:
+            criteria.append(ComponentRow.institution_id == institution_id)
+        with self.sessions() as s:
+            return tuple(_view(GradeComponentView, row)
+                         for row in s.scalars(select(ComponentRow).where(*criteria)).all())
+
+    def validated_marks(self, gradebook_id, institution_id=None):
+        criteria = [MarkRow.gradebook_id == gradebook_id, MarkRow.state == 'validated']
+        if institution_id is not None:
+            criteria.append(MarkRow.institution_id == institution_id)
+        with self.sessions() as s:
+            return tuple(_view(GradeMarkView, row) for row in s.scalars(select(MarkRow).where(*criteria)).all())

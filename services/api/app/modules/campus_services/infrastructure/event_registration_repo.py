@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
-from app.modules.campus_operations.infrastructure.sqlalchemy_repo import CalendarEventRow
+from app.modules.campus_operations.application.read_ports import CalendarPort
 
 
 def _utc(value: datetime) -> datetime:
@@ -34,8 +34,9 @@ class CampusEventRegistrationRow(Base):
 
 
 class SqlCampusEventRegistrationRepository:
-    def __init__(self, sf):
+    def __init__(self, sf, calendar: CalendarPort):
         self.sf = sf
+        self.calendar = calendar
 
     @staticmethod
     def _serialize(row):
@@ -57,9 +58,7 @@ class SqlCampusEventRegistrationRepository:
         if not event_ids:
             return {}
         with self.sf() as session:
-            events = session.scalars(select(CalendarEventRow).where(
-                CalendarEventRow.institution_id == institution,
-                CalendarEventRow.id.in_(event_ids))).all()
+            events = self.calendar.by_ids(institution, event_ids)
             counts = dict(session.execute(select(
                 CampusEventRegistrationRow.event_id, func.count(CampusEventRegistrationRow.id))
                 .where(CampusEventRegistrationRow.institution_id == institution,
@@ -82,9 +81,7 @@ class SqlCampusEventRegistrationRepository:
 
     def configure(self, institution, event_id, expected_version, capacity, now):
         with self.sf.begin() as session:
-            row = session.scalar(select(CalendarEventRow).where(
-                CalendarEventRow.id == event_id,
-                CalendarEventRow.institution_id == institution).with_for_update())
+            row = self.calendar.event(session, institution, event_id, lock=True)
             if row is None:
                 raise ValueError('campus_event_not_found')
             if row.row_version != expected_version:
@@ -97,18 +94,13 @@ class SqlCampusEventRegistrationRepository:
                 CampusEventRegistrationRow.state == 'registered')) or 0
             if capacity < occupied:
                 raise ValueError('campus_event_capacity_conflict')
-            row.registration_capacity = capacity
-            row.row_version += 1
-            row.updated_at = now
-            session.flush()
+            version = self.calendar.set_registration_capacity(session, row.id, capacity, now)
             return {'event_id': row.id, 'registration_capacity': capacity,
-                    'row_version': row.row_version, 'registrations_count': occupied}
+                    'row_version': version, 'registrations_count': occupied}
 
     def join(self, institution, event_id, account, now, registration_id):
         with self.sf.begin() as session:
-            event = session.scalar(select(CalendarEventRow).where(
-                CalendarEventRow.id == event_id,
-                CalendarEventRow.institution_id == institution).with_for_update())
+            event = self.calendar.event(session, institution, event_id, lock=True)
             if (event is None or event.kind != 'event' or event.state != 'scheduled'
                     or _utc(event.starts_at) <= now or event.registration_capacity <= 0):
                 raise ValueError('campus_event_registration_unavailable')
@@ -139,9 +131,7 @@ class SqlCampusEventRegistrationRepository:
     def cancel(self, institution, event_id, account, expected_version, now):
         with self.sf.begin() as session:
             # Lock event before registration in the same order as join/configure.
-            event = session.scalar(select(CalendarEventRow).where(
-                CalendarEventRow.id == event_id,
-                CalendarEventRow.institution_id == institution).with_for_update())
+            event = self.calendar.event(session, institution, event_id, lock=True)
             if event is None:
                 raise ValueError('campus_event_not_found')
             row = session.scalar(select(CampusEventRegistrationRow).where(

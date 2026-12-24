@@ -22,6 +22,8 @@ from app.modules.identity.api.router import current_auth
 from app.main import app
 from app.runtime import runtime
 
+from split_services import campus_services_repo, event_registration_repo
+
 NOW = datetime(2026, 10, 23, 8, 30, tzinfo=UTC)
 
 class TenantCampus:
@@ -56,8 +58,8 @@ def campus_events():
     campus = TenantCampus()
     ops_repo = SqlAlchemyCampusOperationsRepository(sf)
     calendar = CampusOperationsService(ops_repo, CampusAccessQueries(campus), SimpleNamespace(), lambda: NOW)
-    campus_services = CampusServicesService(SqlCampusServicesRepository(sf), CampusAccessQueries(campus), lambda: NOW)
-    repo = SqlCampusEventRegistrationRepository(sf)
+    campus_services = CampusServicesService(campus_services_repo(sf), CampusAccessQueries(campus), lambda: NOW)
+    repo = event_registration_repo(sf)
     svc = CampusEventRegistrationService(repo, campus_services, calendar, lambda: NOW)
     yield svc, ops_repo, campus, sf
     engine.dispose()
