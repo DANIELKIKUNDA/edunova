@@ -1,8 +1,8 @@
 """Read side of campus_services: never writes."""
 from __future__ import annotations
 import uuid
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.queries import CampusServicesQueries
+from app.modules.campus_services.domain.policies import is_event_kind
 
 
 class CampusEventRegistrationQueries:
@@ -29,7 +29,7 @@ class CampusEventRegistrationQueries:
             'location': event.location, 'row_version': event.row_version,
             'cohort_id': event.cohort_id,
             **summaries.get(event.id, {})
-        } for event in events if event.kind.value == 'event']
+        } for event in events if is_event_kind(event.kind.value)]
     def my_registrations(self, account, institution):
         self.member(account, institution)
         return self.repo.list_for_account(institution, account)

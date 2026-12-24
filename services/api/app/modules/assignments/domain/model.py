@@ -23,6 +23,9 @@ def teaches_course(role,course_assignment):
  return bool(role=='teacher' and course_assignment and course_assignment.active)
 def is_learner(role):
  return role=='student'
+def is_offering_available(offering_state):
+ """Learners reach the work of a published course offering only (teaching's string value)."""
+ return offering_state=='published'
 def similarity_tokens(text):
  """Distinct words long enough to be meaningful."""
  return {z for z in ''.join(ch.lower() if ch.isalnum() else ' ' for ch in text).split() if len(z)>=MIN_SIMILARITY_WORD_CHARS}
@@ -50,6 +53,10 @@ class Assignment:
   return Assignment(id,institution_id,offering_id,title.strip(),instructions.strip(),AssignmentKind(kind),opens_at,due_at,closes_at,max_attempts,float(max_score),AssignmentState.DRAFT,1,created_by,now,now)
  @property
  def is_open_to_learners(self):return self.state in OPEN_STATES
+ @property
+ def is_in_grading(self):return self.state==AssignmentState.GRADING
+ @property
+ def has_published_results(self):return self.state==AssignmentState.RESULTS_PUBLISHED
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('assignment_concurrent_modification')
  def _moved_to(self,state,now):
@@ -110,12 +117,12 @@ class Assignment:
   return ReopenGrant(id,self.institution_id,self.id,student_account_id,group_key,until,reason.strip(),granted_by,now)
  def ensure_results_publishable(self,expected_version,submissions,grades):
   self.ensure_version(expected_version)
-  if self.state!=AssignmentState.GRADING:raise ValueError('assignment_results_require_grading')
+  if not self.is_in_grading:raise ValueError('assignment_results_require_grading')
   if not submissions:raise ValueError('assignment_results_no_submissions')
   if any(g is None or g.final_score is None for g in grades):raise ValueError('assignment_results_incomplete_grading')
  def ensure_results_retractable(self,expected_version,reason):
   self.ensure_version(expected_version)
-  if self.state!=AssignmentState.RESULTS_PUBLISHED or not reason.strip():raise ValueError('assignment_invalid_result_retraction')
+  if not self.has_published_results or not reason.strip():raise ValueError('assignment_invalid_result_retraction')
 @dataclass(frozen=True,slots=True)
 class RubricCriterion:
  id:str;institution_id:str;assignment_id:str;position:int;label:str;description:str;max_points:float;created_at:datetime
@@ -132,6 +139,8 @@ class Submission:
  @staticmethod
  def ensure_attachment_is_file(storage_key):
   if not storage_key:raise ValueError('assignment_attachment_not_a_file')
+ @property
+ def is_late(self):return self.state==SubmissionState.LATE
  def ensure_has_text_answer(self):
   if not self.text_content.strip():raise ValueError('assignment_ai_needs_text_answer')
  def graded(self,now):

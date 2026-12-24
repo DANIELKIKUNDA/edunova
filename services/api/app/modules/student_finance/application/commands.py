@@ -127,6 +127,6 @@ class StudentFinanceCommands:
  def create_payment_plan(self,a,i,student_id,registration_id,name,reason,lines):
   self._auth(a,i);self._student(i,student_id)
   ensure_payment_plan_request(self.repo.plan_for_registration(registration_id),reason,lines)
-  charges=[c for c in self.repo.charges(student_id) if c.registration_id==registration_id and c.state!=ChargeState.PAID]
+  charges=[c for c in self.repo.charges(student_id) if c.registration_id==registration_id and not c.is_fully_paid]
   normalized=schedule_installments(lines,charges,lambda:uuid4().hex)
   p=PaymentPlan(uuid4().hex,i,student_id,registration_id,name.strip(),a,reason.strip(),self.now());normalized=[replace(x,plan_id=p.id) for x in normalized];self.repo.add_plan(p,normalized);self._audit(a,'finance.payment_plan.created',p.id);return p,tuple(normalized)

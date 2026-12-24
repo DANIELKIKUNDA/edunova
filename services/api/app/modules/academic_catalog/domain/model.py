@@ -17,6 +17,8 @@ class CurriculumVersion:
   if not code or not title:raise ValueError('academic_catalog_identity_required')
   if any(x.version==version for x in existing):raise ValueError('academic_catalog_version_exists')
   return CurriculumVersion(id,institution_id,program_unit_id,code,title,version,CurriculumState.DRAFT,effective_academic_year_id,source_catalog_id,1,created_by,now,None,None)
+ @property
+ def is_published(self):return self.state==CurriculumState.PUBLISHED
  def ensure_current(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('academic_catalog_concurrent_modification')
  def ensure_draft(self):
@@ -29,7 +31,7 @@ class CurriculumVersion:
   if not report['publishable']:raise ValueError('academic_catalog_validation_failed')
   return replace(self,state=CurriculumState.PUBLISHED,row_version=self.row_version+1,published_at=now)
  def retire(self,now):
-  if self.state!=CurriculumState.PUBLISHED:raise ValueError('academic_catalog_not_published')
+  if not self.is_published:raise ValueError('academic_catalog_not_published')
   return replace(self,state=CurriculumState.RETIRED,row_version=self.row_version+1,retired_at=now)
 @dataclass(frozen=True,slots=True)
 class CurriculumCourse:

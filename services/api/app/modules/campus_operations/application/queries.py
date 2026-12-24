@@ -3,10 +3,9 @@ from __future__ import annotations
 import base64,hashlib,hmac,json,math,os,time,uuid
 from dataclasses import replace
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,is_teacher
 
 
 class CampusOperationsQueries:
@@ -21,7 +20,7 @@ class CampusOperationsQueries:
    students=list(self.campus.cohort_student_ids(off.cohort_id))
    teachers=[t.teacher_account_id for t in self.teaching.list_assignments(x.offering_id) if t.active]
    return tuple(students if x.audience in {'students','offering'} else teachers if x.audience=='teachers' else students+teachers)
-  members=self.campus.active_members(i);return tuple(m.account_id for m in members if (x.audience=='institution' or x.audience=='students' and m.role==MemberRole.STUDENT or x.audience=='teachers' and m.role==MemberRole.TEACHER))
+  members=self.campus.active_members(i);return tuple(m.account_id for m in members if institution_audience_includes(x.audience,m.role))
  def member(self,a,i):
   m=self.campus.active_member(i,a)
   if not m:raise PermissionError('campus_active_membership_required')
@@ -30,7 +29,7 @@ class CampusOperationsQueries:
   m=self.member(a,i)
   if can_administer(m.role):return m
   ta=self.teaching.assignment(offering,a)
-  if m.role!=MemberRole.TEACHER or not ta or not ta.active:raise PermissionError('attendance_teacher_required')
+  if not is_teacher(m.role) or not ta or not ta.active:raise PermissionError('attendance_teacher_required')
   return m
  def policy(self,i):return self.repo.policy(i) or AttendancePolicy.default(i,self.now())
  def session(self,i,sid):
@@ -70,8 +69,8 @@ class CampusOperationsQueries:
   x=self.session(i,sid);self.staff(a,i,x.offering_id);return self.repo.records(sid)
  def absence_requests(self,a,i):
   m=self.member(a,i);xs=self.repo.absences(i)
-  return tuple(x for x in xs if m.role!=MemberRole.STUDENT or x.student_account_id==a)
+  return tuple(x for x in xs if not is_student(m.role) or x.student_account_id==a)
  def calendar(self,a,i):
   m=self.member(a,i);xs=self.repo.events(i)
-  if m.role!=MemberRole.STUDENT:return xs
+  if not is_student(m.role):return xs
   cohorts=self.campus.enrolled_cohort_ids(i,a);return tuple(x for x in xs if x.cohort_id is None or x.cohort_id in cohorts)

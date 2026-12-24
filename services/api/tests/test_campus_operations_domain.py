@@ -91,3 +91,20 @@ def test_unconfigured_institution_gets_the_default_attendance_policy():
     from app.modules.campus_operations.domain.model import AttendancePolicy
     policy = AttendancePolicy.default('i', datetime(2026, 1, 1, tzinfo=UTC))
     assert (policy.qr_ttl_seconds, policy.radius_meters, policy.require_device_binding) == (15, 80, True)
+
+
+def test_who_a_notice_reaches():
+    from app.modules.campus_operations.domain.policies import audience_admits, institution_audience_includes
+    assert audience_admits('institution', 'admin') and audience_admits('students', 'student')
+    assert not audience_admits('students', 'teacher') and not audience_admits('teachers', 'student')
+    assert institution_audience_includes('teachers', 'teacher')
+    assert not institution_audience_includes('offering', 'student')
+
+
+def test_upcoming_event_reads_the_clock_only_when_scheduled():
+    from app.modules.campus_operations.domain.model import CalendarEvent, CalendarEventState
+    now = datetime(2026, 10, 8, tzinfo=UTC)
+    def event(state):
+        return CalendarEvent('e', 'i', None, None, 'event', 't', '', now, now, None, state, None, 1, 'a', now, now)
+    assert event(CalendarEventState.SCHEDULED).is_upcoming(lambda: now)
+    assert not event(CalendarEventState.CANCELLED).is_upcoming(lambda: pytest.fail('clock read'))

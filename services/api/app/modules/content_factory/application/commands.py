@@ -29,7 +29,7 @@ class ContentFactoryCommands:
         now=self.now(); run=FactoryRun(str(uuid4()),document_id,result.editorial_item_id,actor_id,FactoryState.QUEUED,self.PIPELINE,self.PROMPT,result.artifact_sha256,context,assets_json,now,now,max_attempts=self.max_attempts); self.repo.save_run(run); self._audit(actor_id,'content_factory.run.created',run.id,{'document_id':document_id,'assets':assets}); return run
     def process(self,actor_id,run_id):
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
-        if run.state==FactoryState.READY_FOR_REVIEW:return run
+        if run.is_ready_for_review:return run
         run=run.claimed(actor_id,self.now(),self.lease_seconds); self.repo.save_run(run)  # committed first: the claim survives a failure
         try:
             result=self.ingestion_repo.get_result_for_document(run.ingestion_document_id); raw=json.loads(self.storage.read(result.artifact_key).decode('utf-8')); pages=raw.get('pages') or []

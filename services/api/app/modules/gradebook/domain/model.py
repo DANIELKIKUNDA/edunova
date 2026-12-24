@@ -19,6 +19,8 @@ class Gradebook:
  @staticmethod
  def ensure_none_for_offering(existing):
   if existing:raise ValueError('gradebook_already_exists')
+ @property
+ def is_published(self):return self.state==GradebookState.PUBLISHED
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('gradebook_concurrent_modification')
  def _moved_to(self,state,now):

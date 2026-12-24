@@ -66,6 +66,18 @@ class PlatformMembership:
         return replace(self, active=False, row_version=self.row_version + 1, updated_at=now)
 
 
+def ensure_may_grant_role(actor_role: PlatformRole, role: PlatformRole) -> None:
+    """Only an owner makes another owner."""
+    if role == PlatformRole.OWNER and actor_role != PlatformRole.OWNER:
+        raise PermissionError('owner_role_requires_owner')
+
+
+def ensure_may_change_membership(actor_role: PlatformRole, current: 'PlatformMembership | None') -> None:
+    """An owner membership is changed by an owner only."""
+    if current and current.role == PlatformRole.OWNER and actor_role != PlatformRole.OWNER:
+        raise PermissionError('owner_membership_requires_owner')
+
+
 # Central operations ------------------------------------------------------------
 
 # The only institution roles the platform may grant, change or revoke.

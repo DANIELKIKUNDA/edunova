@@ -73,3 +73,18 @@ def test_batch_settles_only_when_no_job_remains():
     assert settled_batch_state([done], lambda: ()) == BatchState.COMPLETED
     rejected = SimpleNamespace(state=DocumentState.REJECTED)
     assert settled_batch_state([done], lambda: (rejected,)) == BatchState.COMPLETED_WITH_ERRORS
+
+
+def test_owner_may_always_act_in_ingestion():
+    from app.modules.ingestion.domain.policies import may_act_in_ingestion
+
+    assert may_act_in_ingestion("owner", ("editor",)) and may_act_in_ingestion("editor", ("editor",))
+    assert not may_act_in_ingestion("reviewer", ("editor",))
+
+
+def test_job_state_predicates():
+    from dataclasses import replace
+
+    assert replace(job(1), state=JobState.RETRY).awaits_retry
+    assert replace(job(1), state=JobState.SUCCEEDED).is_succeeded
+    assert replace(job(1), state=JobState.DEAD_LETTER).is_dead_lettered

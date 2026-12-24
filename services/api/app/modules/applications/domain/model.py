@@ -47,6 +47,10 @@ class CandidateApplication:
                    profile.get('country_code'), profile.get('phone_number'), profile.get('email'),
                    1, now, now)
 
+    @property
+    def is_submitted(self):
+        return self.state == ApplicationState.SUBMITTED
+
     def ensure_editable(self):
         if self.state != ApplicationState.DRAFT:
             raise ValueError('application_not_editable')
@@ -86,6 +90,12 @@ class CandidateApplication:
 class ApplicationDocument:
     id:str; application_id:str; requirement_code:str; original_name:str; content_type:str; size_bytes:int
     sha256:str; storage_key:str; state:DocumentState; created_at:datetime; replaced_by:str|None=None
+
+    @property
+    def is_uploaded(self):
+        """Only an uploaded document is part of the file; replaced or deleted ones are not."""
+        return self.state == DocumentState.UPLOADED
+
 @dataclass(frozen=True)
 class UploadSession:
     id:str; application_id:str; requirement_code:str; original_name:str; content_type:str; total_bytes:int; total_chunks:int; expected_sha256:str|None; created_at:datetime; expires_at:datetime; completed_at:datetime|None=None

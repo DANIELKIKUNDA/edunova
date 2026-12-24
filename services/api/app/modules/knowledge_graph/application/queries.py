@@ -14,7 +14,7 @@ class KnowledgeGraphQueries:
  def prerequisites(self,tenant,concept_id,max_depth=DEFAULT_WALK_DEPTH):return self._walk(tenant,concept_id,max_depth,reverse=True)
  def dependents(self,tenant,concept_id,max_depth=DEFAULT_WALK_DEPTH):return self._walk(tenant,concept_id,max_depth,reverse=False)
  def _walk(self,tenant,start,max_depth,reverse):
-  rels=[r for r in self.repo.relations(tenant) if r.state==GovernanceState.PUBLISHED and r.kind in DEPENDENCY_KINDS];q=[(start,(),(),0)];seen={start};out=[]
+  rels=[r for r in self.repo.relations(tenant) if r.is_published and r.kind in DEPENDENCY_KINDS];q=[(start,(),(),0)];seen={start};out=[]
   while q:
    cur,np,rp,d=q.pop(0)
    if d>=max_depth:continue
@@ -33,7 +33,7 @@ class KnowledgeGraphQueries:
  def learning_sequence(self,tenant,concept_id):
   deps=list(self.prerequisites(tenant,concept_id,MAX_WALK_DEPTH));deps.sort(key=lambda x:-x.distance);return tuple([x.concept_id for x in deps]+[concept_id])
  def graph_health(self,tenant):
-  ns=self.repo.nodes(tenant);rs=self.repo.relations(tenant);published=[r for r in rs if r.state==GovernanceState.PUBLISHED];candidates=[r for r in rs if r.state==GovernanceState.CANDIDATE]
+  ns=self.repo.nodes(tenant);rs=self.repo.relations(tenant);published=[r for r in rs if r.is_published];candidates=[r for r in rs if r.is_candidate]
   orphan=[n.id for n in ns if n.kind in LINKABLE_NODE_KINDS and not any(r.source_id==n.id or r.target_id==n.id for r in published)]
   return {'nodes':len(ns),'relations':len(rs),'published_relations':len(published),'candidate_relations':len(candidates),'orphan_concepts':orphan,'review_backlog':sum(1 for c in self.repo.all_candidates(tenant) if c.state in PENDING_REVIEW_STATES)}
  def prerequisite_plan(self,tenant,concept_id,mastery):

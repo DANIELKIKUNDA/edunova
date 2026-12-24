@@ -1,6 +1,5 @@
 """Read side of official documents: never writes."""
 import hashlib
-from app.modules.official_documents.domain.model import DocumentState
 from app.modules.official_documents.domain.policies import could_be_verification_token
 from app.modules.official_documents.application.ports import CampusAccess
 from app.modules.service_desk.application.access import STAFF
@@ -28,4 +27,4 @@ class OfficialDocumentQueries:
   if not could_be_verification_token(token):return {'valid':False,'status':'unknown'}
   doc=self.repo.by_token_hash(hashlib.sha256(token.encode()).hexdigest())
   if not doc:return {'valid':False,'status':'unknown'}
-  return {'valid':doc.state==DocumentState.ISSUED,'status':doc.state.value,'serial_number':doc.serial_number,'document_type':doc.kind,'sha256':doc.sha256_hex,'issued_at':doc.issued_at.isoformat(),'replaces_document_id':doc.replaces_document_id,'issuer_name':doc.issuer_name,'issuer_legal_name':doc.issuer_legal_name,'issuer_country_code':doc.issuer_country_code,'template_version':doc.template_version}
+  return {'valid':doc.is_issued,'status':doc.state.value,'serial_number':doc.serial_number,'document_type':doc.kind,'sha256':doc.sha256_hex,'issued_at':doc.issued_at.isoformat(),'replaces_document_id':doc.replaces_document_id,'issuer_name':doc.issuer_name,'issuer_legal_name':doc.issuer_legal_name,'issuer_country_code':doc.issuer_country_code,'template_version':doc.template_version}

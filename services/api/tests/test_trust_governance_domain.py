@@ -21,3 +21,11 @@ from app.modules.trust_governance.domain.model import RETENTION_GOVERNOR_ROLES, 
 def test_personal_space_and_retention_governors():
     assert is_personal_only('personal_note') and not is_personal_only('grade')
     assert RETENTION_GOVERNOR_ROLES == {'owner', 'rector', 'admin'}
+
+
+def test_a_withdrawn_consent_is_not_granted():
+    from datetime import datetime
+    from app.modules.trust_governance.domain.model import ConsentRecord
+    args = ('c', 'a', 'external_ai', 'v1')
+    assert ConsentRecord.record(*args, True, datetime(2026, 1, 1), 'user').is_granted
+    assert not ConsentRecord.record(*args, False, datetime(2026, 1, 1), 'user').is_granted

@@ -25,7 +25,7 @@ class DeliveryQueries:
         if not self.token_verifier.verify_delivery_token(account_id=account_id, resource_id=resource.id, token=token):
             raise DeliveryError("delivery_token_invalid_or_expired")
         course = self.library_repository.get_course_for_version(resource.version_id)
-        if course is None or course.publication_state.value != "published":
+        if course is None or not course.is_published:
             raise DeliveryError("delivery_course_not_published")
         if (course.premium_required or resource.premium_required) and not self.library_access.is_premium(account_id):
             raise DeliveryError("delivery_premium_required")

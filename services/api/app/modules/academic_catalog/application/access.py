@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from app.modules.academic_catalog.application.contracts import CourseRef, CurriculumRef
-from app.modules.academic_catalog.domain.model import CurriculumState
 
 
 class AcademicCatalogQueries:
@@ -14,7 +13,7 @@ class AcademicCatalogQueries:
         if not x:
             return None
         return CurriculumRef(x.id, x.program_unit_id, x.effective_academic_year_id,
-                             x.state == CurriculumState.PUBLISHED, x.code, x.title, x.version)
+                             x.is_published, x.code, x.title, x.version)
 
     def cohort_curriculum_id(self, institution_id: str, cohort_id: str) -> str | None:
         binding = self.repository.binding_for_cohort(institution_id, cohort_id)

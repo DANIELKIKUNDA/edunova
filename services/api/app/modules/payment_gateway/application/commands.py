@@ -35,7 +35,7 @@ class PaymentGatewayCommands:
   # SQL repositories settle the callback and its finance receipt in one transaction.
   finance_repo=getattr(self.finance,'repo',None)
   if callable(getattr(type(self.repo),'settle_callback_atomic',None)) and callable(getattr(type(finance_repo),'post_payment_atomic',None)):
-   result=self.repo.settle_callback_atomic(provider,event_id,intent_id,status,provider_reference,sha256(raw).hexdigest(),str(payload.get('failure_code') or 'provider_failed') if status=='failed' else None,finance_repo,self.now())
+   result=self.repo.settle_callback_atomic(provider,event_id,intent_id,status,provider_reference,sha256(raw).hexdigest(),str(payload.get('failure_code') or 'provider_failed') if PaymentIntent.reports_failure(status) else None,finance_repo,self.now())
    self._audit('provider:'+provider,'payment.'+result.status.value,result.id)
    return result
   old_event=self.repo.event(provider,event_id)
@@ -47,7 +47,7 @@ class PaymentGatewayCommands:
   if callback_already_settled(x,status):return x
   self.repo.add_event(ProviderEvent(uuid4().hex,provider,event_id,intent_id,provider_reference,status,sha256(raw).hexdigest(),self.now(),False))
   now=self.now();self.repo.add_attempt(PaymentAttempt(uuid4().hex,x.id,provider,'callback',self.repo.next_attempt_no(x.id),status,str(provider_reference or ''),now))
-  if status=='succeeded':
+  if PaymentIntent.reports_success(status):
    # Provider success is the only event allowed to create a finance receipt.
    receipt=self.finance.payment('provider:'+provider,x.institution_id,x.student_id,x.amount_minor,x.currency,'mobile_money',x.finance_reference(provider_reference),'provider:'+provider,internal=True)
    x=x.succeeded(provider_reference,receipt.id,now)

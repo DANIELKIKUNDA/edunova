@@ -21,3 +21,8 @@ def ensure_can_assign_role(actor_role, target_role) -> None:
     if actor_role == CampusRole.FACULTY_ADMIN and target_role in {CampusRole.TEACHER, CampusRole.STUDENT}:
         return
     raise PermissionError('campus_role_escalation_forbidden')
+
+
+def is_limited_to_own_units(role) -> bool:
+    """A faculty administrator only acts inside the unit they manage."""
+    return role == CampusRole.FACULTY_ADMIN

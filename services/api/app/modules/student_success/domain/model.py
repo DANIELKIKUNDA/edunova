@@ -5,6 +5,9 @@ CATEGORIES={'academic','attendance','engagement','wellbeing','other'}
 SEVERITIES={'low','medium','high'}
 TRANSITIONS={'open':{'in_progress','closed'},'in_progress':{'resolved','closed'},'resolved':{'closed','in_progress'},'closed':set()}
 
+def closes_case(state):
+ return state=='closed'
+
 def follow_up_note(note):
  """Every decision on a case is justified by a note."""
  if not 5<=len(note.strip())<=2000:raise ValueError('success_note_required')
@@ -43,7 +46,7 @@ class SuccessCase:
  def ensure_can_move_to(self,state):
   if state not in TRANSITIONS[self.state]:raise ValueError('success_invalid_transition')
  def ensure_closure_allowed(self,state,active_plan):
-  if state=='closed' and active_plan:raise ValueError('success_active_plan_blocks_case_closure')
+  if closes_case(state) and active_plan:raise ValueError('success_active_plan_blocks_case_closure')
  def moved_to(self,state,assigned_to,now):
   return replace(self,state=state,assigned_to=assigned_to if assigned_to is not None else self.assigned_to,version=self.version+1,updated_at=now)
  def ensure_accepts_plan(self,active_plan):

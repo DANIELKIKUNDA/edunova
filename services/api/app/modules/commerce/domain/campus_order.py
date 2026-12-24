@@ -31,6 +31,14 @@ class CampusPaidOrder:
     status: str
     created_at: datetime
 
+    @property
+    def is_paid(self) -> bool:
+        return self.status == "succeeded"
+
+    @property
+    def is_pending(self) -> bool:
+        return self.status == "pending"
+
     @staticmethod
     def ensure_checkout_request(idempotency_key, phone_number) -> None:
         if (not isinstance(idempotency_key, str) or not IDEMPOTENCY_KEY_MIN_LENGTH <= len(idempotency_key) <= 128

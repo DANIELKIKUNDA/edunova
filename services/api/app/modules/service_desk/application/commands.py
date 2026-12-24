@@ -1,7 +1,7 @@
 """Write side of service desk: every method is one transaction."""
 from uuid import uuid4
 from app.modules.service_desk.domain.model import *
-from app.modules.service_desk.domain.policies import ensure_valid_assignee
+from app.modules.service_desk.domain.policies import ensure_valid_assignee,only_requester_may_apply
 from app.modules.service_desk.application.ports import CampusAccess
 from app.modules.service_desk.application.access import STAFF, require_staff
 from app.modules.service_desk.application.queries import ServiceDeskQueries
@@ -24,7 +24,7 @@ class ServiceDeskCommands:
   x=self.queries.get(a,i,rid);target=RequestState(state)
   x.ensure_version(expected_version)
   x.ensure_can_move_to(target)
-  if target==RequestState.CANCELLED:
+  if only_requester_may_apply(target):
    if a!=x.requester_account_id:raise PermissionError('service_request_student_cancel_only')
   else:self._staff(a,i)
   y=x.moved_to(target,note,self.now());t='state.'+target.value;e=self._event_obj(y,a,t,note.strip() or None);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,t);return y

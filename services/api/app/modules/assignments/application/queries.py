@@ -3,7 +3,6 @@ from app.modules.assignments.application.policy import AssignmentPolicy
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.assignments.application.ports import CampusAccess
-from app.modules.teaching.application.contracts import CourseState
 from app.modules.assignments.domain.model import *
 from app.shared.campus_files import content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 
@@ -25,7 +24,7 @@ class AssignmentQueries(AssignmentPolicy):
   m=self._member(a,i)
   if not is_learner(m.role):raise PermissionError('assignment_student_required')
   off=self.teaching_repo.offering(i,o)
-  if not off or off.state!=CourseState.PUBLISHED:raise PermissionError('assignment_offering_unavailable')
+  if not off or not is_offering_available(off.state):raise PermissionError('assignment_offering_unavailable')
   if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('assignment_not_enrolled')
   return off
  def student_assignments(self,a,i,offering_id):
@@ -34,7 +33,7 @@ class AssignmentQueries(AssignmentPolicy):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
   self.student_access(a,i,x.offering_id)
-  if x.state!=AssignmentState.RESULTS_PUBLISHED:raise PermissionError('assignment_results_not_published')
+  if not x.has_published_results:raise PermissionError('assignment_results_not_published')
   subs=self.repo.submissions_for_student(assignment_id,a)
   graded=[]
   for sub in subs:
@@ -78,7 +77,7 @@ class AssignmentQueries(AssignmentPolicy):
    grade=self.repo.grade_for_submission(last.id) if last else None
    if not last:status='not_submitted'
    elif grade and grade.final_score is not None:status='graded'
-   elif last.state==SubmissionState.LATE:status='late'
+   elif last.is_late:status='late'
    else:status='submitted'
    row=self._person(x.institution_id,stu)
    row|={'status':status,'attempts':len(own),'submission_id':last.id if last else None,'submitted_at':last.submitted_at if last else None,'proposed_score':grade.proposed_score if grade else None,'final_score':grade.final_score if grade else None,'proposal_source':grade.proposal_source if grade else None}
@@ -128,7 +127,7 @@ class AssignmentQueries(AssignmentPolicy):
    own=self.repo.submissions_for_student(x.id,a)
    last=own[-1] if own else None
    result=None
-   if x.state==AssignmentState.RESULTS_PUBLISHED and last:
+   if x.has_published_results and last:
     g=self.repo.grade_for_submission(last.id)
     if g and g.final_score is not None:result={'final_score':g.final_score,'max_score':x.max_score,'feedback':g.feedback}
    out.append({'assignment':x,'criteria':self.repo.criteria(x.id),'my_attempts':len(own),'my_last_submission':last,'my_attachments':self._attachments(last) if last else [],'can_submit':self.can_submit(x,a,len(own)),'result':result})

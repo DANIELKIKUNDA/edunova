@@ -66,3 +66,12 @@ def test_alerts_follow_their_windows():
     assert loan_alert_kind(NOW + timedelta(days=3), NOW) == 'library_due'
     assert loan_alert_kind(NOW + timedelta(days=4), NOW) is None
     assert event_is_soon(NOW + timedelta(hours=24), NOW) and not event_is_soon(NOW, NOW)
+
+
+def test_alumni_and_event_predicates():
+    from app.modules.campus_services.domain.policies import (holds_active_membership, is_cancelled_event,
+        is_event_kind, is_verified_alumni)
+    assert holds_active_membership('active') and not holds_active_membership('suspended')
+    assert is_verified_alumni('verified') and not is_verified_alumni('pending')
+    assert is_event_kind('event') and not is_event_kind('exam')
+    assert is_cancelled_event('cancelled') and not is_cancelled_event('scheduled')

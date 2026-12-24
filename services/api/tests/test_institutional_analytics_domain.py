@@ -55,3 +55,12 @@ def test_a_rate_under_its_floor_calls_for_review():
 def test_periods_need_five_disjoint_learners_each():
     assert period_comparison_is_safe(5, 5, 0)
     assert not period_comparison_is_safe(4, 5, 0) and not period_comparison_is_safe(5, 5, 1)
+
+
+def test_only_released_statuses_show_figures():
+    from app.modules.institutional_analytics.domain.governance import (
+        is_disclosure_eligible, is_metric_available, is_releasable_archive)
+    assert is_metric_available('available') and not is_metric_available('suppressed_small_population')
+    assert is_disclosure_eligible('eligible') and not is_disclosure_eligible('insufficient_population')
+    assert is_releasable_archive('governed_current_archive')
+    assert not is_releasable_archive('historical_temporal_suppressed')

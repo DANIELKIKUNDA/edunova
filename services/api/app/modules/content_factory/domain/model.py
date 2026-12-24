@@ -37,6 +37,10 @@ class FactoryRun:
         return self.state in PROCESSABLE_STATES and self.attempt<self.max_attempts
 
     @property
+    def is_ready_for_review(self):
+        return self.state==FactoryState.READY_FOR_REVIEW
+
+    @property
     def is_past_cancelling(self):
         return self.state in SETTLED_STATES
 

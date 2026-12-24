@@ -123,8 +123,17 @@ def ensure_teaching_session_unassigned(already_assigned: bool) -> None:
 
 # Events -----------------------------------------------------------------------
 
+def is_event_kind(kind) -> bool:
+    """Only calendar entries of kind event take registrations, not classes or exams."""
+    return kind == 'event'
+
+
+def is_cancelled_event(state) -> bool:
+    return state == 'cancelled'
+
+
 def _accepts_registrations(kind, state, starts_at, now) -> bool:
-    return kind == 'event' and state == 'scheduled' and starts_at > now
+    return is_event_kind(kind) and state == 'scheduled' and starts_at > now
 
 
 def event_registration_is_open(kind, state, starts_at, capacity, registered, now) -> bool:
@@ -159,7 +168,7 @@ def ensure_seat_left(registered: int, capacity: int) -> None:
 
 def event_raises_alerts(kind, state) -> bool:
     """A registrant is told about upcoming and cancelled events only."""
-    return kind == 'event' and state in ('scheduled', 'cancelled')
+    return is_event_kind(kind) and state in ('scheduled', 'cancelled')
 
 
 
@@ -239,7 +248,7 @@ def ensure_not_self_verification(profile_account_id, actor_id) -> None:
 
 def alumni_visibility_after_decision(visible: bool, decision: str) -> bool:
     """Only a verified profile may stay visible."""
-    return visible and decision == 'verified'
+    return visible and is_verified_alumni(decision)
 
 
 def alumni_opportunity(title, description, application_url) -> tuple[str, str, str]:
@@ -305,6 +314,14 @@ def is_read_only(role) -> bool:
     return role == 'auditor'
 
 
+def holds_active_membership(membership_status) -> bool:
+    return membership_status == 'active'
+
+
+def is_verified_alumni(profile_status) -> bool:
+    return profile_status == 'verified'
+
+
 def alumni_access_is_revoked(membership_status) -> bool:
     """An explicit revocation or suspension takes precedence over alumni status."""
     return membership_status in ('revoked', 'suspended')
@@ -317,6 +334,14 @@ CANCELLATION_ALERT_PERIOD = timedelta(days=7)
 EVENT_SOON_WINDOW = timedelta(hours=24)
 ALERT_LEVEL_RANK = {'urgent': 0, 'warning': 1, 'info': 2}
 ALERT_FEED_SIZE = 50
+
+
+def is_overdue_alert(kind) -> bool:
+    return kind == 'library_overdue'
+
+
+def is_due_soon_alert(kind) -> bool:
+    return kind == 'library_due'
 
 
 def loan_alert_kind(due_at, now) -> str | None:

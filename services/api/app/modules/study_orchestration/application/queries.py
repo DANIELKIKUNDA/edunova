@@ -14,4 +14,4 @@ class StudyPlannerQueries:
  def slots(self,p,d,busy):
   return free_slots(p,d,busy,ZoneInfo(p.timezone))
  def day(self,a,d):
-  p=self.repo.preferences(a);items=self.repo.items_for_day(a,d);return {'date':d,'items':items,'planned_minutes':sum(x.minutes for x in items if x.state==PlanItemState.PLANNED),'daily_limit_minutes':p.daily_limit_minutes}
+  p=self.repo.preferences(a);items=self.repo.items_for_day(a,d);return {'date':d,'items':items,'planned_minutes':sum(x.minutes for x in items if x.is_planned),'daily_limit_minutes':p.daily_limit_minutes}

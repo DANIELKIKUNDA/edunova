@@ -24,6 +24,10 @@ STANDARD_CHECKS=('source_traceability','structure_quality','rights_checked')
 class EditorialMember:
     account_id:str; role:EditorialRole; active:bool=True
 
+    def may_act_as(self, *roles):
+        """An owner may act in every editorial role."""
+        return self.role in roles or self.role == EditorialRole.OWNER
+
     @staticmethod
     def appoint(actor_id, account_id, role, active):
         """An owner cannot deactivate or demote their own account."""

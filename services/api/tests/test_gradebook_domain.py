@@ -87,3 +87,8 @@ def test_recorded_canonical_results_block_retraction():
 def test_teachers_are_not_academic_staff():
     from app.modules.gradebook.domain.policies import is_academic_staff
     assert is_academic_staff('academic_admin') and not is_academic_staff('teacher')
+
+
+def test_only_the_teacher_role_is_a_teacher():
+    from app.modules.gradebook.domain.policies import is_teacher
+    assert is_teacher('teacher') and not is_teacher('student')

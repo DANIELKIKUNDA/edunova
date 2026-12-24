@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from app.modules.admissions_center.application.contracts import AdmittedApplicant
-from app.modules.admissions_center.domain.model import ReviewState
 
 
 class AdmissionQueries:
@@ -14,7 +13,7 @@ class AdmissionQueries:
     def admitted_applicant(self, institution_id: str, review_id: str) -> AdmittedApplicant | None:
         """None unless this institution admitted the review."""
         review = self.reviews.get(review_id)
-        if not review or review.institution_id != institution_id or review.state != ReviewState.ADMITTED:
+        if not review or review.institution_id != institution_id or not review.is_admitted:
             return None
         app = self.applications.get(review.application_id)
         campaign = self.campaigns.campaign_any(app.campaign_id)

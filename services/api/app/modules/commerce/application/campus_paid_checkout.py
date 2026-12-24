@@ -14,7 +14,7 @@ from app.modules.commerce.domain.campus_order import (
 )
 from app.modules.commerce.domain.payment_policy import CHECKOUT_LIFETIME, ensure_supported_provider
 from app.modules.commerce.domain.commercial import CampusLicense, LicenseState, license_is_frozen
-from app.modules.commerce.domain.model import Money, PaymentIntent, PaymentState
+from app.modules.commerce.domain.model import Money, PaymentIntent, PaymentState, is_reversal, is_success
 
 
 class CampusPaidCheckoutService:
@@ -76,19 +76,19 @@ class CampusPaidCheckoutService:
             ensure_campus_payment(payment)
             order = tx.lock_order_by_payment(payment.id)
             ensure_paid_amount_matches(order, payment, event.amount)
-            if order.status == "succeeded":
+            if order.is_paid:
                 return {"accepted": True, "payment_id": payment.id, "state": "succeeded",
                         "license_id": order.license_id, "duplicate": True}
-            if order.status != "pending" or payment.state not in UNSETTLED_PAYMENT_STATES:
+            if not order.is_pending or payment.state not in UNSETTLED_PAYMENT_STATES:
                 return {"accepted": True, "payment_id": payment.id, "state": order.status,
                         "license_id": None, "duplicate": True}
             now = self.now()
-            if event.state == PaymentState.SUCCEEDED:
+            if is_success(event.state):
                 self._grant(tx, order, payment, now)
             elif event.state in UNSUCCESSFUL_PAYMENT_STATES:
                 order.status = event.state.value
                 payment.state = event.state
-            elif event.state == PaymentState.REVERSED:
+            elif is_reversal(event.state):
                 order.status = "paid_review"
                 payment.state = PaymentState.REVERSED
             payment.updated_at = now

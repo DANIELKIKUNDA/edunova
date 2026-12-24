@@ -11,7 +11,7 @@ def compute_result(gradebook, components, marks, student_account_id):
   score=0.0 if m.attendance==AttendanceOutcome.ABSENT else m.score
   if score is None:complete=False;parts.append(f'{c.title}:pending');continue
   pct=score/c.max_score*100;total+=pct*c.weight_percent/100;parts.append(f'{c.title}:{score}/{c.max_score}')
- return AcademicResult(g.id,stu,round(total,2),bool(complete and total>=g.pass_percent),complete,tuple(parts),g.state==GradebookState.PUBLISHED)
+ return AcademicResult(g.id,stu,round(total,2),bool(complete and total>=g.pass_percent),complete,tuple(parts),g.is_published)
 
 
 def ensure_assignment_results_published(assignment):
@@ -28,3 +28,7 @@ ACADEMIC_STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 def is_academic_staff(role):
     return role in ACADEMIC_STAFF_ROLES
+
+
+def is_teacher(role):
+    return role == 'teacher'

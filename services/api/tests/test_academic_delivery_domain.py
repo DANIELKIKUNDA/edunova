@@ -31,3 +31,9 @@ def test_a_failed_course_stays_assessable():
     ensure_course_is_active('failed')
     with pytest.raises(PermissionError, match='academic_delivery_course_not_active'):
         ensure_course_is_active('validated')
+
+
+def test_eligibility_states():
+    from app.modules.academic_delivery.domain.policies import is_active_student, is_current_registration
+    assert is_active_student('active') and not is_active_student('suspended')
+    assert is_current_registration('enrolled') and not is_current_registration('completed')

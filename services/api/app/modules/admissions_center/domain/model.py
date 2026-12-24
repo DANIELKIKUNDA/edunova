@@ -7,12 +7,19 @@ class DocumentReviewState(StrEnum): PENDING='pending'; ACCEPTED='accepted'; REJE
 # A review in one of these states needs nothing more.
 CLOSED_REVIEW_STATES=frozenset({ReviewState.ADMITTED,ReviewState.REFUSED,ReviewState.WITHDRAWN})
 RECOMMENDATIONS=('admit','refuse','waitlist','abstain')
+def is_admission(decision):
+ """An admission takes a seat; an unknown decision is refused here."""
+ return ReviewState(decision)==ReviewState.ADMITTED
 @dataclass(frozen=True)
 class AdmissionReview:
  id:str; application_id:str; institution_id:str; state:ReviewState; assigned_to:str|None; decision_reason:str|None; row_version:int; created_at:datetime; updated_at:datetime; decided_at:datetime|None=None
 
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('admission_review_concurrent_modification')
+ @property
+ def is_admitted(self):return self.state==ReviewState.ADMITTED
+ @property
+ def requires_correction(self):return self.state==ReviewState.CORRECTION_REQUIRED
  def awaits_assignment(self):
   return not self.assigned_to and self.state not in CLOSED_REVIEW_STATES
  def _moved(self,now,**changes):

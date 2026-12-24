@@ -115,6 +115,10 @@ class ConversationTurn:
         if len(self.text) > MAX_TURN_CHARS:
             raise ValueError("conversation_turn_too_long")
 
+    @property
+    def is_from_student(self) -> bool:
+        return self.role == "user"
+
 
 @dataclass(frozen=True, slots=True)
 class AssistantRequest:

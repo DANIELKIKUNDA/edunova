@@ -12,6 +12,7 @@ from ..domain.model import (
     DEFAULT_PENDING_SLA_MINUTES, BatchMetrics, BatchState, DocumentState, JobState,
     age_seconds, pending_sla_breached, success_rate, throughput_per_hour,
 )
+from ..domain.policies import may_act_in_ingestion
 
 
 class IngestionQueries:
@@ -26,7 +27,7 @@ class IngestionQueries:
 
     def member(self, actor_id: str, *roles: EditorialRole):
         m = self.editorial.member(actor_id)
-        if roles and m.role not in roles and m.role != EditorialRole.OWNER:
+        if roles and not may_act_in_ingestion(m.role, roles):
             raise PermissionError("ingestion_role_required")
         return m
 
@@ -71,7 +72,7 @@ class IngestionQueries:
             for j in jobs:
                 if j.is_unfinished:
                     backlog+=1; oldest=j.created_at if oldest is None or j.created_at<oldest else oldest
-                if j.state==JobState.DEAD_LETTER: dead+=1
+                if j.is_dead_lettered: dead+=1
         age=age_seconds(oldest,self.now)
         return {"batches":len(batches),"states":states,"backlog_jobs":backlog,"dead_letter_jobs":dead,"oldest_pending_seconds":age,"sla_breached":pending_sla_breached(age,self.sla_pending_minutes)}
 
@@ -82,7 +83,7 @@ class IngestionQueries:
         pending=[j for j in jobs if j.is_unfinished]
         oldest=min((j.created_at for j in pending),default=None)
         oldest_seconds=age_seconds(oldest,lambda:now)
-        completed=[j for j in jobs if j.state==JobState.SUCCEEDED and j.completed_at]
+        completed=[j for j in jobs if j.is_succeeded and j.completed_at]
         throughput=throughput_per_hour(completed)
         succeeded_rate=success_rate(counts[DocumentState.SUCCEEDED],counts[DocumentState.DEAD_LETTER])
         warnings=[]

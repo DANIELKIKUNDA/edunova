@@ -29,3 +29,13 @@ def test_window_weekend_and_horizon():
     assert free_slots(preferences, date(2026, 12, 24), (), UTC) == [
         (datetime(2026, 12, 24, 20, tzinfo=UTC), datetime(2026, 12, 25, tzinfo=UTC))]
     assert (replan_horizon(0), replan_horizon(30)) == (1, 14)
+
+
+def test_only_planned_items_count_as_planned():
+    from datetime import date
+    from app.modules.study_orchestration.domain.model import PlanItemState, PlanSource, StudyPlanItem
+
+    def item(state):
+        return StudyPlanItem("i", "a", date(2026, 1, 5), NOW, NOW, "c", None, "x", "l", PlanSource.MANUAL, 1, "r", "o", state)
+
+    assert item(PlanItemState.PLANNED).is_planned and not item(PlanItemState.DONE).is_planned

@@ -45,3 +45,13 @@ from app.modules.platform_governance.domain.model import INSTITUTION_CONTROL_STA
 
 def test_archiving_is_not_an_institution_control():
     assert set(INSTITUTION_STATES) - set(INSTITUTION_CONTROL_STATES) == {'archived'}
+
+
+def test_only_an_owner_touches_owner_memberships():
+    from app.modules.platform_governance.domain.model import ensure_may_change_membership, ensure_may_grant_role
+    ensure_may_grant_role(PlatformRole.OWNER, PlatformRole.OWNER)
+    ensure_may_change_membership(PlatformRole.PLATFORM_ADMIN, None)
+    with pytest.raises(PermissionError, match='owner_role_requires_owner'):
+        ensure_may_grant_role(PlatformRole.PLATFORM_ADMIN, PlatformRole.OWNER)
+    with pytest.raises(PermissionError, match='owner_membership_requires_owner'):
+        ensure_may_change_membership(PlatformRole.PLATFORM_ADMIN, owner())

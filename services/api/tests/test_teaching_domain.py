@@ -44,3 +44,17 @@ def test_course_completion_is_a_rounded_percentage():
     from app.modules.teaching.domain.policies import can_administer, completion_percent
     assert completion_percent(2, 3) == 67 and completion_percent(0, 0) == 0
     assert can_administer('faculty_admin') and not can_administer('teacher')
+
+
+def test_an_unpublished_resource_is_only_visible_to_its_creator():
+    from app.modules.teaching.domain.model import CourseResource, ResourceState
+    def resource(state):
+        return CourseResource('r', 'i', 'o', 't', 'file', 'u', None, state, 1, 'author', NOW, NOW)
+    assert resource(ResourceState.DRAFT).is_visible_to('author')
+    assert not resource(ResourceState.DRAFT).is_visible_to('other')
+    assert resource(ResourceState.PUBLISHED).is_visible_to('other')
+
+
+def test_only_faculty_administrators_are_limited_to_their_units():
+    from app.modules.teaching.domain.policies import is_limited_to_own_units
+    assert is_limited_to_own_units('faculty_admin') and not is_limited_to_own_units('admin')

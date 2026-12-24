@@ -69,3 +69,20 @@ def test_idempotency_key_needs_eight_characters():
     from app.modules.commerce.domain.payment_policy import has_usable_idempotency_key
     assert has_usable_idempotency_key('12345678')
     assert not has_usable_idempotency_key('1234567') and not has_usable_idempotency_key(None)
+
+
+def test_provider_states_product_kinds_order_states_and_seats():
+    from types import SimpleNamespace
+    from app.modules.commerce.domain.combined_access import holds_campus_seat
+    from app.modules.commerce.domain.model import (
+        Money, PaymentState, Plan, is_cancellation, is_expiry, is_failure, is_reversal, is_success)
+    for decide, state in ((is_success, PaymentState.SUCCEEDED), (is_reversal, PaymentState.REVERSED),
+                          (is_failure, PaymentState.FAILED), (is_cancellation, PaymentState.CANCELED),
+                          (is_expiry, PaymentState.EXPIRED)):
+        assert [s for s in PaymentState if decide(s)] == [state]
+    plan = Plan("p", "P", Money(1))
+    assert plan.is_subscription and not plan.is_ai_pack
+    assert Plan("a", "A", Money(1), kind="ai_pack", duration_days=0).is_ai_pack
+    assert CampusPaidOrder.is_paid.fget(SimpleNamespace(status="succeeded"))
+    assert not CampusPaidOrder.is_pending.fget(SimpleNamespace(status="paid_review"))
+    assert holds_campus_seat("student") and not holds_campus_seat("teacher")

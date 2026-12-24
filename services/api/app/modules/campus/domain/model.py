@@ -10,6 +10,12 @@ class MembershipState(StrEnum): INVITED='invited'; ACTIVE='active'; SUSPENDED='s
 class UnitKind(StrEnum): CAMPUS='campus'; FACULTY='faculty'; DEPARTMENT='department'; PROGRAM='program'
 class PeriodKind(StrEnum): ACADEMIC_YEAR='academic_year'; SEMESTER='semester'; TERM='term'
 
+def is_active_institution(state) -> bool:
+    return state==InstitutionState.ACTIVE
+
+def is_active_membership(state) -> bool:
+    return state==MembershipState.ACTIVE
+
 @dataclass(frozen=True,slots=True)
 class Institution:
     id:str; slug:str; name:str; legal_name:str; country_code:str; city:str|None; logo_url:str|None; state:InstitutionState; row_version:int; created_by:str; created_at:datetime; updated_at:datetime
@@ -73,20 +79,23 @@ class Membership:
 
     @staticmethod
     def ensure_not_already_active(existing):
-        if existing and existing.state==MembershipState.ACTIVE:raise ValueError('campus_member_already_active')
+        if existing and is_active_membership(existing.state):raise ValueError('campus_member_already_active')
 
     @staticmethod
     def ensure_can_become_student(existing):
-        if existing and existing.state==MembershipState.ACTIVE and existing.role!=CampusRole.STUDENT:
+        if existing and is_active_membership(existing.state) and existing.role!=CampusRole.STUDENT:
             raise ValueError('student_account_has_incompatible_campus_role')
 
     @staticmethod
     def ensure_active_student(membership):
-        if not membership or membership.state!=MembershipState.ACTIVE or membership.role!=CampusRole.STUDENT:
+        if not membership or not is_active_membership(membership.state) or membership.role!=CampusRole.STUDENT:
             raise ValueError('campus_active_student_required')
 
     def _ensure_version(self,expected_version):
         if self.row_version!=expected_version:raise ValueError('campus_concurrent_modification')
+
+    @property
+    def is_pending_invitation(self):return self.state==MembershipState.INVITED
 
     def change_state(self,state,expected_version,now):
         if self.role==CampusRole.OWNER and state!=MembershipState.ACTIVE:raise ValueError('campus_owner_cannot_be_revoked')

@@ -63,3 +63,7 @@ REGISTRAR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 def can_manage_records(role):
     return role in REGISTRAR_ROLES
+
+
+def sees_only_own_dossier(role):
+    return role == 'student'

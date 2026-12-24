@@ -2,7 +2,7 @@
 from uuid import uuid4
 from hashlib import sha256
 import json
-from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment,follow_up_note
+from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment,follow_up_note,closes_case
 from app.modules.student_success.domain.policies import attendance_summary,can_supervise_actions,detect_signals,reassessment_outcome
 from app.modules.student_success.application.ports import CampusAccess
 from app.modules.student_success.application.queries import StudentSuccessQueries
@@ -24,7 +24,7 @@ class StudentSuccessCommands:
   self.queries._staff(a,i);c=self.queries.get(a,i,cid)
   c.ensure_version(expected_version)
   c.ensure_can_move_to(state)
-  c.ensure_closure_allowed(state,self.repo.active_plan(cid) if state=='closed' else None)
+  c.ensure_closure_allowed(state,self.repo.active_plan(cid) if closes_case(state) else None)
   note=follow_up_note(note)
   if assigned_to is not None:self.queries._staff(assigned_to,i)
   n=self.now();new=c.moved_to(state,assigned_to,n)

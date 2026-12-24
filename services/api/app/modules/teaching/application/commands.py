@@ -3,10 +3,9 @@ from __future__ import annotations
 from app.modules.teaching.application.policy import TeachingPolicy
 from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
-from app.modules.teaching.domain.policies import can_administer
+from app.modules.teaching.domain.policies import can_administer,is_limited_to_own_units,is_teacher
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 
 class TeachingCommands(TeachingPolicy):
@@ -26,7 +25,7 @@ class TeachingCommands(TeachingPolicy):
   if not self.repo.course(i,course_id):raise ValueError('teaching_course_not_found')
   c=self.campus.cohort(i,cohort_id);p=self.campus.period_exists(i,academic_period_id)
   CourseOffering.ensure_academic_scope(c,p)
-  if m.role==MemberRole.FACULTY_ADMIN and c.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
+  if is_limited_to_own_units(m.role) and c.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
   n=self.now();x=CourseOffering(uuid4().hex,i,course_id,cohort_id,academic_period_id,label.strip(),CourseState.DRAFT,1,n,n);self.repo.save_offering(x);self._audit(a,'teaching.offering.created','teaching_offering',x.id);return x
  @transactional
  def assign_teacher(self,a,i,offering_id,*,teacher_account_id,role=TeacherRole.LEAD):
@@ -34,7 +33,7 @@ class TeachingCommands(TeachingPolicy):
   if not can_administer(m.role):raise PermissionError('teaching_admin_required')
   o=self.repo.offering(i,offering_id);tm=self.campus.active_member(i,teacher_account_id)
   if not o:raise ValueError('teaching_offering_not_found')
-  if m.role==MemberRole.FACULTY_ADMIN:self.queries.scope_offering(m,i,offering_id)
+  if is_limited_to_own_units(m.role):self.queries.scope_offering(m,i,offering_id)
   TeacherAssignment.ensure_eligible_teacher(tm)
   old=self.repo.assignment(offering_id,teacher_account_id)
   if old and old.active:return old
@@ -83,10 +82,10 @@ class TeachingCommands(TeachingPolicy):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self.queries.member(a,i);self.queries.writable(i)
-  if not can_administer(m.role) and not (m.role==MemberRole.TEACHER and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).role==TeacherRole.LEAD):raise PermissionError('teaching_syllabus_approval_forbidden')
+  if not can_administer(m.role) and not (is_teacher(m.role) and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).is_lead):raise PermissionError('teaching_syllabus_approval_forbidden')
   y=sy.approve(expected_version,self.repo.list_topics(syllabus_id),a,self.now())
   for previous in self.repo.list_syllabi(sy.offering_id):
-   if previous.id!=sy.id and previous.state==SyllabusState.APPROVED:
+   if previous.id!=sy.id and previous.is_approved:
     superseded=previous.supersede(self.now());self.repo.save_syllabus(superseded,previous.row_version)
   self.repo.save_syllabus(y,sy.row_version);self._audit(a,'teaching.syllabus.approved','teaching_syllabus',sy.id);return y
  @transactional
@@ -126,7 +125,7 @@ class TeachingCommands(TeachingPolicy):
  def _announce_resource(self,x):
   if not self.notifier:return 0
   off=self.repo.offering(x.institution_id,x.offering_id)
-  if not off or off.state!=CourseState.PUBLISHED:return 0
+  if not off or not off.is_published:return 0
   students=list(self.campus.cohort_student_ids(off.cohort_id))
   return self.notifier.notify(students,title=f'Nouveau document : {x.title}',body=f'{off.label} : votre enseignant a partagé un document de cours.',dedupe_key=f'teaching_resource:{x.id}:published',deep_link=f'/campus/courses/{x.institution_id}/{x.offering_id}')
  @transactional

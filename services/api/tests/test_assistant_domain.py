@@ -55,3 +55,9 @@ def test_context_budget_and_medical_boundary():
     assert context_tokens_for(6000, 2000, 1100) == 1000
     assert looks_like_personal_medical_advice("J'ai   mal à la tête")
     assert exceeds_local_context_limit(40001) and not exceeds_local_context_limit(40000)
+
+
+def test_conversation_turn_knows_its_speaker():
+    from app.modules.assistant.domain.model import ConversationTurn
+
+    assert ConversationTurn("user", "q").is_from_student and not ConversationTurn("assistant", "r").is_from_student

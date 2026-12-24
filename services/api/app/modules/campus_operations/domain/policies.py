@@ -20,3 +20,24 @@ def can_publish(role) -> bool:
 
 def can_view_operations_dashboard(role) -> bool:
     return role in DASHBOARD_ROLES
+
+
+def is_student(role) -> bool:
+    return role == 'student'
+
+
+def is_teacher(role) -> bool:
+    return role == 'teacher'
+
+
+def audience_admits(audience, role) -> bool:
+    """A feed hides notices for students or for teachers from everyone else."""
+    if audience == 'students' and not is_student(role):
+        return False
+    return not (audience == 'teachers' and not is_teacher(role))
+
+
+def institution_audience_includes(audience, role) -> bool:
+    """Who is notified of a notice that is not attached to a course."""
+    return (audience == 'institution' or audience == 'students' and is_student(role)
+            or audience == 'teachers' and is_teacher(role))

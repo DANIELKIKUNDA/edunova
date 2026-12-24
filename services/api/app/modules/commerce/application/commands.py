@@ -24,6 +24,11 @@ from app.modules.commerce.domain.model import (
     PaymentState,
     Receipt,
     WebhookEvent,
+    is_cancellation,
+    is_expiry,
+    is_failure,
+    is_reversal,
+    is_success,
 )
 from app.modules.commerce.application.checkout_results import CheckoutResult
 from app.modules.commerce.domain.payment_policy import (CHECKOUT_LIFETIME,
@@ -109,7 +114,7 @@ class CommerceCommands:
         payment.ensure_amount_matches(event.amount)
 
         now = self.now()
-        if event.state == PaymentState.SUCCEEDED:
+        if is_success(event.state):
             plan = self.catalog.get(payment.plan_code)
             ensure_known_plan(plan)
             receipt = Receipt(
@@ -118,19 +123,19 @@ class CommerceCommands:
                 account_id=payment.account_id,
                 amount=payment.amount,
                 issued_at=now,
-                description=(f"EduNova {plan.name} — {plan.duration_days} jours" if plan.kind == "subscription" else f"EduNova {plan.name} — {plan.included_ai_credits} crédits IA"),
+                description=(f"EduNova {plan.name} — {plan.duration_days} jours" if plan.is_subscription else f"EduNova {plan.name} — {plan.included_ai_credits} crédits IA"),
             )
             self.settlement.apply_success(payment=payment, plan=plan, receipt=receipt, event=event, now=now)
-        elif event.state == PaymentState.REVERSED:
+        elif is_reversal(event.state):
             self.settlement.apply_reversal(payment=payment, event=event, now=now)
-        elif event.state == PaymentState.FAILED:
+        elif is_failure(event.state):
             payment.mark_failed("provider_failed", now)
             self.settlement.apply_terminal(payment=payment, event=event, now=now)
-        elif event.state == PaymentState.CANCELED:
+        elif is_cancellation(event.state):
             payment.state = PaymentState.CANCELED
             payment.updated_at = now
             self.settlement.apply_terminal(payment=payment, event=event, now=now)
-        elif event.state == PaymentState.EXPIRED:
+        elif is_expiry(event.state):
             payment.state = PaymentState.EXPIRED
             payment.updated_at = now
             self.settlement.apply_terminal(payment=payment, event=event, now=now)
