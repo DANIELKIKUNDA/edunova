@@ -136,7 +136,8 @@ class SqlAlchemyRecoveryChallengeRepository:
 
     def get(self, challenge_id: str) -> RecoveryChallenge | None:
         with self.session_factory() as session:
-            row = session.get(RecoveryChallengeRow, challenge_id)
+            # Locked until the transaction ends, so parallel guesses cannot share an attempt.
+            row = session.get(RecoveryChallengeRow, challenge_id, with_for_update=True)
             if not row:
                 return None
             return RecoveryChallenge(
