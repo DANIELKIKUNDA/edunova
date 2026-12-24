@@ -8,12 +8,15 @@ from datetime import UTC, datetime
 from app.modules.editorial.application.contracts import EditorialRole
 
 from .ports import IngestionRepository, StagingStorage
-from ..domain.model import BatchMetrics, BatchState, DocumentState, JobState
+from ..domain.model import (
+    DEFAULT_PENDING_SLA_MINUTES, BatchMetrics, BatchState, DocumentState, JobState,
+    age_seconds, pending_sla_breached, success_rate, throughput_per_hour,
+)
 
 
 class IngestionQueries:
     def __init__(self, *, repository: IngestionRepository, storage: StagingStorage, editorial,
-                 now=lambda: datetime.now(UTC), sla_pending_minutes: int = 30, audit=None) -> None:
+                 now=lambda: datetime.now(UTC), sla_pending_minutes: int = DEFAULT_PENDING_SLA_MINUTES, audit=None) -> None:
         self.repo = repository
         self.storage = storage
         self.editorial = editorial
@@ -66,30 +69,26 @@ class IngestionQueries:
             states[b.state.value]+=1
             jobs=self.repo.list_jobs(b.id)
             for j in jobs:
-                if j.state in {JobState.PENDING,JobState.RETRY,JobState.LEASED}:
+                if j.is_unfinished:
                     backlog+=1; oldest=j.created_at if oldest is None or j.created_at<oldest else oldest
                 if j.state==JobState.DEAD_LETTER: dead+=1
-        age=max(0,int((self.now()-oldest).total_seconds())) if oldest else None
-        return {"batches":len(batches),"states":states,"backlog_jobs":backlog,"dead_letter_jobs":dead,"oldest_pending_seconds":age,"sla_breached":bool(age is not None and age>self.sla_pending_minutes*60)}
+        age=age_seconds(oldest,self.now)
+        return {"batches":len(batches),"states":states,"backlog_jobs":backlog,"dead_letter_jobs":dead,"oldest_pending_seconds":age,"sla_breached":pending_sla_breached(age,self.sla_pending_minutes)}
 
     def metrics(self, actor_id: str, batch_id: str) -> BatchMetrics:
         self.member(actor_id); self.batch(batch_id)
         docs=self.repo.list_documents(batch_id); jobs=self.repo.list_jobs(batch_id); now=self.now()
         counts={s:sum(1 for d in docs if d.state==s) for s in DocumentState}
-        pending=[j for j in jobs if j.state in {JobState.PENDING,JobState.RETRY,JobState.LEASED}]
+        pending=[j for j in jobs if j.is_unfinished]
         oldest=min((j.created_at for j in pending),default=None)
-        oldest_seconds=max(0,int((now-oldest).total_seconds())) if oldest else None
+        oldest_seconds=age_seconds(oldest,lambda:now)
         completed=[j for j in jobs if j.state==JobState.SUCCEEDED and j.completed_at]
-        if completed:
-            span=max(1.0,(max(j.completed_at for j in completed)-min(j.created_at for j in completed)).total_seconds()/3600)
-            throughput=round(len(completed)/span,2)
-        else: throughput=0.0
-        terminal=counts[DocumentState.SUCCEEDED]+counts[DocumentState.DEAD_LETTER]
-        success_rate=round(counts[DocumentState.SUCCEEDED]/terminal,4) if terminal else 0.0
+        throughput=throughput_per_hour(completed)
+        succeeded_rate=success_rate(counts[DocumentState.SUCCEEDED],counts[DocumentState.DEAD_LETTER])
         warnings=[]
-        if oldest_seconds is not None and oldest_seconds>self.sla_pending_minutes*60:warnings.append("pending_sla_breached")
+        if pending_sla_breached(oldest_seconds,self.sla_pending_minutes):warnings.append("pending_sla_breached")
         if counts[DocumentState.DEAD_LETTER]>0:warnings.append("dead_letter_present")
-        return BatchMetrics(len(docs),counts[DocumentState.ACCEPTED],counts[DocumentState.REJECTED],counts[DocumentState.QUEUED],counts[DocumentState.PROCESSING],counts[DocumentState.SUCCEEDED],counts[DocumentState.FAILED],counts[DocumentState.DEAD_LETTER],counts[DocumentState.CANCELLED],oldest_seconds,throughput,success_rate,tuple(warnings))
+        return BatchMetrics(len(docs),counts[DocumentState.ACCEPTED],counts[DocumentState.REJECTED],counts[DocumentState.QUEUED],counts[DocumentState.PROCESSING],counts[DocumentState.SUCCEEDED],counts[DocumentState.FAILED],counts[DocumentState.DEAD_LETTER],counts[DocumentState.CANCELLED],oldest_seconds,throughput,succeeded_rate,tuple(warnings))
 
     def check_manifest(self, actor_id: str, batch_id: str) -> dict:
         self.member(actor_id)

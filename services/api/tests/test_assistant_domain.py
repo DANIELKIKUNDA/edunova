@@ -35,3 +35,23 @@ def test_shared_knowledge_and_model_limits():
     with pytest.raises(RuntimeError, match="invalid_ai_model_limits"):
         ModelProfile.ensure_usable_limits(1, 1, 1999)
     assert [relevance_score(s, 4) for s in (0, 2, 8)] == [0.01, 0.5, 1.0]
+
+
+def test_grounding_thresholds():
+    from app.modules.assistant.domain.grounding import (
+        confidence_when_weakly_grounded, is_grounding_rejected, is_weakly_grounded)
+
+    assert is_weakly_grounded(0.21) and not is_weakly_grounded(0.22)
+    assert is_grounding_rejected(0.09) and not is_grounding_rejected(0.10)
+    assert confidence_when_weakly_grounded(0.9, 0.05) == 0.15
+
+
+def test_context_budget_and_medical_boundary():
+    from app.modules.assistant.domain.medical import looks_like_personal_medical_advice
+    from app.modules.assistant.domain.model import exceeds_local_context_limit
+    from app.modules.assistant.domain.policies import context_tokens_for
+
+    assert context_tokens_for(6000, 8000, 1100) == 6000
+    assert context_tokens_for(6000, 2000, 1100) == 1000
+    assert looks_like_personal_medical_advice("J'ai   mal à la tête")
+    assert exceeds_local_context_limit(40001) and not exceeds_local_context_limit(40000)

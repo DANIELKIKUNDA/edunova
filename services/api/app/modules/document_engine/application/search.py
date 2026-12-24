@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 
 from ..domain.model import DocumentChunk
+from ..domain.search_rules import DEFAULT_HIT_LIMIT, EXCERPT_RADIUS, excerpt_bounds, term_weight
 
 _TOKEN = re.compile(r"[\wÀ-ÖØ-öø-ÿ]+", re.UNICODE)
 
@@ -18,7 +18,7 @@ class SearchHit:
     excerpt: str
 
 
-def search_chunks(chunks: tuple[DocumentChunk, ...], query: str, *, limit: int = 12) -> tuple[SearchHit, ...]:
+def search_chunks(chunks: tuple[DocumentChunk, ...], query: str, *, limit: int = DEFAULT_HIT_LIMIT) -> tuple[SearchHit, ...]:
     terms = [token.casefold() for token in _TOKEN.findall(query) if len(token) > 1]
     if not terms:
         return ()
@@ -34,9 +34,7 @@ def search_chunks(chunks: tuple[DocumentChunk, ...], query: str, *, limit: int =
             continue
         score = 0.0
         for term in terms:
-            tf = counts[term] / len(tokens)
-            idf = math.log((total + 1) / (document_frequency[term] + 1)) + 1
-            score += tf * idf
+            score += term_weight(counts[term], len(tokens), total, document_frequency[term])
         if score <= 0:
             continue
         excerpt = _excerpt(chunk.text, terms)
@@ -49,12 +47,11 @@ def _terms(text: str) -> list[str]:
     return [token.casefold() for token in _TOKEN.findall(text)]
 
 
-def _excerpt(text: str, terms: list[str], radius: int = 130) -> str:
+def _excerpt(text: str, terms: list[str], radius: int = EXCERPT_RADIUS) -> str:
     folded = text.casefold()
     positions = [folded.find(term) for term in terms if folded.find(term) >= 0]
     at = min(positions) if positions else 0
-    start = max(0, at - radius)
-    end = min(len(text), at + radius * 2)
+    start, end = excerpt_bounds(at, len(text), radius)
     prefix = "…" if start else ""
     suffix = "…" if end < len(text) else ""
     return prefix + text[start:end].strip() + suffix

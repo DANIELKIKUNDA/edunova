@@ -1,4 +1,5 @@
 """Campus services rules on requests whose target is mutated by the repository."""
+from datetime import timedelta
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -282,3 +283,63 @@ def _ensure_publishable_url(application_url: str) -> None:
 def ensure_alumni_opportunity_version(expected_version) -> None:
     if not _is_positive_integer(expected_version):
         raise ValueError('alumni_opportunity_version_invalid')
+
+
+# Who may act ------------------------------------------------------------------
+
+ADMINISTRATOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
+# Administrators and auditors see every request and loan, others only their own.
+OVERSIGHT_ROLES = ADMINISTRATOR_ROLES | {'auditor'}
+
+
+def can_administer(role) -> bool:
+    return role in ADMINISTRATOR_ROLES
+
+
+def sees_all_records(role) -> bool:
+    return role in OVERSIGHT_ROLES
+
+
+def is_read_only(role) -> bool:
+    """Auditors consult, they never request, borrow or register."""
+    return role == 'auditor'
+
+
+def alumni_access_is_revoked(membership_status) -> bool:
+    """An explicit revocation or suspension takes precedence over alumni status."""
+    return membership_status in ('revoked', 'suspended')
+
+
+# Alerts -----------------------------------------------------------------------
+
+LOAN_DUE_WARNING = timedelta(days=3)
+CANCELLATION_ALERT_PERIOD = timedelta(days=7)
+EVENT_SOON_WINDOW = timedelta(hours=24)
+ALERT_LEVEL_RANK = {'urgent': 0, 'warning': 1, 'info': 2}
+ALERT_FEED_SIZE = 50
+
+
+def loan_alert_kind(due_at, now) -> str | None:
+    if due_at <= now:
+        return 'library_overdue'
+    if due_at <= now + LOAN_DUE_WARNING:
+        return 'library_due'
+    return None
+
+
+def booking_cancellation_is_recent(ends_at, changed_at, now) -> bool:
+    return now - CANCELLATION_ALERT_PERIOD <= ends_at and changed_at <= now
+
+
+def cancelled_event_is_recent(ends_at, now) -> bool:
+    return ends_at >= now - CANCELLATION_ALERT_PERIOD
+
+
+def event_is_soon(starts_at, now) -> bool:
+    return now < starts_at <= now + EVENT_SOON_WINDOW
+
+
+def prioritised_alerts(alerts: list[dict]) -> list[dict]:
+    """Most urgent first, then oldest; a finite, stable feed even with a very large history."""
+    ordered = sorted(alerts, key=lambda item: (ALERT_LEVEL_RANK[item['level']], item['occurs_at'], item['id']))
+    return ordered[:ALERT_FEED_SIZE]

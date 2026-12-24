@@ -4,6 +4,9 @@ from __future__ import annotations
 from .model import DocumentKind, ExtractedPage, ExtractionMethod, TextSpan
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
+# Size of a retrieval passage, and how much of the previous one it repeats.
+CHUNK_TARGET_CHARS = 3200
+CHUNK_OVERLAP_CHARS = 420
 
 
 def document_kind(mime: str, suffix: str) -> DocumentKind:

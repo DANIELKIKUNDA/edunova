@@ -1,7 +1,9 @@
 """Read side of campus_services: never writes."""
 from __future__ import annotations
-from datetime import UTC, timedelta
+from datetime import UTC
 from app.modules.campus_services.application.time_values import utc
+from app.modules.campus_services.domain.policies import (booking_cancellation_is_recent, cancelled_event_is_recent,
+    event_is_soon, loan_alert_kind, prioritised_alerts)
 
 
 class CampusAlertsQueries:
@@ -22,29 +24,27 @@ class CampusAlertsQueries:
 
         for identifier, due in loans:
             deadline = utc(due)
-            if deadline <= now:
+            kind = loan_alert_kind(deadline, now)
+            if kind == 'library_overdue':
                 emit('library_overdue', identifier, 'urgent', 'Livre en retard',
                      'Veuillez contacter la bibliothèque pour restituer votre exemplaire.', deadline)
-            elif deadline <= now + timedelta(days=3):
+            elif kind == 'library_due':
                 emit('library_due', identifier, 'warning', 'Retour de livre prochain',
                      'Votre emprunt arrive bientôt à échéance.', deadline)
 
         for identifier, ends, changed in bookings:
-            if now - timedelta(days=7) <= utc(ends) and utc(changed) <= now:
+            if booking_cancellation_is_recent(utc(ends), utc(changed), now):
                 emit('booking_maintenance', identifier, 'warning', 'Réservation annulée',
                      'Cette réservation a été annulée en raison d’une maintenance.', changed)
 
         for identifier, starts, ends, state in events:
             start = utc(starts)
             if state == 'cancelled':
-                if utc(ends) >= now - timedelta(days=7):
+                if cancelled_event_is_recent(utc(ends), now):
                     emit('event_cancelled', identifier, 'warning', 'Événement annulé',
                          'Un événement auquel vous êtes inscrit a été annulé.', start)
-            elif now < start <= now + timedelta(hours=24):
+            elif event_is_soon(start, now):
                 emit('event_soon', identifier, 'info', 'Événement prochain',
                      'Un événement auquel vous êtes inscrit commence bientôt.', start)
 
-        # Finite, stable feed even if a member has a very large history.
-        rank = {'urgent': 0, 'warning': 1, 'info': 2}
-        alerts.sort(key=lambda item: (rank[item['level']], item['occurs_at'], item['id']))
-        return alerts[:50]
+        return prioritised_alerts(alerts)

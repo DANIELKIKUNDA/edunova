@@ -8,6 +8,29 @@ class ReleaseState(StrEnum):
     DRAFT="draft"; SCHEDULED="scheduled"; PUBLISHED="published"; WITHDRAWN="withdrawn"
 class RolloutMode(StrEnum):
     ALL="all"; PERCENTAGE="percentage"; AUDIENCE="audience"
+# Editorial role values that may release content.
+PUBLISHER_ROLES = frozenset({'owner', 'publisher'})
+DISTRIBUTABLE_RIGHTS = frozenset({'authorized', 'public_domain', 'internal_only'})
+
+
+def can_release(member) -> bool:
+    return bool(member and member.active and member.role in PUBLISHER_ROLES)
+
+
+def release_preflight(item, revision, item_id, revision_id) -> dict:
+    """Every condition an editorial item meets before it may be released."""
+    checks = [
+        ('item_exists', bool(item)),
+        ('revision_matches', bool(revision and revision.item_id == item_id)),
+        ('editorial_published', bool(item and item.state == 'published')),
+        ('published_revision_matches', bool(item and item.published_revision_id == revision_id)),
+        ('rights_clear', bool(item and item.rights_status.value in DISTRIBUTABLE_RIGHTS)),
+        ('academic_context', bool(item and item.faculty_domain and item.program and item.level)),
+    ]
+    return {'passed': all(passed for _, passed in checks),
+            'checks': [{'code': code, 'passed': passed} for code, passed in checks]}
+
+
 @dataclass(frozen=True)
 class AcademicPlacement:
     country:str|None; institution:str|None; faculty_domain:str; program:str; curriculum_version:str|None; level:str; semester:str|None; ue:str|None; ecue:str|None; subject:str|None

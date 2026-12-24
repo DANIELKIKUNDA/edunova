@@ -127,3 +127,11 @@ def revocation_reason(reason):
     if not 5 <= len(reason) <= 1000:
         raise ValueError('official_document_revocation_reason_invalid')
     return reason
+
+
+# Tokens come from token_urlsafe(32); anything shorter is not looked up.
+MIN_VERIFICATION_TOKEN_CHARS = 32
+
+
+def could_be_verification_token(token) -> bool:
+    return len(token) >= MIN_VERIFICATION_TOKEN_CHARS

@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-import re
 import uuid
 
-from ..domain.model import DocumentSection, ExtractedPage, TextSpan
+from ..domain.headings import heading_level, is_heading
+from ..domain.model import DocumentSection, ExtractedPage
 from ..domain.text_metrics import dominant_font_size
-
-_NUMBERED = re.compile(r"^(?:(?:chapitre|chapter|partie|section)\s+)?(?:[IVXLCDM]+|\d+(?:\.\d+){0,3})[\s.\-:]+.+$", re.IGNORECASE)
-_SHORT = 110
-
 
 def build_sections(pages: tuple[ExtractedPage, ...]) -> tuple[DocumentSection, ...]:
     baseline = dominant_font_size(pages)
@@ -17,13 +13,13 @@ def build_sections(pages: tuple[ExtractedPage, ...]) -> tuple[DocumentSection, .
     for page in pages:
         for span in page.spans:
             title = " ".join(span.text.split()).strip(" .:-")
-            if not _is_heading(span, title, baseline):
+            if not is_heading(span, title, baseline):
                 continue
             key = (title.casefold(), page.number)
             if key in seen:
                 continue
             seen.add(key)
-            level = _level(title, span.font_size, baseline)
+            level = heading_level(title, span.font_size, baseline)
             candidates.append((title, page.number, level, span.y0))
     candidates.sort(key=lambda item: (item[1], item[3]))
 
@@ -53,29 +49,3 @@ def build_sections(pages: tuple[ExtractedPage, ...]) -> tuple[DocumentSection, .
         sections.append(DocumentSection(section_id, title, level, start_page, end_page, parent_id))
         parent_stack.append((level, section_id))
     return tuple(sections)
-
-
-def _is_heading(span: TextSpan, title: str, baseline: float) -> bool:
-    if not title or len(title) > _SHORT or len(title) < 3:
-        return False
-    if title.endswith(('.', ',', ';')) and len(title.split()) > 8:
-        return False
-    words = title.split()
-    upper_ratio = sum(1 for c in title if c.isupper()) / max(1, sum(1 for c in title if c.isalpha()))
-    numbered = bool(_NUMBERED.match(title))
-    large = span.font_size >= baseline * 1.18
-    very_large = span.font_size >= baseline * 1.42
-    compact = len(words) <= 12
-    return very_large or numbered or (compact and large and (span.is_bold or upper_ratio >= 0.55))
-
-
-def _level(title: str, size: float, baseline: float) -> int:
-    match = re.match(r"^(\d+(?:\.\d+){0,3})", title)
-    if match:
-        return min(4, match.group(1).count('.') + 1)
-    lowered = title.lower()
-    if lowered.startswith(("chapitre", "chapter", "partie")) or size >= baseline * 1.55:
-        return 1
-    if size >= baseline * 1.30:
-        return 2
-    return 3

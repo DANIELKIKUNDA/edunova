@@ -46,3 +46,30 @@ def test_a_lost_lease_is_retried_until_attempts_run_out():
     assert job(2).lease_expired(NOW).state == JobState.RETRY
     assert job(3).lease_expired(NOW).state == JobState.DEAD_LETTER
     assert job(1).claimed("w2", NOW, 60).attempt == 2
+
+
+# --- business values held by the domain
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+from app.modules.ingestion.domain.model import (
+    BatchState, DocumentState, JobState, age_seconds, clamp_priority, pending_sla_breached,
+    settled_batch_state, success_rate, throughput_per_hour)
+
+def test_queue_metrics():
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    assert age_seconds(None, lambda: 1 / 0) is None
+    assert age_seconds(now - timedelta(seconds=90), lambda: now) == 90
+    assert not pending_sla_breached(1800, 30) and pending_sla_breached(1801, 30)
+    job = SimpleNamespace(created_at=now, completed_at=now + timedelta(hours=2))
+    assert throughput_per_hour([job]) == 0.5 and throughput_per_hour([]) == 0.0
+    assert success_rate(1, 2) == 0.3333 and success_rate(0, 0) == 0.0
+    assert (clamp_priority(-1), clamp_priority(101)) == (0, 100)
+
+
+def test_batch_settles_only_when_no_job_remains():
+    done = SimpleNamespace(is_unfinished=False, state=JobState.SUCCEEDED)
+    assert settled_batch_state([SimpleNamespace(is_unfinished=True)], lambda: 1 / 0) is None
+    assert settled_batch_state([done], lambda: ()) == BatchState.COMPLETED
+    rejected = SimpleNamespace(state=DocumentState.REJECTED)
+    assert settled_batch_state([done], lambda: (rejected,)) == BatchState.COMPLETED_WITH_ERRORS

@@ -56,3 +56,10 @@ def ensure_academic_year_progresses(previous_year, next_year):
 def ensure_administrative_reason(reason):
     if not reason or len(reason.strip()) < 3:
         raise ValueError('student_administrative_reason_required')
+
+
+REGISTRAR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
+
+
+def can_manage_records(role):
+    return role in REGISTRAR_ROLES

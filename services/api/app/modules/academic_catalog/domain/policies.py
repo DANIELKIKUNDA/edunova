@@ -2,6 +2,7 @@
 from app.modules.academic_catalog.domain.model import CurriculumState
 
 MINIMUM_STATUSES = {'passed', 'validated', 'completed'}
+CURRICULUM_EDITOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 
 def ensure_clone_source(source):

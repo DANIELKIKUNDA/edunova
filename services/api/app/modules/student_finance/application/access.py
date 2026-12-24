@@ -1,7 +1,5 @@
-from app.modules.campus.application.contracts import MemberRole
-
-FINANCE_WRITE = {MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN}
-FINANCE_READ = FINANCE_WRITE | {MemberRole.ACADEMIC_ADMIN, MemberRole.AUDITOR}
+from app.modules.student_finance.domain.policies import FINANCE_READ_ROLES as FINANCE_READ
+from app.modules.student_finance.domain.policies import FINANCE_WRITE_ROLES as FINANCE_WRITE
 
 
 def student_of(student_repo, institution_id, student_id):

@@ -23,10 +23,10 @@ class EditorialQueries:
     def members(self, actor_id:str): self.require(actor_id, EditorialRole.OWNER); return self.repo.list_members()
     def quality_gates(self, actor_id:str,item_id:str,phase:str='review'):
         self.member(actor_id); item=self.item(item_id); rev=self.repo.get_revision(item.current_revision_id) if item.current_revision_id else None; sources=self.repo.list_sources(item.id)
-        rights_review=item.rights_status not in {RightsStatus.UNKNOWN,RightsStatus.RESTRICTED}
-        rights_publish=item.rights_status in {RightsStatus.AUTHORIZED,RightsStatus.PUBLIC_DOMAIN}
+        rights_review=item.rights_allow_review
+        rights_publish=item.rights_allow_publication
         ocr_ok=all(s.ocr_confidence is None or s.human_verified for s in sources)
-        src_ok=bool(rev and rev.source_fingerprint.strip()) if item.risk in {RiskLevel.MEDICAL,RiskLevel.HIGH_STAKES} else True
+        src_ok=bool(rev and rev.source_fingerprint.strip()) if item.is_high_risk else True
         ai_ok=bool(not rev or not rev.ai_generated or (rev.prompt_version or '').strip())
         gates=[QualityGateResult('revision_required',rev is not None,'Révision courante','Une révision est nécessaire.'),QualityGateResult('distribution_rights_not_cleared',rights_publish if phase=='publish' else rights_review,'Droits de diffusion','Les droits doivent être documentés.'),QualityGateResult('ocr_source_requires_human_verification',ocr_ok,'OCR vérifié','Tout OCR doit être vérifié humainement.'),QualityGateResult('high_risk_source_required',src_ok,'Traçabilité des sources','Les contenus à risque élevé doivent être sourcés.'),QualityGateResult('ai_prompt_version_required',ai_ok,'Provenance IA','La version du prompt doit être conservée.')]
         if phase=='publish' and rev:

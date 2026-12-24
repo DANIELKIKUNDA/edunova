@@ -2,12 +2,10 @@
 from app.modules.assignments.application.policy import AssignmentPolicy
 from dataclasses import replace
 from uuid import uuid4
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.assignments.application.ports import CampusAccess
 from app.modules.teaching.application.contracts import CourseState
 from app.modules.assignments.domain.model import *
 from app.shared.campus_files import content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
 class AssignmentQueries(AssignmentPolicy):
@@ -19,19 +17,19 @@ class AssignmentQueries(AssignmentPolicy):
  def teacher(self,a,i,o):
   m=self._member(a,i);off=self.teaching_repo.offering(i,o)
   if not off:raise ValueError('assignment_offering_not_found')
-  if m.role in ADMIN:return m
+  if manages_every_course(m.role):return m
   ass=self.teaching_repo.assignment(o,a)
-  if m.role==MemberRole.TEACHER and ass and ass.active:return m
+  if teaches_course(m.role,ass):return m
   raise PermissionError('assignment_teacher_required')
  def student_access(self,a,i,o):
   m=self._member(a,i)
-  if m.role!=MemberRole.STUDENT:raise PermissionError('assignment_student_required')
+  if not is_learner(m.role):raise PermissionError('assignment_student_required')
   off=self.teaching_repo.offering(i,o)
   if not off or off.state!=CourseState.PUBLISHED:raise PermissionError('assignment_offering_unavailable')
   if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('assignment_not_enrolled')
   return off
  def student_assignments(self,a,i,offering_id):
-  self.student_access(a,i,offering_id);return tuple(x for x in self.repo.assignments_for_offering(offering_id) if x.state in {AssignmentState.PUBLISHED,AssignmentState.SCHEDULED})
+  self.student_access(a,i,offering_id);return tuple(x for x in self.repo.assignments_for_offering(offering_id) if x.is_open_to_learners)
  def student_result(self,a,i,assignment_id):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')

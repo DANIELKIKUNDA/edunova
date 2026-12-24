@@ -86,3 +86,11 @@ def ensure_evidence_current(outcomes, current_hash):
     for outcome in outcomes:
         if current_hash(outcome.student_id) != outcome.evidence_hash:
             raise ValueError('jury_outcome_stale_academic_evidence')
+
+
+# Campus roles (their string values) allowed to run a jury.
+JURY_OFFICER_ROLES = frozenset({'owner', 'rector', 'academic_admin'})
+
+
+def is_jury_officer(role) -> bool:
+    return role in JURY_OFFICER_ROLES

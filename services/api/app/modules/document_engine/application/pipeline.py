@@ -7,11 +7,10 @@ from pathlib import Path
 
 from ..domain.model import (
     DocumentKind,
-    DocumentQualityReport,
-    ExtractionMethod,
     ProcessedDocument,
 )
 from ..domain.policies import document_kind
+from ..domain.quality import build_quality_report
 from .chunking import build_chunks
 from .ports import PageOcr, PdfExtractor
 from .structure import build_sections
@@ -46,7 +45,7 @@ class PremiumDocumentPipeline:
         sections = build_sections(pages)
         chunks = build_chunks(pages, sections)
         questions = extract_question_candidates(pages)
-        quality = _quality(pages)
+        quality = build_quality_report(pages)
         resolved_title = title or metadata.get("title") or path.stem
         doc_id = f"doc-{uuid.uuid5(uuid.NAMESPACE_URL, fingerprint).hex[:16]}"
         return ProcessedDocument(
@@ -69,30 +68,3 @@ def _sha256(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
-
-
-def _quality(pages) -> DocumentQualityReport:
-    native = sum(p.method is ExtractionMethod.NATIVE_TEXT for p in pages)
-    ocr = sum(p.method is ExtractionMethod.OCR for p in pages)
-    hybrid = sum(p.method is ExtractionMethod.HYBRID for p in pages)
-    empty = sum(not p.text.strip() for p in pages)
-    confidences = [p.confidence for p in pages if p.confidence is not None]
-    warnings: list[str] = []
-    if pages and empty / len(pages) > 0.10:
-        warnings.append("Plus de 10 % des pages ne contiennent pas de texte exploitable.")
-    if confidences and sum(confidences) / len(confidences) < 0.70:
-        warnings.append("La confiance OCR moyenne est faible; une vérification humaine est recommandée.")
-    joined = "\n".join(p.text for p in pages)
-    if any(symbol in joined for symbol in ("∫", "√", "∑", "≈", "≠")) and (ocr or hybrid):
-        warnings.append("Le document contient des symboles mathématiques et de l’OCR; les formules doivent être vérifiées.")
-    mean_chars = sum(len(p.text) for p in pages) / len(pages) if pages else 0.0
-    return DocumentQualityReport(
-        page_count=len(pages),
-        pages_native_text=native,
-        pages_ocr=ocr,
-        pages_hybrid=hybrid,
-        empty_pages=empty,
-        mean_chars_per_page=round(mean_chars, 2),
-        mean_ocr_confidence=round(sum(confidences) / len(confidences), 4) if confidences else None,
-        warnings=tuple(warnings),
-    )

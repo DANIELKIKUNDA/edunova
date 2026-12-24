@@ -22,6 +22,7 @@ from .preflight import PreflightValidator
 from ..domain.model import (
     BatchDefaults, BatchState, DocumentState, IngestionBatch,
     IngestionDocument, IngestionJob, IngestionResult, JobState, PreflightStatus,
+    clamp_priority, settled_batch_state,
 )
 from ..domain.policies import ensure_dead_letter, ensure_image_bundle_size, ensure_leased_by, launchable_documents
 
@@ -187,7 +188,7 @@ class IngestionCommands:
         existing_document_jobs={j.document_id for j in self.repo.list_jobs(batch_id)}
         for d in docs:
             if d.id not in existing_document_jobs:
-                self.repo.save_job(IngestionJob(str(uuid4()), batch_id, d.id, JobState.PENDING, max(0, min(priority,100)), 0,
+                self.repo.save_job(IngestionJob(str(uuid4()), batch_id, d.id, JobState.PENDING, clamp_priority(priority), 0,
                                                  self.max_attempts, now, None, None, None, None, None, None, now, now))
             self.repo.save_document(replace(d, state=DocumentState.QUEUED, updated_at=now))
         frozen = replace(batch, state=BatchState.RUNNING if docs else BatchState.COMPLETED, manifest_version=batch.manifest_version + 1,
@@ -200,14 +201,14 @@ class IngestionCommands:
     def cancel_batch(self, *, actor_id: str, batch_id: str) -> IngestionBatch:
         self.queries.member(actor_id, EditorialRole.OWNER)
         batch = self.queries.batch(batch_id)
-        if batch.state in {BatchState.COMPLETED, BatchState.COMPLETED_WITH_ERRORS, BatchState.CANCELLED}:
+        if batch.is_closed:
             return batch
         now = self.now()
         for job in self.repo.list_jobs(batch_id):
-            if job.state in {JobState.PENDING, JobState.RETRY}:
+            if job.is_waiting:
                 self.repo.save_job(replace(job,state=JobState.CANCELLED,updated_at=now,completed_at=now))
         for doc in self.repo.list_documents(batch_id):
-            if doc.state in {DocumentState.ACCEPTED,DocumentState.QUEUED}:
+            if doc.is_cancellable:
                 self.repo.save_document(replace(doc,state=DocumentState.CANCELLED,updated_at=now))
         out=replace(batch,state=BatchState.CANCELLED,updated_at=now,cancelled_at=now); self.repo.save_batch(out); self._audit(actor_id,"ingestion.batch.cancelled","ingestion_batch",batch_id); return out
 
@@ -276,7 +277,7 @@ class IngestionCommands:
         ensure_dead_letter(job)
         now=self.now(); out=replace(job,state=JobState.RETRY,attempt=0,next_run_at=now,lease_owner=None,lease_expires_at=None,heartbeat_at=None,completed_at=None,last_error=None,updated_at=now); self.repo.save_job(out)
         doc=self.queries.document(job.document_id); self.repo.save_document(replace(doc,state=DocumentState.QUEUED,rejection_code=None,updated_at=now)); batch=self.queries.batch(job.batch_id)
-        if batch.state in {BatchState.COMPLETED_WITH_ERRORS,BatchState.COMPLETED}: self.repo.save_batch(replace(batch,state=BatchState.RUNNING,updated_at=now))
+        if batch.is_completed: self.repo.save_batch(replace(batch,state=BatchState.RUNNING,updated_at=now))
         self._audit(actor_id,"ingestion.job.manual_retry","ingestion_batch",job.batch_id,{"job_id":job.id,"document_id":job.document_id})
         return out
 
@@ -286,7 +287,7 @@ class IngestionCommands:
         if count:
             for batch in self.repo.list_batches(limit=500,offset=0):
                 for job in self.repo.list_jobs(batch.id):
-                    if job.last_error=="worker_lease_expired" and job.state in {JobState.RETRY,JobState.DEAD_LETTER}:
+                    if job.was_released_by_lease_expiry:
                         doc=self.repo.get_document(job.document_id)
                         if doc and doc.state==DocumentState.PROCESSING:
                             self.repo.save_document(replace(doc,state=DocumentState.QUEUED if job.state==JobState.RETRY else DocumentState.DEAD_LETTER,updated_at=self.now(),rejection_code="worker_lease_expired"))
@@ -325,9 +326,8 @@ class IngestionCommands:
         if batch.state==BatchState.CANCELLED:return
         jobs=self.repo.list_jobs(batch_id)
         if not jobs:return
-        if any(j.state in {JobState.PENDING,JobState.RETRY,JobState.LEASED} for j in jobs):return
-        docs=self.repo.list_documents(batch_id)
-        state=BatchState.COMPLETED_WITH_ERRORS if (any(j.state==JobState.DEAD_LETTER for j in jobs) or any(d.state==DocumentState.REJECTED for d in docs)) else BatchState.COMPLETED
+        state=settled_batch_state(jobs,lambda:self.repo.list_documents(batch_id))
+        if state is None:return
         self.repo.save_batch(replace(batch,state=state,updated_at=self.now()))
 
     def _audit(self, actor_id:str|None, action:str, entity_type:str, entity_id:str|None, metadata:dict|None=None) -> None:

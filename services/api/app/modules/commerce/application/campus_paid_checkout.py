@@ -5,15 +5,15 @@ provisioning method is exposed to HTTP callers.
 """
 from __future__ import annotations
 
-from datetime import timedelta
 from uuid import uuid4
 
 from app.modules.commerce.application.campus_ports import CampusCheckoutUnitOfWork
 from app.modules.commerce.domain.campus_order import (
-    CampusPaidOrder, ensure_campus_payment, ensure_paid_amount_matches,
+    CampusPaidOrder, UNSETTLED_PAYMENT_STATES, UNSUCCESSFUL_PAYMENT_STATES,
+    ensure_campus_payment, ensure_paid_amount_matches,
 )
-from app.modules.commerce.domain.payment_policy import ensure_supported_provider
-from app.modules.commerce.domain.commercial import CampusLicense, LicenseState
+from app.modules.commerce.domain.payment_policy import CHECKOUT_LIFETIME, ensure_supported_provider
+from app.modules.commerce.domain.commercial import CampusLicense, LicenseState, license_is_frozen
 from app.modules.commerce.domain.model import Money, PaymentIntent, PaymentState
 
 
@@ -40,7 +40,7 @@ class CampusPaidCheckoutService:
             payment = PaymentIntent(
                 str(uuid4()), actor_id, "campus:" + offer.code, Money(offer.price_cdf), phone_number.strip(),
                 "campus:" + institution_id + ":" + idempotency_key, PaymentState.CREATED, provider_name, None,
-                now, now, now + timedelta(minutes=15))
+                now, now, now + CHECKOUT_LIFETIME)
             started = provider.create_payment(payment)
             payment.mark_pending(started.provider_reference, now)
             tx.add_payment(payment)
@@ -79,13 +79,13 @@ class CampusPaidCheckoutService:
             if order.status == "succeeded":
                 return {"accepted": True, "payment_id": payment.id, "state": "succeeded",
                         "license_id": order.license_id, "duplicate": True}
-            if order.status != "pending" or payment.state not in (PaymentState.PENDING, PaymentState.CREATED):
+            if order.status != "pending" or payment.state not in UNSETTLED_PAYMENT_STATES:
                 return {"accepted": True, "payment_id": payment.id, "state": order.status,
                         "license_id": None, "duplicate": True}
             now = self.now()
             if event.state == PaymentState.SUCCEEDED:
                 self._grant(tx, order, payment, now)
-            elif event.state in (PaymentState.FAILED, PaymentState.CANCELED, PaymentState.EXPIRED):
+            elif event.state in UNSUCCESSFUL_PAYMENT_STATES:
                 order.status = event.state.value
                 payment.state = event.state
             elif event.state == PaymentState.REVERSED:
@@ -101,7 +101,7 @@ class CampusPaidCheckoutService:
     def _grant(tx, order, payment, now):
         previous = tx.lock_latest_license(order.institution_id)
         payment.state = PaymentState.SUCCEEDED
-        if previous and previous.state in (LicenseState.SUSPENDED, LicenseState.CANCELED):
+        if previous and license_is_frozen(previous):
             # Preserve confirmed funds for manual resolution, never silently reinstate.
             order.status = "paid_review"
             return

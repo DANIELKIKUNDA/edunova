@@ -10,6 +10,8 @@ class DocumentState(StrEnum):
 class ConsentKind(StrEnum):
     PRIVACY='privacy'; APPLICATION_DECLARATION='application_declaration'
 
+MAX_UPLOAD_CHUNK_BYTES = 1024 * 1024
+
 @dataclass(frozen=True)
 class ApplicationConsent:
     id:str; application_id:str; kind:ConsentKind; policy_version:str; accepted_at:datetime; evidence_hash:str
@@ -115,7 +117,7 @@ class UploadSession:
         self.ensure_not_completed()
         if now >= self.expires_at:
             raise ValueError('application_upload_expired')
-        if index < 0 or index >= self.total_chunks or not payload or len(payload) > 1024 * 1024:
+        if index < 0 or index >= self.total_chunks or not payload or len(payload) > MAX_UPLOAD_CHUNK_BYTES:
             raise ValueError('application_upload_chunk_invalid')
 
     def ensure_all_chunks_received(self, chunks):

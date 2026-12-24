@@ -68,3 +68,10 @@ def availability(campaign, now) -> str:
     if now >= campaign.closes_at:
         return "deadline_passed"
     return "open"
+
+
+CAMPAIGN_MANAGER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+
+
+def can_manage_campaigns(role) -> bool:
+    return role in CAMPAIGN_MANAGER_ROLES

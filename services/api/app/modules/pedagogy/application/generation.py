@@ -8,6 +8,17 @@ from app.modules.pedagogy.application.context import ContextBuilder
 from app.modules.pedagogy.application.ports import GenerationRequest, PedagogyAiPort
 from app.modules.pedagogy.application.quality import PedagogyQualityGate
 from app.modules.pedagogy.domain.advanced import QuestionQualityValidator
+from app.modules.pedagogy.domain.generation_rules import (
+    DEFAULT_DIFFICULTY,
+    DEFAULT_FLASHCARD_COUNT,
+    DEFAULT_QUIZ_COUNT,
+    DEFAULT_SUMMARY_MINUTES,
+    SINGLE_CHOICE_OPTION_COUNT,
+    ensure_item_count,
+    ensure_single_choice_answer,
+    ensure_single_choice_options,
+    option_id,
+)
 from app.modules.pedagogy.domain.model import (
     ContentStatus,
     Flashcard,
@@ -105,7 +116,7 @@ class PedagogyGenerator:
             kind=kind,
             title=str(response.payload.get("title") or title).strip(),
             body_markdown=body,
-            estimated_minutes=max(1, int(response.payload.get("estimated_minutes", 5))),
+            estimated_minutes=max(1, int(response.payload.get("estimated_minutes", DEFAULT_SUMMARY_MINUTES))),
             meta=meta,
         )
 
@@ -116,10 +127,9 @@ class PedagogyGenerator:
         course_id: str,
         section_id: str | None,
         chunks: list[DocumentChunk],
-        count: int = 12,
+        count: int = DEFAULT_FLASHCARD_COUNT,
     ) -> tuple[Flashcard, ...]:
-        if not 3 <= count <= 50:
-            raise ValidationError("flashcard count must be between 3 and 50")
+        ensure_item_count("flashcard", count)
         context = self.context_builder.build(document_id=document_id, chunks=chunks)
         response = await self.ai.generate(
             GenerationRequest(
@@ -154,7 +164,7 @@ class PedagogyGenerator:
             )
             result.append(Flashcard(
                 id=str(uuid4()), course_id=course_id, section_id=section_id,
-                front=front, back=back, difficulty=int(card.get("difficulty", 3)), meta=meta,
+                front=front, back=back, difficulty=int(card.get("difficulty", DEFAULT_DIFFICULTY)), meta=meta,
             ))
         return tuple(result)
 
@@ -165,16 +175,15 @@ class PedagogyGenerator:
         course_id: str,
         section_id: str | None,
         chunks: list[DocumentChunk],
-        count: int = 10,
+        count: int = DEFAULT_QUIZ_COUNT,
     ) -> tuple[QuizQuestion, ...]:
-        if not 3 <= count <= 50:
-            raise ValidationError("quiz count must be between 3 and 50")
+        ensure_item_count("quiz", count)
         context = self.context_builder.build(document_id=document_id, chunks=chunks)
         response = await self.ai.generate(
             GenerationRequest(
                 task="quiz",
                 instruction=(
-                    f"Crée {count} QCM à choix unique. Chaque question doit avoir 4 options, "
+                    f"Crée {count} QCM à choix unique. Chaque question doit avoir {SINGLE_CHOICE_OPTION_COUNT} options, "
                     "une seule correcte et une explication pédagogique fondée exclusivement sur les sources.\n\n"
                     + context.text
                 ),
@@ -188,12 +197,10 @@ class PedagogyGenerator:
         questions: list[QuizQuestion] = []
         for raw in payloads[:count]:
             options_raw = list(raw.get("options") or [])
-            if len(options_raw) != 4:
-                raise ValidationError("generated single-choice question must have exactly 4 options")
-            options = tuple(QuestionOption(id=chr(65 + idx), text=str(value).strip()) for idx, value in enumerate(options_raw))
+            ensure_single_choice_options(options_raw)
+            options = tuple(QuestionOption(id=option_id(idx), text=str(value).strip()) for idx, value in enumerate(options_raw))
             correct_index = int(raw.get("correct_index", -1))
-            if correct_index not in range(4):
-                raise ValidationError("generated correct_index must be between 0 and 3")
+            ensure_single_choice_answer(correct_index)
             refs = self._select_refs(context.source_refs, raw.get("source_indexes"))
             prompt_version = "pedagogy.quiz.v2"
             source_fingerprint, generation_key = self._identity("quiz", prompt_version, refs)
@@ -205,9 +212,9 @@ class PedagogyGenerator:
             question = QuizQuestion(
                 id=str(uuid4()), course_id=course_id, section_id=section_id,
                 kind=QuestionKind.SINGLE_CHOICE, prompt=str(raw.get("prompt", "")).strip(),
-                options=options, correct_option_ids=(chr(65 + correct_index),),
+                options=options, correct_option_ids=(option_id(correct_index),),
                 explanation=str(raw.get("explanation", "")).strip(),
-                difficulty=int(raw.get("difficulty", 3)), meta=meta,
+                difficulty=int(raw.get("difficulty", DEFAULT_DIFFICULTY)), meta=meta,
             )
             quality = self.question_quality.validate(question)
             if not quality.valid:
@@ -225,7 +232,7 @@ class PedagogyGenerator:
         course_id: str,
         section_id: str | None,
         chunks: list[DocumentChunk],
-        count: int = 10,
+        count: int = DEFAULT_QUIZ_COUNT,
         allowed_kinds: tuple[QuestionKind, ...] = (
             QuestionKind.SINGLE_CHOICE,
             QuestionKind.MULTIPLE_CHOICE,
@@ -239,8 +246,7 @@ class PedagogyGenerator:
         The AI only proposes structured items. Deterministic validation decides whether
         an item may enter the local repository.
         """
-        if not 3 <= count <= 50:
-            raise ValidationError("quiz count must be between 3 and 50")
+        ensure_item_count("quiz", count)
         if not allowed_kinds:
             raise ValidationError("at least one question kind must be allowed")
         context = self.context_builder.build(document_id=document_id, chunks=chunks)
@@ -275,11 +281,11 @@ class PedagogyGenerator:
                 raise ValidationError("AI returned a question kind outside allowed_kinds")
             refs = self._select_refs(context.source_refs, raw.get("source_indexes"))
             options_raw = list(raw.get("options") or [])
-            options = tuple(QuestionOption(id=chr(65 + idx), text=str(value).strip()) for idx, value in enumerate(options_raw))
+            options = tuple(QuestionOption(id=option_id(idx), text=str(value).strip()) for idx, value in enumerate(options_raw))
             correct_indexes = tuple(int(value) for value in (raw.get("correct_indexes") or []))
             if any(index < 0 or index >= len(options) for index in correct_indexes):
                 raise ValidationError("generated correct index outside options")
-            correct_ids = tuple(chr(65 + index) for index in correct_indexes)
+            correct_ids = tuple(option_id(index) for index in correct_indexes)
             expected_text = raw.get("expected_text")
             accepted_text = tuple(str(value).strip() for value in (raw.get("accepted_text_answers") or []) if str(value).strip())
             expected_numeric = raw.get("expected_numeric")
@@ -304,7 +310,7 @@ class PedagogyGenerator:
                 numeric_relative_tolerance=float(raw.get("relative_tolerance", 0) or 0),
                 accepted_text_answers=accepted_text,
                 explanation=str(raw.get("explanation", "")).strip(),
-                difficulty=int(raw.get("difficulty", 3)),
+                difficulty=int(raw.get("difficulty", DEFAULT_DIFFICULTY)),
                 learning_objective_id=(str(raw.get("learning_objective_id")).strip() if raw.get("learning_objective_id") else None),
                 tags=tuple(str(value).strip() for value in (raw.get("tags") or []) if str(value).strip()),
                 meta=meta,

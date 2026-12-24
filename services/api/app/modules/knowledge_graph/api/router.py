@@ -2,6 +2,7 @@ from fastapi import APIRouter,Depends
 from pydantic import BaseModel,Field
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
+from app.modules.knowledge_graph.domain.policies import DEFAULT_WALK_DEPTH,MAX_WALK_DEPTH
 from app.runtime import runtime
 router=APIRouter()
 class NodeIn(BaseModel):kind:str;label:str;description:str='';course_id:str|None=None;source_revision_id:str|None=None;source_locator:str|None=None;provenance_sha256:str|None=None;origin:str='human'
@@ -15,7 +16,7 @@ def validate(id:str,a:AuthContext=Depends(current_auth)):return runtime.knowledg
 @router.post('/relations/{id}/publish')
 def publish(id:str,high_stakes:bool=False,a:AuthContext=Depends(current_auth)):return runtime.knowledge_graph_commands.publish_relation(a.account_id,id,a.account_id,high_stakes).__dict__
 @router.get('/concepts/{id}/prerequisites')
-def prerequisites(id:str,depth:int=5,a:AuthContext=Depends(current_auth)):return {'items':[x.__dict__ for x in runtime.knowledge_graph_queries.prerequisites(a.account_id,id,min(depth,8))]}
+def prerequisites(id:str,depth:int=DEFAULT_WALK_DEPTH,a:AuthContext=Depends(current_auth)):return {'items':[x.__dict__ for x in runtime.knowledge_graph_queries.prerequisites(a.account_id,id,min(depth,MAX_WALK_DEPTH))]}
 @router.get('/concepts/{id}/assessment-context')
 def assessment_context(id:str,a:AuthContext=Depends(current_auth)):return runtime.knowledge_graph_queries.assessment_context(a.account_id,id)
 

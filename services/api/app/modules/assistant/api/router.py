@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.modules.assistant.domain.model import AssistantRequest, AssistantTask, PrivacyMode, SourceChunk, ConversationTurn
+from app.modules.assistant.domain.model import (
+    HISTORY_TURNS, MAX_LOCAL_CHUNKS, MAX_QUESTION_CHARS, MAX_TURN_CHARS, MIN_QUESTION_CHARS, exceeds_local_context_limit)
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from app.runtime import runtime
@@ -24,21 +26,21 @@ class SourceChunkInput(BaseModel):
 
 class ConversationTurnInput(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
-    text: str = Field(min_length=1, max_length=2400)
+    text: str = Field(min_length=1, max_length=MAX_TURN_CHARS)
 
 
 class AskRequest(BaseModel):
-    question: str = Field(min_length=2, max_length=6000)
+    question: str = Field(min_length=MIN_QUESTION_CHARS, max_length=MAX_QUESTION_CHARS)
     task: AssistantTask = AssistantTask.EXPLAIN
     privacy_mode: PrivacyMode = PrivacyMode.SHARED_COURSE
     course_id: str | None = None
     subject_domain: str = Field(default="general", max_length=80)
-    local_context: list[SourceChunkInput] = Field(default_factory=list, max_length=8)
+    local_context: list[SourceChunkInput] = Field(default_factory=list, max_length=MAX_LOCAL_CHUNKS)
     consent_to_remote_analysis: bool = False
     language: str = Field(default="fr", max_length=12)
     max_context_tokens: int = Field(default=6000, ge=1000, le=16000)
     allow_shared_cache: bool = True
-    conversation_turns: list[ConversationTurnInput] = Field(default_factory=list, max_length=6)
+    conversation_turns: list[ConversationTurnInput] = Field(default_factory=list, max_length=HISTORY_TURNS)
     explanation_depth: str = Field(default="standard", pattern="^(concise|standard|deep)$")
 
 
@@ -69,7 +71,7 @@ def ask(req: AskRequest, auth: AuthContext = Depends(current_auth)) -> dict:
         raise HTTPException(status_code=429, detail="assistant_rate_limit") from exc
 
     total_context_chars = sum(len(c.text) for c in req.local_context)
-    if total_context_chars > 40000:
+    if exceeds_local_context_limit(total_context_chars):
         raise HTTPException(status_code=422, detail="local_context_too_large")
     chunks = tuple(SourceChunk(
         chunk_id=c.chunk_id,document_id=c.document_id,course_id=req.course_id,section_title=c.section_title,

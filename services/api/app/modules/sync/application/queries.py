@@ -3,7 +3,7 @@ from __future__ import annotations
 from app.modules.sync.application.policy import SyncPolicy
 from app.modules.sync.application.ports import SyncRepository
 from app.modules.sync.domain.model import PullPage
-from app.modules.sync.domain.policies import ensure_valid_cursor
+from app.modules.sync.domain.policies import bounded_page_limit, ensure_valid_cursor
 
 
 class SyncQueries(SyncPolicy):
@@ -18,7 +18,7 @@ class SyncQueries(SyncPolicy):
         floor = self.repository.retained_floor(account_id=account_id)
         if cursor < floor:
             return PullPage(changes=(), next_cursor=floor, has_more=False, retained_floor=floor, reset_required=True)
-        limit = max(1, min(limit, self.MAX_PULL))
+        limit = bounded_page_limit(limit, self.MAX_PULL)
         page = self.repository.pull(account_id=account_id, cursor=cursor, limit=limit)
         return PullPage(changes=page.changes, next_cursor=page.next_cursor, has_more=page.has_more, retained_floor=floor, reset_required=False)
     def bootstrap(self, *, account_id: str, device_id: str) -> PullPage:

@@ -4,10 +4,7 @@ from uuid import uuid4
 
 from app.modules.admissions_catalog.domain.model import *
 from app.modules.admissions_catalog.domain.policies import (ensure_campaign_prerequisites, ensure_requirement_code_is_free,
-    ensure_requirements_can_be_removed, ensure_slug_is_free, published_campaign)
-from app.modules.campus.application.contracts import MemberRole
-
-WRITE={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
+    ensure_requirements_can_be_removed, ensure_slug_is_free, published_campaign, can_manage_campaigns)
 
 
 class AdmissionCampaignCommands:
@@ -15,7 +12,7 @@ class AdmissionCampaignCommands:
  def _auth(self,a,i):
   m=self.access.active_member(i,a)
   if not m:raise PermissionError('campus_membership_required')
-  if m.role not in WRITE:raise PermissionError('campus_role_forbidden')
+  if not can_manage_campaigns(m.role):raise PermissionError('campus_role_forbidden')
  def create(self,a,i,*,program_unit_id,academic_year_id,curriculum_id,slug,title,summary,opens_at,closes_at,capacity=None,application_fee_minor=0,currency='USD',contact_email=None,instructions='',study_mode='on_campus',campus_label=None,intake_label=None,eligibility_summary=None):
   self._auth(a,i);p=self.access.unit(i,program_unit_id);y=self.access.period(i,academic_year_id);cur=self.academic.curriculum(i,curriculum_id);slug,currency,email,study_mode=AdmissionCampaign.normalised(slug,currency,contact_email,study_mode)
   ensure_campaign_prerequisites(self.access.is_institution_active(i),p,y,cur,program_unit_id,academic_year_id)

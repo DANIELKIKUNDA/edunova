@@ -15,3 +15,8 @@ def test_a_prerequisite_cannot_close_a_cycle():
 def test_a_course_is_not_its_own_prerequisite():
     with pytest.raises(ValueError, match="academic_catalog_self_prerequisite"):
         ensure_prerequisite_keeps_graph_acyclic(["a"], [], "a", "a")
+
+
+def test_curricula_are_not_edited_by_faculty_admins():
+    from app.modules.academic_catalog.domain.policies import CURRICULUM_EDITOR_ROLES
+    assert 'academic_admin' in CURRICULUM_EDITOR_ROLES and 'faculty_admin' not in CURRICULUM_EDITOR_ROLES

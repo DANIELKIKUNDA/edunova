@@ -1,7 +1,7 @@
 """Rules shared by the read and write sides of assignments."""
 
 
-from app.modules.assignments.domain.model import AssignmentState
+from app.modules.assignments.domain.model import MAX_ATTACHMENT_BYTES, STUDENT_VISIBLE_STATES
 
 
 class AssignmentPolicy:
@@ -10,5 +10,5 @@ class AssignmentPolicy:
  notifier=None
  ai_grader=None
  people=None
- FILE_MAX_BYTES=20*1024*1024
- STUDENT_VISIBLE={AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.GRADING,AssignmentState.RESULTS_PUBLISHED}
+ FILE_MAX_BYTES=MAX_ATTACHMENT_BYTES
+ STUDENT_VISIBLE=STUDENT_VISIBLE_STATES

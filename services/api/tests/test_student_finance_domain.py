@@ -43,3 +43,13 @@ def test_a_posted_payment_settles_the_earliest_due_date_first():
         allocate_payment_by_due_date([], 1, "CDF")
     with pytest.raises(ValueError, match="finance_allocation_incomplete"):
         allocate_payment_by_due_date([late], -1, "CDF")
+
+
+def test_balances_age_by_days_past_due():
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from app.modules.student_finance.domain.policies import aged_balances
+    today = date(2026, 6, 30)
+    charges = [SimpleNamespace(amount_minor=10, paid_minor=0, due_on=None if d is None else today - timedelta(days=d))
+               for d in (None, 30, 31, 90, 91)]
+    assert aged_balances(charges, today) == {'current': 10, '1_30': 10, '31_60': 10, '61_90': 10, '90_plus': 10}

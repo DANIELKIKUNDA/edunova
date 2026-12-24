@@ -38,3 +38,9 @@ def test_syllabus_approval_requires_topics():
     syllabus = Syllabus('s', 'i', 'o', 1, 't', '', (), SyllabusState.DRAFT, 1, 'a', None, NOW, NOW)
     with pytest.raises(ValueError, match='teaching_syllabus_topic_required'):
         syllabus.approve(1, (), 'a', NOW)
+
+
+def test_course_completion_is_a_rounded_percentage():
+    from app.modules.teaching.domain.policies import can_administer, completion_percent
+    assert completion_percent(2, 3) == 67 and completion_percent(0, 0) == 0
+    assert can_administer('faculty_admin') and not can_administer('teacher')

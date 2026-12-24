@@ -4,12 +4,17 @@ from datetime import datetime
 from enum import StrEnum
 class ReviewState(StrEnum): PENDING='pending'; IN_REVIEW='in_review'; CORRECTION_REQUIRED='correction_required'; COMPLETE='complete'; ELIGIBLE='eligible'; WAITLISTED='waitlisted'; ADMITTED='admitted'; REFUSED='refused'; WITHDRAWN='withdrawn'
 class DocumentReviewState(StrEnum): PENDING='pending'; ACCEPTED='accepted'; REJECTED='rejected'; CORRECTION_REQUIRED='correction_required'
+# A review in one of these states needs nothing more.
+CLOSED_REVIEW_STATES=frozenset({ReviewState.ADMITTED,ReviewState.REFUSED,ReviewState.WITHDRAWN})
+RECOMMENDATIONS=('admit','refuse','waitlist','abstain')
 @dataclass(frozen=True)
 class AdmissionReview:
  id:str; application_id:str; institution_id:str; state:ReviewState; assigned_to:str|None; decision_reason:str|None; row_version:int; created_at:datetime; updated_at:datetime; decided_at:datetime|None=None
 
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('admission_review_concurrent_modification')
+ def awaits_assignment(self):
+  return not self.assigned_to and self.state not in CLOSED_REVIEW_STATES
  def _moved(self,now,**changes):
   return replace(self,row_version=self.row_version+1,updated_at=now,**changes)
  def assigned(self,assignee,now):
@@ -55,7 +60,7 @@ class CommitteeVote:
  @staticmethod
  def cast(id,committee_id,review_id,voter_account_id,recommendation,note,now):
   rec=recommendation.lower()
-  if rec not in {'admit','refuse','waitlist','abstain'}:raise ValueError('admission_invalid_recommendation')
+  if rec not in RECOMMENDATIONS:raise ValueError('admission_invalid_recommendation')
   return CommitteeVote(id,committee_id,review_id,voter_account_id,rec,note.strip() if note else None,now)
 @dataclass(frozen=True)
 class AdmissionEvent:

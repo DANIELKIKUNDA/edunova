@@ -2,7 +2,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from pydantic import BaseModel,Field
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
-from app.modules.trust_governance.domain.model import PrivacyRequestKind
+from app.modules.trust_governance.domain.model import RETENTION_GOVERNOR_ROLES, PrivacyRequestKind
 from app.runtime import runtime
 router=APIRouter()
 class ConsentIn(BaseModel): purpose:str=Field(min_length=2,max_length=128); policy_version:str=Field(min_length=1,max_length=64); granted:bool
@@ -35,9 +35,8 @@ def mfa_confirm(req:MfaCodeIn,auth:AuthContext=Depends(current_auth)):
 class RetentionIn(BaseModel): data_class:str=Field(min_length=2,max_length=64); retention_days:int=Field(ge=1,le=3650); policy_version:str=Field(min_length=1,max_length=64)
 @router.post('/institutions/{institution_id}/retention',status_code=201)
 def retention(institution_id:str,req:RetentionIn,auth:AuthContext=Depends(current_auth)):
- from app.modules.campus.application.contracts import MemberRole
  try:
-  runtime.campus_queries.membership(auth.account_id,institution_id,{MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN})
+  runtime.campus_queries.membership(auth.account_id,institution_id,RETENTION_GOVERNOR_ROLES)
   x=runtime.trust_governance_commands.set_retention_policy(actor_id=auth.account_id,institution_id=institution_id,**req.model_dump())
  except PermissionError as e: raise HTTPException(status_code=403,detail=str(e))
  except ValueError as e: raise HTTPException(status_code=422,detail=str(e))

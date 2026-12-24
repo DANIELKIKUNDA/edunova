@@ -4,10 +4,7 @@ import json
 from datetime import timedelta
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from app.modules.commerce.domain.commercial import *
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.commerce.application.campus_access import CampusAccess
-
-ADMIN_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN}
 
 
 class CommercialQueries:
@@ -17,7 +14,7 @@ class CommercialQueries:
         ensure_may_manage_partner_money(m.permissions if m and m.active else ())
     def admin(self,institution_id,actor_id):
         m=self.campus.active_member(institution_id,actor_id)
-        if not m or m.role not in ADMIN_ROLES: raise PermissionError('campus_commerce_admin_required')
+        if not m or not may_administer_campus_commerce(m.role): raise PermissionError('campus_commerce_admin_required')
     def license_status(self,institution_id):
         lic=self.repo.current_license(institution_id); active=self.campus.active_student_count(institution_id); now=self.now()
         return {'license':lic,'effective_state':lic.effective_state(now).value if lic else None,'active_students':active,'permitted':bool(lic and lic.permits(now,active)),'seat_overage':max(0,active-(lic.seats if lic else 0))}

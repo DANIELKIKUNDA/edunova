@@ -1,4 +1,13 @@
 """Rules of a mobile money checkout that involve more than the payment itself."""
+from datetime import timedelta
+
+# Time left to confirm a mobile money prompt.
+CHECKOUT_LIFETIME = timedelta(minutes=15)
+IDEMPOTENCY_KEY_MIN_LENGTH = 8
+
+
+def has_usable_idempotency_key(idempotency_key) -> bool:
+    return bool(idempotency_key) and len(idempotency_key) >= IDEMPOTENCY_KEY_MIN_LENGTH
 
 
 def ensure_known_plan(plan):

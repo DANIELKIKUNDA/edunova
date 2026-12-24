@@ -7,6 +7,7 @@ class MarkState(StrEnum): DRAFT='draft'; VALIDATED='validated'; VOID='void'
 class AttendanceOutcome(StrEnum): PRESENT='present'; ABSENT='absent'; JUSTIFIED_ABSENCE='justified_absence'; EXEMPT='exempt'
 class ExamSessionKind(StrEnum): REGULAR='regular'; MAKEUP='makeup'; SPECIAL='special'
 class ExamSessionState(StrEnum): DRAFT='draft'; SCHEDULED='scheduled'; CLOSED='closed'; CANCELLED='cancelled'
+DEFAULT_PASS_PERCENT=50
 @dataclass(frozen=True,slots=True)
 class Gradebook:
  id:str;institution_id:str;offering_id:str;title:str;state:GradebookState;pass_percent:float;row_version:int;created_by:str;created_at:datetime;updated_at:datetime

@@ -8,6 +8,26 @@ class LedgerKind(StrEnum): PAYMENT='payment'; REFUND='refund'; LICENSE='license'
 class PartnerState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'
 class SettlementState(StrEnum): CALCULATED='calculated'; CLOSED='closed'; PAID='paid'; VOID='void'
 
+COMMERCE_ADMIN_ROLES = frozenset({'owner', 'rector', 'admin'})
+DEFAULT_LICENSE_DURATION_DAYS = 365
+DEFAULT_LICENSE_GRACE_DAYS = 14
+# Revenue shares are expressed in basis points: 10000 is the whole amount.
+FULL_SHARE_BPS = 10000
+# A settlement is closed once calculated, and paid once closed.
+CLOSABLE_SETTLEMENT_STATES = frozenset({SettlementState.CALCULATED.value})
+PAYABLE_SETTLEMENT_STATES = frozenset({SettlementState.CLOSED.value})
+
+def may_administer_campus_commerce(role) -> bool:
+    return role in COMMERCE_ADMIN_ROLES
+
+def partner_share_amount(gross_cdf, share_bps):
+    """Rounded down: the remainder stays with the platform."""
+    return (gross_cdf * share_bps) // FULL_SHARE_BPS
+
+def license_is_frozen(license_) -> bool:
+    """Suspended or canceled rights are never reinstated by a payment or a renewal."""
+    return license_.state in {LicenseState.SUSPENDED, LicenseState.CANCELED}
+
 def renewal_period(*, now:datetime, previous_ends_at:datetime|None, duration_days:int, grace_days:int):
     """(start, end, grace_until). The paid period is extended, never the grace window."""
     start = max(now, previous_ends_at) if previous_ends_at is not None else now
@@ -58,10 +78,10 @@ class CampusLicense:
     @staticmethod
     def ensure_extendable(previous) -> None:
         """Suspended or canceled rights are never extended without a separate governance decision."""
-        if previous and previous.state in {LicenseState.SUSPENDED, LicenseState.CANCELED}:
+        if previous and license_is_frozen(previous):
             raise ValueError('license_suspended_or_canceled')
     def effective_state(self, now:datetime) -> LicenseState:
-        if self.state in {LicenseState.SUSPENDED,LicenseState.CANCELED}: return self.state
+        if license_is_frozen(self): return self.state
         if now < self.starts_at:return LicenseState.EXPIRED
         if now < self.ends_at:return LicenseState.ACTIVE
         if self.grace_until and now < self.grace_until:return LicenseState.GRACE
@@ -79,13 +99,13 @@ class CommercialLedgerEntry:
 class RevenuePartner:
     id:str; name:str; share_bps:int; state:PartnerState; created_at:datetime
     def __post_init__(self):
-        if not 0 <= self.share_bps <= 10000: raise ValueError('invalid_partner_share')
+        if not 0 <= self.share_bps <= FULL_SHARE_BPS: raise ValueError('invalid_partner_share')
 
 @dataclass(frozen=True, slots=True)
 class RevenueShareRule:
     id:str; partner_id:str; institution_id:str|None; product_code:str|None; share_bps:int; starts_at:datetime; ends_at:datetime|None
     def __post_init__(self):
-        if not 0 <= self.share_bps <= 10000: raise ValueError('invalid_revenue_share')
+        if not 0 <= self.share_bps <= FULL_SHARE_BPS: raise ValueError('invalid_revenue_share')
 
 @dataclass(frozen=True, slots=True)
 class PartnerSettlement:

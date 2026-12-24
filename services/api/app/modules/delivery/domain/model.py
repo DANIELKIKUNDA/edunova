@@ -34,3 +34,12 @@ class ByteSlice:
     @property
     def length(self) -> int:
         return self.end - self.start + 1
+
+
+MIN_GRANT_TTL_SECONDS = 30
+MAX_GRANT_TTL_SECONDS = 900
+
+
+def bounded_grant_ttl(requested_seconds: int) -> int:
+    """A download link lives long enough to be used and never lingers."""
+    return max(MIN_GRANT_TTL_SECONDS, min(requested_seconds, MAX_GRANT_TTL_SECONDS))

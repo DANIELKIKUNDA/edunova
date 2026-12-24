@@ -6,9 +6,8 @@ from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
+from app.modules.teaching.domain.policies import can_administer,completion_percent
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
-
 
 class TeachingQueries(TeachingPolicy):
  def __init__(self,repo,campus:CampusAccess,now,audit=None):self.repo=repo;self.campus=campus;self.now=now;self.audit=audit
@@ -28,7 +27,7 @@ class TeachingQueries(TeachingPolicy):
   return off
  def teacher_for(self,a,i,o):
   m=self.member(a,i);self.scope_offering(m,i,o)
-  if m.role in ADMIN:return m
+  if can_administer(m.role):return m
   ass=self.repo.assignment(o,a)
   if m.role==MemberRole.TEACHER and ass and ass.active:return m
   raise PermissionError('teaching_offering_write_forbidden')
@@ -36,7 +35,7 @@ class TeachingQueries(TeachingPolicy):
   if offering_id not in {o.id for o in self.my_offerings(a,i)}:raise PermissionError('teaching_offering_read_forbidden')
   approved=[x for x in self.repo.list_syllabi(offering_id) if x.state==SyllabusState.APPROVED]
   if not approved:return {'planned_topics':0,'taught_topics':0,'completion_percent':0,'syllabus_version':None}
-  sy=max(approved,key=lambda x:x.version);ts=self.repo.list_topics(sy.id);done=sum(t.state==TopicState.TAUGHT for t in ts);return {'planned_topics':len(ts),'taught_topics':done,'completion_percent':round(done*100/len(ts)) if ts else 0,'syllabus_version':sy.version}
+  sy=max(approved,key=lambda x:x.version);ts=self.repo.list_topics(sy.id);done=sum(t.state==TopicState.TAUGHT for t in ts);return {'planned_topics':len(ts),'taught_topics':done,'completion_percent':completion_percent(done,len(ts)),'syllabus_version':sy.version}
  def my_offerings(self,a,i):
   m=self.member(a,i)
   if m.role==MemberRole.STUDENT:
@@ -44,7 +43,7 @@ class TeachingQueries(TeachingPolicy):
   if m.role==MemberRole.TEACHER:return tuple(o for o in self.repo.list_offerings(i) if self.repo.assignment(o.id,a) and self.repo.assignment(o.id,a).active)
   if m.role==MemberRole.FACULTY_ADMIN:
    allowed=self.campus.unit_subtree_ids(i,m.unit_id);return tuple(o for o in self.repo.list_offerings(i) if (self.campus.cohort(i,o.cohort_id) and self.campus.cohort(i,o.cohort_id).program_unit_id in allowed))
-  if m.role in ADMIN:return self.repo.list_offerings(i)
+  if can_administer(m.role):return self.repo.list_offerings(i)
   return ()
  def offering_detail(self,a,i,offering_id):
   allowed={o.id for o in self.my_offerings(a,i)}

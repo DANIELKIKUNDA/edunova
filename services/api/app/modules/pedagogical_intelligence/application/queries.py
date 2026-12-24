@@ -1,7 +1,9 @@
 """Read side of pedagogical_intelligence: never writes."""
 from math import isfinite
 from app.modules.pedagogical_intelligence.domain.model import LearningSignal,TeachingInsight,PedagogicalReport
-from app.modules.campus.application.contracts import MemberRole
+from app.modules.pedagogical_intelligence.domain.policies import (
+    is_faculty_scoped, needs_action, prioritized_objective, priority_rank, sees_every_offering,
+    suppress_small_cell, teaches_offering, with_evidence_caution)
 from app.modules.pedagogical_intelligence.application.ports import CampusAccess
 from app.modules.pedagogical_intelligence.application.analysis import PedagogicalIntelligenceService
 
@@ -11,15 +13,15 @@ class PedagogicalIntelligenceQueries:
     def staff(self, actor, institution_id, offering_id):
         m=self.campus.active_member(institution_id,actor)
         if not m: raise PermissionError('pedintel_active_membership_required')
-        if m.role in {MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN}: return
-        if m.role == MemberRole.FACULTY_ADMIN:
+        if sees_every_offering(m.role): return
+        if is_faculty_scoped(m.role):
             # Faculty staff must not open another faculty's pedagogical evidence.
             # Reuse TeachingService's canonical descendant-unit filtering.
             if offering_id not in {off.id for off in self.teaching.my_offerings(actor,institution_id)}:
                 raise PermissionError('pedintel_faculty_scope_forbidden')
             return
         a=self.teaching.assignment(offering_id,actor)
-        if m.role==MemberRole.TEACHER and a and a.active: return
+        if teaches_offering(m.role,a): return
         raise PermissionError('pedintel_teaching_staff_required')
     def offering_report(self, actor, institution_id, offering_id):
         off=self.teaching.offering(institution_id,offering_id)
@@ -27,13 +29,7 @@ class PedagogicalIntelligenceQueries:
         self.staff(actor,institution_id,offering_id)
         enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         x=self.repo.offering_signal(institution_id,offering_id,allowed_accounts=enrolled)
-        # Course-level results also require a minimum aggregate cell size.
-        if x['learner_count']<3 or x['assessed_count']<3:
-            x={**x,'mean_score':None,'failure_count':0,'attendance_rate':None,
-               'evidence':({'evidence_count':None,'evidence_hash':None},),
-               'aggregate_suppressed':True}
-        else:
-            x={**x,'aggregate_suppressed':False}
+        x=suppress_small_cell(x)
         # No objective-level inference: curriculum course is the narrowest canonical scope currently linked to published results.
         if x['learner_count']:
             signal=LearningSignal(x['objective_id'],x['learner_count'],x['assessed_count'],x['mean_score'],x['failure_count'],x['attendance_rate'])
@@ -60,12 +56,9 @@ class PedagogicalIntelligenceQueries:
         # partial legacy question breakdown. Never promote that to high-quality
         # evidence in the staff-facing decision-support narrative.
         for row in rows:
-            if (row.get('evidence_integrity') in {'legacy_unverified','mixed_verified_and_legacy'}
-                or row.get('mapping_provenance') in {'contains_retrospective_mapping','unknown'}):
-                item=insights.get(row['objective_id'])
-                if item:
-                    insights[row['objective_id']]={**item,'confidence':'low',
-                        'reason':item['reason']+' Les détails historiques de la notation et/ou la datation de la cartographie pédagogique ne sont pas pleinement garantis : interprétation prudente requise.'}
+            item=insights.get(row['objective_id'])
+            if item:
+                insights[row['objective_id']]=with_evidence_caution(row,item)
         return {'scope':'learning_objective','offering_id':offering_id,'method':report.method,'predictive_model':False,
                 'objectives':[{**x,'insight':insights.get(x['objective_id'])} for x in rows],
                 'limitations':('Only graded assessment attempts explicitly bound to this offering and questions explicitly mapped to an objective are included.',
@@ -85,19 +78,14 @@ class PedagogicalIntelligenceQueries:
         enrolled=set(self.campus.cohort_student_ids(off.cohort_id,institution_id=institution_id))
         trends=self.repo.objective_trends(institution_id,offering_id,enrolled)
         # Trends are descriptive. Different blueprints are not asserted to be psychometrically equivalent.
-        objectives=[]
-        for row in objective['objectives']:
-            insight=row.get('insight') or {}
-            coverage=(row.get('assessed_count',0)/row.get('learner_count',1)) if row.get('learner_count') else 0.0
-            objectives.append({**row,'coverage':coverage,'priority':'unassessed' if row.get('assessed_count',0)==0 else insight.get('level','unassessed')})
-        priority_order={'high':0,'watch':1,'normal':2,'unassessed':3}
-        objectives=tuple(sorted(objectives,key=lambda x:(priority_order.get(x['priority'],9),x.get('objective_id',''))))
+        objectives=[prioritized_objective(row) for row in objective['objectives']]
+        objectives=tuple(sorted(objectives,key=priority_rank))
         high=sum(x['priority']=='high' for x in objectives); watch=sum(x['priority']=='watch' for x in objectives)
         unassessed=sum(x.get('assessed_count',0)==0 for x in objectives)
         return {'scope':'teacher_dashboard','offering_id':offering_id,'predictive_model':False,
                 'method':'deterministic_pedagogical_rules_v1','summary':{'objective_count':len(objectives),'high_priority_count':high,'watch_count':watch,'unassessed_count':unassessed,'recurrent_error_count':len(trends['recurrent_errors'])},
                 'objectives':objectives,'assessment_timeline':trends['timeline'],'recurrent_errors':trends['recurrent_errors'],
-                'priority_actions':tuple({'objective_id':x['objective_id'],'objective_title':x.get('objective_title'),'severity':x['priority'],'action':(x.get('insight') or {}).get('action'),'reason':(x.get('insight') or {}).get('reason'),'confidence':(x.get('insight') or {}).get('confidence')} for x in objectives if x.get('insight') and x['priority'] in {'high','watch','unassessed'}),
+                'priority_actions':tuple({'objective_id':x['objective_id'],'objective_title':x.get('objective_title'),'severity':x['priority'],'action':(x.get('insight') or {}).get('action'),'reason':(x.get('insight') or {}).get('reason'),'confidence':(x.get('insight') or {}).get('confidence')} for x in objectives if needs_action(x)),
                 'guardrails':('Group-level evidence only; no learner diagnosis or automated grade/jury action.',
                               'Assessment periods are descriptive and are not assumed psychometrically equivalent.',
                               'A recurrent incorrect response is a teaching signal, not proof of a misconception cause.',

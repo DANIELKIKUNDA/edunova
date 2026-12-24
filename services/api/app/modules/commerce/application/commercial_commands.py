@@ -5,16 +5,13 @@ import json
 from datetime import timedelta
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from app.modules.commerce.domain.commercial import *
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.commerce.application.campus_access import CampusAccess
-
-ADMIN_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN}
 
 
 class CommercialCommands:
     def __init__(self, queries, unit_of_work, repo, campus: CampusAccess, now, audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo; self.campus=campus; self.now=now; self.audit=audit
     @transactional
-    def create_license(self,*,institution_id,actor_id,plan_code,seats,price_cdf,duration_days=365,grace_days=14):
+    def create_license(self,*,institution_id,actor_id,plan_code,seats,price_cdf,duration_days=DEFAULT_LICENSE_DURATION_DAYS,grace_days=DEFAULT_LICENSE_GRACE_DAYS):
         self.queries.admin(institution_id,actor_id)
         CampusLicense.ensure_complimentary(price_cdf)
         CampusLicense.ensure_valid_terms(seats=seats,price_cdf=price_cdf,duration_days=duration_days,grace_days=grace_days,plan_code=plan_code)
@@ -26,7 +23,7 @@ class CommercialCommands:
         if self.audit:self.audit.write(actor_id=actor_id,action='commerce.campus_license.created',entity_type='campus_license',entity_id=lic.id,metadata={'institution_id':institution_id,'seats':seats})
         return lic
     @transactional
-    def renew_license(self, *, institution_id, actor_id, renewal_reference, plan_code, seats, price_cdf, duration_days=365, grace_days=14):
+    def renew_license(self, *, institution_id, actor_id, renewal_reference, plan_code, seats, price_cdf, duration_days=DEFAULT_LICENSE_DURATION_DAYS, grace_days=DEFAULT_LICENSE_GRACE_DAYS):
         """Administrative provisioning only; never initiates or confirms a payment."""
         self.queries.admin(institution_id, actor_id)
         CampusLicense.ensure_complimentary_renewal(price_cdf, renewal_reference)
@@ -61,7 +58,7 @@ class CommercialCommands:
         ensure_positive_gross(gross_cdf)
         rule=self.repo.active_rule(institution_id,product_code,self.now())
         if not rule:return None
-        partner=(gross_cdf*rule.share_bps)//10000; platform=gross_cdf-partner; now=self.now()
+        partner=partner_share_amount(gross_cdf,rule.share_bps); platform=gross_cdf-partner; now=self.now()
         # Idempotent business event: duplicate provider callbacks cannot duplicate revenue.
         if self.repo.ledger_has(LedgerKind.PAYMENT,'payment',reference_id,rule.partner_id):return {'gross_cdf':gross_cdf,'partner_cdf':partner,'platform_cdf':platform,'partner_id':rule.partner_id,'duplicate':True}
         self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,account_id,rule.partner_id,LedgerKind.PAYMENT,'payment',reference_id,gross_cdf,now))
@@ -72,7 +69,7 @@ class CommercialCommands:
         ensure_positive_refund(gross_cdf)
         rule=self.repo.active_rule(institution_id,product_code,self.now());now=self.now()
         if not rule:return None
-        partner=(gross_cdf*rule.share_bps)//10000
+        partner=partner_share_amount(gross_cdf,rule.share_bps)
         if self.repo.ledger_has(LedgerKind.REFUND,'refund',reference_id,rule.partner_id):return {'duplicate':True}
         meta=json.dumps({'original_reference_id':original_reference_id},sort_keys=True)
         self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,account_id,rule.partner_id,LedgerKind.REFUND,'refund',reference_id,-gross_cdf,now,meta))
@@ -89,9 +86,9 @@ class CommercialCommands:
         s=PartnerSettlement(str(uuid4()),partner_id,period_start,period_end,gross,partner,platform,SettlementState.CALCULATED.value,self.now()); return self.repo.save_settlement(s)
     @transactional
     def close_settlement(self,*,actor_id,institution_id,settlement_id):
-        self.queries.platform_finance(actor_id);return self.repo.transition_settlement(settlement_id,{SettlementState.CALCULATED.value},SettlementState.CLOSED.value)
+        self.queries.platform_finance(actor_id);return self.repo.transition_settlement(settlement_id,CLOSABLE_SETTLEMENT_STATES,SettlementState.CLOSED.value)
     @transactional
     def mark_settlement_paid(self,*,actor_id,institution_id,settlement_id):
-        self.queries.platform_finance(actor_id);s=self.repo.transition_settlement(settlement_id,{SettlementState.CLOSED.value},SettlementState.PAID.value)
+        self.queries.platform_finance(actor_id);s=self.repo.transition_settlement(settlement_id,PAYABLE_SETTLEMENT_STATES,SettlementState.PAID.value)
         self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,None,s.partner_id,LedgerKind.SETTLEMENT,'partner_settlement',s.id,-max(s.partner_cdf,1),self.now()))
         return s

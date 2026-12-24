@@ -1,11 +1,9 @@
-from app.modules.campus.application.contracts import MemberRole
-
-JURY_ROLES={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ACADEMIC_ADMIN}
+from app.modules.jury.domain.policies import is_jury_officer
 
 
 def require_officer(campus, institution_id, account_id):
     member = campus.active_member(institution_id, account_id)
-    if not member or member.role not in JURY_ROLES:
+    if not member or not is_jury_officer(member.role):
         raise PermissionError("jury_authorized_academic_officer_required")
 
 

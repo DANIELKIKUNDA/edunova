@@ -3,16 +3,13 @@ from dataclasses import replace
 import json
 from uuid import uuid4
 
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.student_records.domain.model import *
 from app.shared.application.ports.unit_of_work import transactional
 from app.modules.student_records.domain.policies import (
     ensure_academic_year_progresses, ensure_active_record, ensure_administrative_reason, ensure_admitted,
     ensure_cohort_fits_campaign, ensure_cohort_follows_admitted_curriculum, ensure_cohort_has_curriculum,
-    ensure_compatible_cohort, ensure_no_existing_record, ensure_previous_registration_closed,
+    ensure_compatible_cohort, ensure_no_existing_record, ensure_previous_registration_closed, can_manage_records,
 )
-
-WRITE = {MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN}
 
 
 class StudentRecordCommands:
@@ -20,7 +17,7 @@ class StudentRecordCommands:
  def _auth(self,a,i):
   m=self.access.active_member(i,a)
   if not m:raise PermissionError('campus_membership_required')
-  if m.role not in WRITE:raise PermissionError('campus_role_forbidden')
+  if not can_manage_records(m.role):raise PermissionError('campus_role_forbidden')
  @transactional
  def matriculate(self,a,i,review_id,cohort_id):
   self._auth(a,i);applicant=self.admissions.admitted_applicant(i,review_id)

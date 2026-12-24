@@ -7,7 +7,6 @@ import hashlib, json
 from app.modules.trust_governance.application.ports import MfaVault
 from app.modules.trust_governance.domain.model import *
 
-PERSONAL_ONLY={'tutor_conversation','private_document','personal_study_activity','personal_note'}
 
 
 class TrustGovernanceCommands:
@@ -33,7 +32,7 @@ class TrustGovernanceCommands:
     @transactional
     def set_retention_policy(self, *, actor_id:str,institution_id:str,data_class:str,retention_days:int,policy_version:str):
         RetentionPolicy.ensure_duration_in_range(retention_days)
-        if data_class in PERSONAL_ONLY: raise PermissionError('institution_cannot_govern_personal_space_retention')
+        if is_personal_only(data_class): raise PermissionError('institution_cannot_govern_personal_space_retention')
         x=RetentionPolicy(str(uuid4()),institution_id,data_class,retention_days,policy_version,self.now(),actor_id); self.repo.save_retention(x); self._ledger(actor_id,'governance.retention.updated','retention_policy',x.id,{'institution_id':institution_id,'data_class':data_class,'days':retention_days,'policy_version':policy_version}); return x
     def _ledger(self,actor,action,typ,rid,meta):
         prev=self.repo.last_ledger_hash() or 'GENESIS'; at=self.now(); payload=json.dumps({'actor':actor,'action':action,'type':typ,'id':rid,'at':at.isoformat(),'previous':prev,'metadata':meta},sort_keys=True,separators=(',',':'))

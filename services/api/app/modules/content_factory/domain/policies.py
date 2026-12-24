@@ -1,6 +1,15 @@
 """Rules on the source material of a factory run."""
 
 
+# An editorial owner may do whatever any factory role may.
+OVERRIDING_ROLE = 'owner'
+
+
+def holds_factory_role(role, required):
+    """With no required role, any editorial member qualifies."""
+    return not required or role in required or role == OVERRIDING_ROLE
+
+
 def ensure_document_processed(result, document):
     if not result or not document:
         raise ValueError('processed_ingestion_document_required')

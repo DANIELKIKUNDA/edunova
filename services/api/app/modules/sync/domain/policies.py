@@ -4,6 +4,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 
+MAX_PUSH_BATCH = 100
+MAX_PULL_PAGE = 500
+
+
+def bounded_page_limit(requested: int, maximum: int = MAX_PULL_PAGE) -> int:
+    return max(1, min(requested, maximum))
+
+
 def ensure_valid_cursor(cursor: int) -> None:
     if cursor < 0:
         raise ValueError("invalid_sync_cursor")

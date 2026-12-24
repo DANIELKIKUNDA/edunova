@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from app.modules.commerce.domain.commercial import renewal_period
+from app.modules.commerce.domain.model import PaymentState
+from app.modules.commerce.domain.payment_policy import IDEMPOTENCY_KEY_MIN_LENGTH
+
+# A verified event still moves a payment in one of these states.
+UNSETTLED_PAYMENT_STATES = (PaymentState.PENDING, PaymentState.CREATED)
+# Outcomes that close the order without granting anything.
+UNSUCCESSFUL_PAYMENT_STATES = (PaymentState.FAILED, PaymentState.CANCELED, PaymentState.EXPIRED)
 
 
 @dataclass
@@ -26,7 +33,7 @@ class CampusPaidOrder:
 
     @staticmethod
     def ensure_checkout_request(idempotency_key, phone_number) -> None:
-        if (not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128
+        if (not isinstance(idempotency_key, str) or not IDEMPOTENCY_KEY_MIN_LENGTH <= len(idempotency_key) <= 128
                 or idempotency_key != idempotency_key.strip()):
             raise ValueError("invalid_idempotency_key")
         if not isinstance(phone_number, str) or not 6 <= len(phone_number.strip()) <= 32:

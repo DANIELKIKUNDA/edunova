@@ -1,12 +1,9 @@
 """Read side of campus_services: never writes."""
 from datetime import timedelta
 from uuid import uuid4
-from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
+from app.modules.campus_services.domain.policies import can_administer, is_read_only, sees_all_records
 from app.modules.campus_services.domain.physical_library import PhysicalBook, PhysicalCopy, PhysicalLoan
-
-_ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
-_READ_ALL = _ADMINS | {MemberRole.AUDITOR}
 
 
 class PhysicalLibraryQueries:
@@ -21,7 +18,7 @@ class PhysicalLibraryQueries:
         return member
     def admin(self, account, institution):
         member = self.member(account, institution)
-        if member.role not in _ADMINS:
+        if not can_administer(member.role):
             raise PermissionError('campus_library_admin_required')
         return member
     def policy(self, account, institution):
@@ -38,10 +35,10 @@ class PhysicalLibraryQueries:
         return self.repo.available_copy_ids(institution)
     def loans(self, account, institution):
         member = self.member(account, institution)
-        borrower = None if member.role in _READ_ALL else account
+        borrower = None if sees_all_records(member.role) else account
         return self.repo.loans(institution, borrower=borrower)
     def eligible_renewal_ids(self, account, institution):
         member = self.member(account, institution)
-        if member.role == MemberRole.AUDITOR:
+        if is_read_only(member.role):
             return frozenset()
         return self.repo.eligible_renewal_ids(institution, account, self.now())

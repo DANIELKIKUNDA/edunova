@@ -30,3 +30,8 @@ def test_publication_needs_requirements_and_freezes_the_campaign():
     closed = published_campaign(draft(), [type('R', (), {'required': True})()], True, NOW).closed()
     with pytest.raises(ValueError, match='admissions_campaign_not_editable'):
         closed.ensure_editable()
+
+
+def test_who_manages_campaigns():
+    from app.modules.admissions_catalog.domain.policies import can_manage_campaigns
+    assert can_manage_campaigns('faculty_admin') and not can_manage_campaigns('teacher')

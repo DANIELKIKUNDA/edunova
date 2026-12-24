@@ -157,3 +157,26 @@ def schedule_installments(lines, charges, new_id):
     if total != outstanding:
         raise ValueError("finance_payment_plan_total_mismatch")
     return normalized
+
+
+FINANCE_WRITE_ROLES = frozenset({'owner', 'rector', 'admin'})
+# Academic administrators and auditors consult the accounts without changing them.
+FINANCE_READ_ROLES = FINANCE_WRITE_ROLES | {'academic_admin', 'auditor'}
+
+# (bucket, last day overdue it covers); anything older falls in the last bucket.
+AGING_LIMITS = (('current', 0), ('1_30', 30), ('31_60', 60), ('61_90', 90))
+OLDEST_AGING_BUCKET = '90_plus'
+
+
+def aged_balances(charges, today):
+    """What is still owed, by days past the due date; a charge without due date is current."""
+    buckets = {name: 0 for name, _ in AGING_LIMITS}
+    buckets[OLDEST_AGING_BUCKET] = 0
+    for charge in charges:
+        remaining = charge.amount_minor - charge.paid_minor
+        if remaining <= 0:
+            continue
+        days = (today - charge.due_on).days if charge.due_on else 0
+        bucket = next((name for name, limit in AGING_LIMITS if days <= limit), OLDEST_AGING_BUCKET)
+        buckets[bucket] += remaining
+    return buckets

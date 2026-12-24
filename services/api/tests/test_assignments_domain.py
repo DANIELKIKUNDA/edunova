@@ -32,3 +32,21 @@ def test_an_ai_proposal_is_bounded_by_the_rubric():
     assert [proposal_confidence(v) for v in (None, 'x', 2, -1)] == [None, None, 1.0, 0.0]
     items = [{'label': 'Method', 'points': '3.456'}, {'label': 'Invented', 'points': 1}, {'label': 'Method'}, 'x']
     assert proposal_criteria(items, ['Method']) == [{'label': 'Method', 'points': 3.46}]
+
+
+# --- business values held by the domain
+from types import SimpleNamespace
+
+from app.modules.assignments.domain.model import (
+    is_learner, manages_every_course, similarity_score, similarity_tokens, teaches_course)
+
+def test_who_acts_on_a_course():
+    assert manages_every_course('faculty_admin') and not manages_every_course('teacher')
+    assert teaches_course('teacher', SimpleNamespace(active=True))
+    assert not teaches_course('teacher', SimpleNamespace(active=False))
+    assert is_learner('student') and not is_learner('teacher')
+
+
+def test_similarity_ignores_short_words():
+    assert similarity_tokens('La loi, de Ohm!') == {'loi', 'ohm'}
+    assert similarity_score({'loi', 'ohm'}, {'ohm'}) == 0.5

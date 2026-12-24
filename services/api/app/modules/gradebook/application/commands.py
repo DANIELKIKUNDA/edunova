@@ -1,11 +1,10 @@
 """Write side of the gradebook: every method is one transaction."""
 from uuid import uuid4
 
-from app.modules.campus.application.contracts import MemberRole
-from app.modules.gradebook.application.access import ACADEMIC_STAFF, GradebookAccess
+from app.modules.gradebook.application.access import GradebookAccess
 from app.modules.gradebook.application.ports import CampusAccess
 from app.modules.gradebook.domain.model import *
-from app.modules.gradebook.domain.policies import compute_result, ensure_assignment_results_published, ensure_every_result_complete
+from app.modules.gradebook.domain.policies import compute_result, ensure_assignment_results_published, ensure_every_result_complete, is_academic_staff
 from app.shared.application.ports.unit_of_work import transactional
 
 
@@ -18,7 +17,7 @@ class GradebookCommands:
  def _audit(self,a,act,t,id,meta=None):
   if self.audit:self.audit.record(actor_id=a,action=act,target_type=t,target_id=id,metadata=meta or {})
  @transactional
- def create(self,a,i,o,*,title='Résultats académiques',pass_percent=50):
+ def create(self,a,i,o,*,title='Résultats académiques',pass_percent=DEFAULT_PASS_PERCENT):
   self.access.staff(a,i,o)
   if not self.teaching.offering(i,o):raise ValueError('offering_not_found')
   Gradebook.ensure_none_for_offering(self.repo.for_offering(i,o))
@@ -72,7 +71,7 @@ class GradebookCommands:
   self.repo.lock_gradebook(i,gid);g=self.repo.gradebook(i,gid)
   if not g:raise ValueError('gradebook_not_found')
   m=self.access.member(a,i)
-  if m.role not in ACADEMIC_STAFF:raise PermissionError('gradebook_academic_admin_required')
+  if not is_academic_staff(m.role):raise PermissionError('gradebook_academic_admin_required')
   y=g.unlock(expected_version,reason,self.now());self.repo.save_gradebook(y,g.row_version);self._audit(a,'gradebook.unlocked_exceptionally','gradebook',g.id,{'reason':reason.strip()});return y
  @transactional
  def create_exam_session(self,a,i,gid,cid,*,kind,starts_at,ends_at,room=None,instructions=None):
@@ -113,7 +112,7 @@ class GradebookCommands:
   self.repo.lock_gradebook(i,gid);g=self.repo.gradebook(i,gid)
   if not g:raise ValueError('gradebook_not_found')
   m=self.access.member(a,i)
-  if m.role not in ACADEMIC_STAFF:raise PermissionError('gradebook_academic_admin_required')
+  if not is_academic_staff(m.role):raise PermissionError('gradebook_academic_admin_required')
   y=g.retract(expected_version,reason,self.now(),canonical_results_recorded=bool(self.delivery))
   self.repo.save_gradebook(y,g.row_version);self._audit(a,'gradebook.results.retracted','gradebook',g.id,{'reason':reason.strip()});return y
  def _result(self,g,student):

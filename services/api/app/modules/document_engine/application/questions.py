@@ -4,6 +4,7 @@ import re
 import uuid
 
 from ..domain.model import ExtractedPage, QuestionCandidate
+from ..domain.question_rules import is_substantial_question, looks_like_heading, question_confidence
 
 _TOP = re.compile(
     r"^\s*(?:(?:question|q)\s*)?(?P<num>\d{1,3}|[IVXLCDM]{1,7})\s*[.)\-:]\s*(?P<body>.+)$",
@@ -37,7 +38,7 @@ def extract_question_candidates(pages: tuple[ExtractedPage, ...]) -> tuple[Quest
             if current is None:
                 continue
             number, parts, start, _ = current
-            if _SUB.match(line) or not _looks_like_heading(line):
+            if _SUB.match(line) or not looks_like_heading(line):
                 parts.append(line)
                 current = (number, parts, start, page.number)
 
@@ -46,7 +47,7 @@ def extract_question_candidates(pages: tuple[ExtractedPage, ...]) -> tuple[Quest
 
     candidates: list[QuestionCandidate] = []
     for number, text, start_page, end_page, confidence in rows:
-        if len(text) < 8:
+        if not is_substantial_question(text):
             continue
         stable = uuid.uuid5(uuid.NAMESPACE_URL, f"{number}:{start_page}:{text[:120]}").hex[:16]
         candidates.append(
@@ -64,17 +65,4 @@ def extract_question_candidates(pages: tuple[ExtractedPage, ...]) -> tuple[Quest
 
 def _finalize(number: str, parts: list[str], start_page: int, end_page: int):
     text = " ".join(parts).strip()
-    confidence = 0.94 if re.fullmatch(r"\d{1,3}", number) else 0.88
-    if text.endswith('?'):
-        confidence = min(0.99, confidence + 0.03)
-    if len(text) > 700:
-        confidence -= 0.12
-    return number, text, start_page, end_page, round(max(0.0, confidence), 2)
-
-
-def _looks_like_heading(line: str) -> bool:
-    letters = [c for c in line if c.isalpha()]
-    if not letters or len(line) > 120:
-        return False
-    upper_ratio = sum(c.isupper() for c in letters) / len(letters)
-    return upper_ratio > 0.80 and len(line.split()) <= 10
+    return number, text, start_page, end_page, question_confidence(number, text)

@@ -38,3 +38,10 @@ def test_platform_cannot_touch_owner_memberships():
     from app.modules.platform_governance.domain.model import ensure_membership_not_protected
     with pytest.raises(ValueError, match='protected_membership'):
         ensure_membership_not_protected('rector')
+
+
+# --- business values held by the domain
+from app.modules.platform_governance.domain.model import INSTITUTION_CONTROL_STATES, INSTITUTION_STATES
+
+def test_archiving_is_not_an_institution_control():
+    assert set(INSTITUTION_STATES) - set(INSTITUTION_CONTROL_STATES) == {'archived'}

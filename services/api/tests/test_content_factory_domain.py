@@ -24,3 +24,31 @@ def test_running_work_cannot_be_cancelled():
 def test_source_needs_text():
     with pytest.raises(ValueError, match="factory_source_has_no_usable_text"):
         usable_pages([{"text": "  "}])
+
+
+def test_failed_gates_lower_the_score():
+    from app.modules.content_factory.domain.model import GateSeverity, QualityGate
+    from app.modules.content_factory.domain.quality import quality_score
+
+    def gate(severity):
+        return QualityGate("g", "r", "c", severity, False, "d", NOW)
+
+    assert quality_score([gate(GateSeverity.BLOCKING), gate(GateSeverity.WARNING)]) == 67
+    assert quality_score([gate(GateSeverity.BLOCKING)] * 5) == 0
+
+
+def test_attempts_are_limited_and_owners_hold_every_role():
+    from app.modules.content_factory.domain.policies import holds_factory_role
+
+    run = FactoryRun("r", "d", None, "a", FactoryState.FAILED, "p", "v", "s", "{}", "[]", NOW, NOW, attempt=2)
+    assert run.awaits_processing
+    assert not FactoryRun("r", "d", None, "a", FactoryState.FAILED, "p", "v", "s", "{}", "[]", NOW, NOW,
+                          attempt=3).awaits_processing
+    assert holds_factory_role("owner", ("editor",)) and not holds_factory_role("reviewer", ("editor",))
+
+
+def test_long_pages_are_cut_into_overlapping_segments():
+    from app.modules.content_factory.domain.generation import generate_baseline_assets
+
+    chunks = list(generate_baseline_assets([{"number": 1, "text": "a" * 1500}], {"rag_chunk"}))
+    assert [len(c[2]["text"]) for c in chunks] == [1400, 300]

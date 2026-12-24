@@ -58,3 +58,11 @@ def test_a_replay_keeps_a_conflict_a_conflict():
     for original, replayed in ((SyncDisposition.CONFLICT, SyncDisposition.CONFLICT),
                                (SyncDisposition.APPLIED, SyncDisposition.DUPLICATE)):
         assert replayed_outcome("m", original, record=None, canonical=None, reason=None).disposition is replayed
+
+
+# --- business values held by the domain
+from app.modules.sync.domain.policies import MAX_PULL_PAGE, MAX_PUSH_BATCH, bounded_page_limit
+
+def test_batch_and_page_limits():
+    assert (MAX_PUSH_BATCH, MAX_PULL_PAGE) == (100, 500)
+    assert (bounded_page_limit(0), bounded_page_limit(9999)) == (1, 500)
