@@ -4,6 +4,8 @@ root=Path(__file__).resolve().parent.parent
 files={
  'service': 'services/api/app/modules/campus_services/application/service.py',
  'repo': 'services/api/app/modules/campus_services/infrastructure/sqlalchemy_repo.py',
+ 'calendar_reads': 'services/api/app/modules/campus_operations/infrastructure/read_queries.py',
+ 'teaching_reads': 'services/api/app/modules/teaching/infrastructure/read_queries.py',
  'alumni': 'services/api/app/modules/campus_services/application/alumni_service.py',
  'alumni_repo': 'services/api/app/modules/campus_services/infrastructure/alumni_repo.py',
  'router': 'services/api/app/modules/campus_services/api/router.py',
@@ -18,8 +20,10 @@ files={
 source={key:(root/rel).read_text() for key,rel in files.items()}
 checks={
  'unassigned_staff_guard': ('service','self._staff(account, institution)'),
- 'future_unassigned_calendar': ('repo',"CalendarEventRow.state == 'scheduled'"),
- 'future_unassigned_teaching': ('repo',"TeachingSessionRow.state == 'planned'"),
+ 'future_unassigned_calendar': ('calendar_reads',"CalendarEventRow.state == 'scheduled'"),
+ 'calendar_read_port_used': ('repo','self.calendar.upcoming_scheduled_ids('),
+ 'future_unassigned_teaching': ('teaching_reads',"SessionRow.state == 'planned'"),
+ 'teaching_read_port_used': ('repo','self.teaching.upcoming_planned_ids('),
  'reconciliation_count': ('repo','calendar_count=calendar_count, teaching_count=teaching_count'),
  'alumni_account_scoping': ('alumni_repo','AlumniProfileRow.account_id == account'),
  'verified_only_alumni': ('alumni_repo',"AlumniProfileRow.status == 'verified'"),
