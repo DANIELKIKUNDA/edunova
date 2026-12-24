@@ -12,7 +12,7 @@ from app.modules.commerce.domain.campus_offer import CampusOffer
 from app.modules.commerce.domain.campus_order import CampusPaidOrder
 from app.modules.commerce.domain.commercial import CampusLicense, LicenseState
 from app.modules.commerce.infrastructure.sqlalchemy_repo import (
-    CampusLicenseRow, PaymentIntentRow, _payment, _utc,
+    CampusLicenseRow, PaymentIntentRow, _payment, _utc, lock_institution_licensing,
 )
 from app.shared.infrastructure.database import Base
 
@@ -139,6 +139,7 @@ class _CampusCheckoutTransaction:
         row.state, row.updated_at = p.state.value, p.updated_at
 
     def lock_latest_license(self, institution_id):
+        lock_institution_licensing(self.s, institution_id)
         r = self.s.scalar(select(CampusLicenseRow).where(CampusLicenseRow.institution_id == institution_id)
                           .order_by(CampusLicenseRow.ends_at.desc()).limit(1).with_for_update())
         if r is None:

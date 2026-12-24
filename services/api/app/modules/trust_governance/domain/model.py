@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 # Data of a learner's personal space: no institution reads or governs it.
@@ -60,3 +60,8 @@ def ensure_enrollment_can_start(credential):
 def ensure_enrollment_proven(credential, code_verified):
     """MFA is enabled only after a code from the enrolled secret was verified."""
     if not credential or not code_verified: raise ValueError('invalid_mfa_code')
+
+
+def next_ledger_time(now, previous):
+    """The ledger is read back in time order, so each event is strictly later than its predecessor."""
+    return now if previous is None else max(now, (previous + timedelta(microseconds=1)).astimezone(now.tzinfo))

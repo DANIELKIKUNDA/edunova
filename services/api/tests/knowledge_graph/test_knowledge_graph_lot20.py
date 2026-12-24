@@ -11,6 +11,7 @@ class Repo:
  def relation(self,t,id):
   x=self.rs.get(id);return x if x and x.tenant_id==t else None
  def relations(self,t):return tuple(x for x in self.rs.values() if x.tenant_id==t)
+ def lock_relations(self,t):pass
 def svc():return knowledge_graph_service(Repo(),lambda:datetime(2026,9,24,tzinfo=UTC))
 def nodes(s):
  a=s.create_node('t','concept','Gradient ionique');b=s.create_node('t','concept','Potentiel membranaire');c=s.create_node('t','concept','Potentiel action');return a,b,c
@@ -39,7 +40,7 @@ def test_assessment_context_never_treats_graph_as_answer_key():
  s=svc();a,b,c=nodes(s);publish(s,a,b);publish(s,b,c);x=s.assessment_context('t',b.id);assert a.id in x['prerequisites'] and c.id in x['transfer_targets'] and 'never as an unsourced answer key' in x['instruction']
 
 def _upgrade_repo(s):
- r=s.repo;r.bs={};r.cs={};r.nodes=lambda t:tuple(x for x in r.ns.values() if x.tenant_id==t);r.save_batch=lambda x:r.bs.__setitem__(x.id,x);r.batch=lambda t,id:(r.bs.get(id) if r.bs.get(id) and r.bs[id].tenant_id==t else None);r.save_candidate=lambda x:r.cs.__setitem__(x.id,x);r.candidate=lambda t,id:(r.cs.get(id) if r.cs.get(id) and r.cs[id].tenant_id==t else None);r.all_candidates=lambda t:tuple(x for x in r.cs.values() if x.tenant_id==t);return s
+ r=s.repo;r.bs={};r.cs={};r.nodes=lambda t:tuple(x for x in r.ns.values() if x.tenant_id==t);r.save_batch=lambda x:r.bs.__setitem__(x.id,x);r.batch=lambda t,id:(r.bs.get(id) if r.bs.get(id) and r.bs[id].tenant_id==t else None);r.save_candidate=lambda x:r.cs.__setitem__(x.id,x);r.decide_candidate=lambda x,expected_state:r.cs.__setitem__(x.id,x);r.candidate=lambda t,id:(r.cs.get(id) if r.cs.get(id) and r.cs[id].tenant_id==t else None);r.all_candidates=lambda t:tuple(x for x in r.cs.values() if x.tenant_id==t);return s
 
 def test_extraction_requires_exact_source_sha():
  s=_upgrade_repo(svc())

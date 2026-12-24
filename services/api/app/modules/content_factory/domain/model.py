@@ -36,6 +36,13 @@ class FactoryRun:
     def awaits_processing(self):
         return self.state in PROCESSABLE_STATES and self.attempt<self.max_attempts
 
+    def lease_lapsed(self, now):
+        """The worker that claimed this run has gone silent."""
+        return self.state==FactoryState.PROCESSING and (self.lease_expires_at is None or self.lease_expires_at<=now)
+
+    def awaits_reclaim(self, now):
+        return self.lease_lapsed(now) and self.attempt<self.max_attempts
+
     @property
     def is_ready_for_review(self):
         return self.state==FactoryState.READY_FOR_REVIEW
@@ -45,12 +52,13 @@ class FactoryRun:
         return self.state in SETTLED_STATES
 
     def claimed(self, actor_id, now, lease_seconds):
-        """Only a queued or failed run can be taken for processing."""
-        if self.state not in PROCESSABLE_STATES: raise ValueError('factory_run_not_processable')
+        """A queued, failed or abandoned run can be taken, while attempts remain."""
+        if self.state not in PROCESSABLE_STATES and not self.lease_lapsed(now): raise ValueError('factory_run_not_processable')
+        if self.attempt>=self.max_attempts: raise ValueError('factory_run_attempts_exhausted')
         return replace(self,state=FactoryState.PROCESSING,started_at=self.started_at or now,updated_at=now,lease_owner=actor_id,lease_expires_at=now+timedelta(seconds=lease_seconds),attempt=self.attempt+1,last_error=None)
 
     def cancelled(self, now):
-        if self.state==FactoryState.PROCESSING: raise ValueError('factory_run_processing_cannot_cancel_without_worker_ack')
+        if self.state==FactoryState.PROCESSING and not self.lease_lapsed(now): raise ValueError('factory_run_processing_cannot_cancel_without_worker_ack')
         return replace(self,state=FactoryState.CANCELLED,updated_at=now,completed_at=now,lease_owner=None,lease_expires_at=None)
 @dataclass(frozen=True, slots=True)
 class FactoryAsset:

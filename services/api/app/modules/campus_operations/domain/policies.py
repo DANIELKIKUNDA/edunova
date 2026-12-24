@@ -41,3 +41,8 @@ def institution_audience_includes(audience, role) -> bool:
     """Who is notified of a notice that is not attached to a course."""
     return (audience == 'institution' or audience == 'students' and is_student(role)
             or audience == 'teachers' and is_teacher(role))
+
+
+def teaches_course(role, assignment) -> bool:
+    """A withdrawn teaching assignment grants nothing."""
+    return bool(is_teacher(role) and assignment and assignment.active)

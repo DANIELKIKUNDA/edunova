@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from datetime import datetime
 from typing import Iterable
 from uuid import uuid4
@@ -20,7 +21,10 @@ from app.modules.commerce.domain.model import (
     SubscriptionGrant,
     WebhookEvent,
     reversal_already_settled,
+    success_already_settled,
+    terminal_event_applies,
 )
+from app.modules.commerce.domain.payment_policy import ensure_known_payment_reference
 
 
 class InMemoryPaymentRepository:
@@ -28,19 +32,19 @@ class InMemoryPaymentRepository:
         self.items: dict[str, PaymentIntent] = {}
 
     def get(self, payment_id: str) -> PaymentIntent | None:
-        return self.items.get(payment_id)
+        return deepcopy(self.items.get(payment_id))
 
     def get_by_idempotency(self, account_id: str, key: str) -> PaymentIntent | None:
-        return next((p for p in self.items.values() if p.account_id == account_id and p.idempotency_key == key), None)
+        return deepcopy(next((p for p in self.items.values() if p.account_id == account_id and p.idempotency_key == key), None))
 
     def get_by_provider_reference(self, provider: str, reference: str) -> PaymentIntent | None:
-        return next((p for p in self.items.values() if p.provider == provider and p.provider_reference == reference), None)
+        return deepcopy(next((p for p in self.items.values() if p.provider == provider and p.provider_reference == reference), None))
 
     def list_open_expired(self, now, limit: int = 100) -> list[PaymentIntent]:
-        return [p for p in self.items.values() if p.is_expired(now)][:limit]
+        return deepcopy([p for p in self.items.values() if p.is_expired(now)][:limit])
 
     def save(self, payment: PaymentIntent) -> None:
-        self.items[payment.id] = payment
+        self.items[payment.id] = deepcopy(payment)
 
 
 class InMemoryEntitlementRepository:
@@ -48,10 +52,10 @@ class InMemoryEntitlementRepository:
         self.items: dict[str, Entitlement] = {}
 
     def get(self, account_id: str) -> Entitlement:
-        return self.items.setdefault(account_id, Entitlement(account_id=account_id))
+        return deepcopy(self.items.get(account_id) or Entitlement(account_id=account_id))
 
     def save(self, entitlement: Entitlement) -> None:
-        self.items[entitlement.account_id] = entitlement
+        self.items[entitlement.account_id] = deepcopy(entitlement)
 
 
 class InMemoryAiWalletRepository:
@@ -59,10 +63,10 @@ class InMemoryAiWalletRepository:
         self.items: dict[str, AiWallet] = {}
 
     def get(self, account_id: str) -> AiWallet:
-        return self.items.setdefault(account_id, AiWallet(account_id=account_id))
+        return deepcopy(self.items.get(account_id) or AiWallet(account_id=account_id))
 
     def save(self, wallet: AiWallet) -> None:
-        self.items[wallet.account_id] = wallet
+        self.items[wallet.account_id] = deepcopy(wallet)
 
 
 class InMemorySubscriptionGrantRepository:
@@ -91,7 +95,7 @@ class InMemoryReceiptRepository:
             self.items.append(receipt)
 
     def list_for_account(self, account_id: str) -> list[Receipt]:
-        return [r for r in self.items if r.account_id == account_id]
+        return sorted((r for r in self.items if r.account_id == account_id), key=lambda r: r.issued_at, reverse=True)
 
 
 class InMemoryWebhookInbox:
@@ -174,8 +178,9 @@ class InMemoryCommerceSettlement:
         self.entitlements.save(ent)
 
     def apply_success(self, *, payment, plan, receipt, event, now) -> bool:
-        current = self.payments.get(payment.id)
-        if current and current.state == PaymentState.SUCCEEDED:
+        payment = self.payments.get(payment.id)
+        ensure_known_payment_reference(payment)
+        if success_already_settled(payment.state):
             self.inbox.mark_seen(event)
             return False
         payment.state = PaymentState.SUCCEEDED
@@ -192,7 +197,7 @@ class InMemoryCommerceSettlement:
             wallet.set_cycle_allowance(plan.included_ai_credits, now)
             self._recalculate_entitlement(payment.account_id, now)
         else:
-            wallet.grant_purchased(plan.included_ai_credits, now)
+            wallet.credit_purchased(plan.included_ai_credits, now)
         self.payments.save(payment)
         self.wallets.save(wallet)
         self.receipts.save(receipt)
@@ -200,8 +205,9 @@ class InMemoryCommerceSettlement:
         return True
 
     def apply_reversal(self, *, payment, event, now) -> bool:
-        current = self.payments.get(payment.id)
-        if current and reversal_already_settled(current.state):
+        payment = self.payments.get(payment.id)
+        ensure_known_payment_reference(payment)
+        if reversal_already_settled(payment.state):
             self.inbox.mark_seen(event)
             return False
         payment.state = PaymentState.REVERSED
@@ -216,17 +222,35 @@ class InMemoryCommerceSettlement:
         return True
 
     def apply_terminal(self, *, payment, event, now) -> None:
-        self.payments.save(payment)
+        current = self.payments.get(payment.id)
+        ensure_known_payment_reference(current)
+        if terminal_event_applies(current.state):
+            current.state = payment.state
+            current.updated_at = now
+            current.failure_reason = payment.failure_reason
+            self.payments.save(current)
         self.inbox.mark_seen(event)
 
+    def _reclaim_lapsed_holds(self, wallet, now) -> None:
+        for r in self.ai_reservations.values():
+            if (r.account_id == wallet.account_id and r.state == AiReservationState.RESERVED
+                    and AiCreditReservation.has_lapsed(r.expires_at, now)):
+                wallet.release(r.included_credits, r.purchased_credits, now)
+                r.state = AiReservationState.EXPIRED
+                r.updated_at = now
+
     def consume_ai_credits(self, *, account_id: str, credits: int, now) -> int:
+        AiWallet.ensure_positive_credits(credits)
         wallet = self.wallets.get(account_id)
+        self._reclaim_lapsed_holds(wallet, now)
         wallet.consume(credits, now)
         self.wallets.save(wallet)
         return wallet.balance
 
     def reserve_ai_credits(self, *, account_id: str, credits: int, now, ttl_seconds: int = 120):
+        AiWallet.ensure_positive_credits(credits)
         wallet = self.wallets.get(account_id)
+        self._reclaim_lapsed_holds(wallet, now)
         AiWallet.ensure_can_spend(wallet, credits)
         split = wallet.reserve(credits, now)
         self.wallets.save(wallet)
@@ -237,6 +261,7 @@ class InMemoryCommerceSettlement:
     def commit_ai_reservation(self, *, reservation_id: str, now) -> int:
         r = self.ai_reservations.get(reservation_id)
         AiCreditReservation.ensure_open(r)
+        AiCreditReservation.ensure_not_lapsed(r.expires_at, now)
         r.state = AiReservationState.COMMITTED; r.updated_at = now
         wallet = self.wallets.get(r.account_id)
         wallet.record_spent(r.credits, now)
@@ -245,6 +270,8 @@ class InMemoryCommerceSettlement:
 
     def release_ai_reservation(self, *, reservation_id: str, now) -> int:
         r = self.ai_reservations.get(reservation_id)
+        if AiCreditReservation.already_given_back(r):
+            return self.wallets.get(r.account_id).balance
         AiCreditReservation.ensure_open(r)
         r.state = AiReservationState.RELEASED; r.updated_at = now
         wallet = self.wallets.get(r.account_id)

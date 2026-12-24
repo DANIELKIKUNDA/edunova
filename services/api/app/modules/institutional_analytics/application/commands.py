@@ -20,6 +20,10 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     def __init__(self, queries, unit_of_work, repo,campus:CampusAccess,teaching,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.campus=campus;self.teaching=teaching;self.audit=audit
     def _legacy_governed(self,actor,i,*,academic_period_id=None,academic_unit_id=None,
                          cohort_id=None,offering_id=None):
+        return self._legacy_view(i,self._governed_brief(actor,i,academic_period_id=academic_period_id,
+            academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id))
+    def _governed_brief(self,actor,i,*,academic_period_id=None,academic_unit_id=None,
+                        cohort_id=None,offering_id=None):
         member=self.queries.authorize(actor,i,offering_id)
         if governance.is_scoped_to_own_offering(member.role):
             if academic_unit_id:
@@ -49,6 +53,8 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         else:
             brief=self.decision_brief(actor,i,academic_period_id=academic_period_id,
                 academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
+        return brief
+    def _legacy_view(self,i,brief):
         # Only release a known metric if its EXACT cell passed all of the
         # contributor, integrity, tenant, hierarchy and peer checks.  Never
         # copy a raw counter or an untrusted source into a legacy response.
@@ -82,13 +88,18 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     def dashboard(self,actor,i,*,academic_period_id=None,cohort_id=None,offering_id=None):
         data=self._legacy_governed(actor,i,academic_period_id=academic_period_id,
                                    cohort_id=cohort_id,offering_id=offering_id)
+        self._audit_dashboard_view(actor,i,data)
+        return data
+    def _audit_dashboard_view(self,actor,i,data):
         if self.audit:self.audit.write(actor_id=actor,action='institutional_analytics.dashboard.viewed',
             entity_type='institution',entity_id=i,metadata={'scope':data['scope'],'contract_version':3})
-        return data
     @transactional
     def signals(self,actor,i,*,academic_period_id=None,cohort_id=None,offering_id=None):
-        data=self.dashboard(actor,i,academic_period_id=academic_period_id,cohort_id=cohort_id,offering_id=offering_id)
-        return governance.watch_signals(data,offering_id or cohort_id or i)
+        brief=self._governed_brief(actor,i,academic_period_id=academic_period_id,cohort_id=cohort_id,offering_id=offering_id)
+        data=self._legacy_view(i,brief)
+        self._audit_dashboard_view(actor,i,data)
+        return governance.watch_signals(data,offering_id or cohort_id or i,
+                                        governance.under_observed_metrics(brief['metrics']))
     @transactional
     def unit_dashboard(self,actor,i,unit_id,*,academic_period_id=None):
         return self._legacy_governed(actor,i,academic_period_id=academic_period_id,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 from datetime import UTC
-from sqlalchemy import String,DateTime,Text,select
+from sqlalchemy import String,DateTime,Text,select,text
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.trust_governance.domain.model import *
@@ -14,7 +14,8 @@ class RetentionPolicyRow(Base):
  __tablename__='institution_retention_policies'; id:Mapped[str]=mapped_column(String(64),primary_key=True); institution_id:Mapped[str]=mapped_column(String(64),index=True); data_class:Mapped[str]=mapped_column(String(64)); retention_days:Mapped[int]=mapped_column(); policy_version:Mapped[str]=mapped_column(String(64)); updated_at:Mapped[object]=mapped_column(DateTime(timezone=True)); updated_by:Mapped[str]=mapped_column(String(64))
 class SecurityLedgerRow(Base):
  __tablename__='security_ledger'; id:Mapped[str]=mapped_column(String(64),primary_key=True); actor_id:Mapped[str|None]=mapped_column(String(64),nullable=True,index=True); action:Mapped[str]=mapped_column(String(128),index=True); resource_type:Mapped[str]=mapped_column(String(64)); resource_id:Mapped[str]=mapped_column(String(128)); occurred_at:Mapped[object]=mapped_column(DateTime(timezone=True),index=True); previous_hash:Mapped[str]=mapped_column(String(64)); event_hash:Mapped[str]=mapped_column(String(64),unique=True); metadata_json:Mapped[str]=mapped_column(Text,default='{}')
-def _utc(x): return x if x is None or x.tzinfo else x.replace(tzinfo=UTC)
+# The ledger hashes UTC text, whatever time zone the database session answers in.
+def _utc(x): return x if x is None else x.astimezone(UTC) if x.tzinfo else x.replace(tzinfo=UTC)
 class SqlTrustGovernanceRepository:
  def __init__(self,sf): self.sf=sf
  def save_consent(self,x):
@@ -32,7 +33,12 @@ class SqlTrustGovernanceRepository:
   with self.sf() as s: s.add(RetentionPolicyRow(**x.__dict__)); s.commit()
  def save_ledger(self,x):
   with self.sf() as s: s.add(SecurityLedgerRow(**x.__dict__)); s.commit()
- def last_ledger_hash(self):
-  with self.sf() as s: r=s.scalar(select(SecurityLedgerRow).order_by(SecurityLedgerRow.occurred_at.desc(),SecurityLedgerRow.id.desc()).limit(1)); return r.event_hash if r else None
+ def lock_ledger_head(self):
+  """(hash, time) of the last event. On PostgreSQL the transaction-scoped advisory
+  lock keeps other writers out until the command has appended and committed.
+  SQLite tests are sequential."""
+  with self.sf() as s:
+   if s.get_bind().dialect.name=='postgresql': s.execute(text("SELECT pg_advisory_xact_lock(hashtext('trust_security_ledger')::bigint)"))
+   r=s.scalar(select(SecurityLedgerRow).order_by(SecurityLedgerRow.occurred_at.desc(),SecurityLedgerRow.id.desc()).limit(1)); return (r.event_hash,_utc(r.occurred_at)) if r else None
  def list_ledger(self):
   with self.sf() as s: rows=s.scalars(select(SecurityLedgerRow).order_by(SecurityLedgerRow.occurred_at,SecurityLedgerRow.id)).all(); return [SecurityLedgerEvent(r.id,r.actor_id,r.action,r.resource_type,r.resource_id,_utc(r.occurred_at),r.previous_hash,r.event_hash,r.metadata_json) for r in rows]

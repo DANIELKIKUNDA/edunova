@@ -90,5 +90,6 @@ class CommercialCommands:
     @transactional
     def mark_settlement_paid(self,*,actor_id,institution_id,settlement_id):
         self.queries.platform_finance(actor_id);s=self.repo.transition_settlement(settlement_id,PAYABLE_SETTLEMENT_STATES,SettlementState.PAID.value)
-        self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,None,s.partner_id,LedgerKind.SETTLEMENT,'partner_settlement',s.id,-max(s.partner_cdf,1),self.now()))
+        payout=PartnerSettlement.payout_amount(s.partner_cdf)
+        if payout:self.repo.append_ledger(CommercialLedgerEntry(str(uuid4()),institution_id,None,s.partner_id,LedgerKind.SETTLEMENT,'partner_settlement',s.id,-payout,self.now()))
         return s

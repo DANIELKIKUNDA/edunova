@@ -189,6 +189,13 @@ class SqlPhysicalLibraryRepository:
                     raise ValueError('campus_library_book_not_found')
                 session.add(PhysicalCopyRow(**{k: getattr(copy, k) for k in copy.__dataclass_fields__}))
         except IntegrityError:
+            # Only a taken barcode is the caller's mistake; anything else stays an error.
+            with self.sf() as session:
+                taken = session.scalar(select(PhysicalCopyRow.id).where(
+                    PhysicalCopyRow.institution_id == copy.institution_id,
+                    PhysicalCopyRow.barcode == copy.barcode))
+            if taken is None:
+                raise
             raise ValueError('campus_library_barcode_already_exists') from None
 
     def copies(self, institution, book_id=None):

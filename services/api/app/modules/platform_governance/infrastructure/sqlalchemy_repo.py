@@ -35,3 +35,8 @@ class SqlPlatformGovernanceRepository:
   with self.sf() as s:return tuple(self._m(r) for r in s.scalars(select(PlatformMembershipRow).order_by(PlatformMembershipRow.role,PlatformMembershipRow.account_id)).all())
  def count_by_role(self):
   with self.sf() as s:return {role:int(n) for role,n in s.execute(select(PlatformMembershipRow.role,func.count()).where(PlatformMembershipRow.active==True).group_by(PlatformMembershipRow.role)).all()}
+ def lock_and_count_active_owners(self):
+  """Holds every active owner row until the command commits, so that two
+  concurrent demotions are counted one after the other. The fixed order avoids
+  a deadlock between them."""
+  with self.sf() as s:return len(s.scalars(select(PlatformMembershipRow.account_id).where(PlatformMembershipRow.role==PlatformRole.OWNER.value,PlatformMembershipRow.active==True).order_by(PlatformMembershipRow.account_id).with_for_update()).all())

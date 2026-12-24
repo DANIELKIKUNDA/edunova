@@ -63,7 +63,7 @@ def replayed_outcome(mutation_id: str, original: SyncDisposition, *, record: Syn
     """
     return MutationOutcome(
         mutation_id,
-        original if original is SyncDisposition.CONFLICT else SyncDisposition.DUPLICATE,
+        original if original in (SyncDisposition.CONFLICT, SyncDisposition.REJECTED) else SyncDisposition.DUPLICATE,
         record=record,
         canonical=canonical,
         reason=reason or "mutation_already_applied",

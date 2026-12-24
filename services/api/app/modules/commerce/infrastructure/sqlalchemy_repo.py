@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, select, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.commerce.domain.model import (
@@ -215,6 +215,40 @@ def _grant(r: SubscriptionGrantRow) -> SubscriptionGrant:
     return SubscriptionGrant(id=r.id,payment_id=r.payment_id,account_id=r.account_id,duration_days=r.duration_days,granted_at=_utc(r.granted_at),starts_at=_utc(r.starts_at),ends_at=_utc(r.ends_at),reversed_at=_utc(r.reversed_at))
 
 
+def lock_institution_licensing(session, institution_id: str) -> None:
+    """One licence term at a time per institution, held until the transaction ends.
+
+    A row lock cannot do it: it does not cover a licence another transaction is
+    inserting. PostgreSQL only; SQLite already serializes writers.
+    """
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:scope)::bigint)"),
+                        {"scope": f"campus-license:{institution_id}"})
+
+
+def _locked_wallet(session, account_id: str) -> AiWalletRow | None:
+    """Every change to an account's money starts by holding this row."""
+    return session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
+
+
+def _reclaim_lapsed_holds(session, wallet: AiWallet, now) -> None:
+    """Gives back the credits of holds that were never committed nor released.
+
+    A hold being committed right now is skipped, so this cannot deadlock with it.
+    """
+    held = session.scalars(
+        select(AiCreditReservationRow)
+        .where(AiCreditReservationRow.account_id == wallet.account_id,
+               AiCreditReservationRow.state == AiReservationState.RESERVED.value)
+        .with_for_update(skip_locked=True)
+    ).all()
+    for r in held:
+        if AiCreditReservation.has_lapsed(_utc(r.expires_at), now):
+            wallet.release(r.included_credits, r.purchased_credits, now)
+            r.state = AiReservationState.EXPIRED.value
+            r.updated_at = now
+
+
 class SqlAlchemyCommerceSettlement:
     """Atomic payment settlement with reversible subscription-grant ledger."""
     def __init__(self, session_factory) -> None:
@@ -251,7 +285,7 @@ class SqlAlchemyCommerceSettlement:
             row.state = PaymentState.SUCCEEDED.value
             row.updated_at = now
 
-            wallet = session.get(AiWalletRow, payment.account_id)
+            wallet = _locked_wallet(session, payment.account_id)
             if wallet is None:
                 wallet = AiWalletRow(account_id=payment.account_id,included_balance=0,purchased_balance=0,lifetime_granted=0,lifetime_spent=0,updated_at=None)
                 session.add(wallet)
@@ -296,6 +330,8 @@ class SqlAlchemyCommerceSettlement:
             row.updated_at = now
             grant = session.scalar(select(SubscriptionGrantRow).where(SubscriptionGrantRow.payment_id == payment.id).with_for_update())
             if grant is not None and grant.reversed_at is None:
+                # Same account lock as a success, so neither recalculates from stale grants.
+                _locked_wallet(session, payment.account_id)
                 grant.reversed_at = now
                 session.flush()
                 self._recalculate_entitlement(session, payment.account_id, now)
@@ -315,8 +351,10 @@ class SqlAlchemyCommerceSettlement:
     def consume_ai_credits(self, *, account_id: str, credits: int, now) -> int:
         AiWallet.ensure_positive_credits(credits)
         with self.session_factory.begin() as session:
-            row = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
+            row = _locked_wallet(session, account_id)
             wallet = _wallet(row) if row is not None else None
+            if wallet is not None:
+                _reclaim_lapsed_holds(session, wallet, now)
             AiWallet.ensure_can_spend(wallet, credits)
             wallet.consume(credits, now)
             _store_wallet(row, wallet)
@@ -326,8 +364,10 @@ class SqlAlchemyCommerceSettlement:
         from uuid import uuid4
         AiWallet.ensure_positive_credits(credits)
         with self.session_factory.begin() as session:
-            row = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == account_id).with_for_update())
+            row = _locked_wallet(session, account_id)
             wallet = _wallet(row) if row is not None else None
+            if wallet is not None:
+                _reclaim_lapsed_holds(session, wallet, now)
             AiWallet.ensure_can_spend(wallet, credits)
             split = wallet.reserve(credits, now)
             _store_wallet(row, wallet)
@@ -339,7 +379,8 @@ class SqlAlchemyCommerceSettlement:
         with self.session_factory.begin() as session:
             r = session.scalar(select(AiCreditReservationRow).where(AiCreditReservationRow.id == reservation_id).with_for_update())
             AiCreditReservation.ensure_open(r)
-            wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == r.account_id).with_for_update())
+            AiCreditReservation.ensure_not_lapsed(_utc(r.expires_at), now)
+            wallet = _locked_wallet(session, r.account_id)
             if wallet is None:
                 raise ValueError("ai_wallet_missing")
             r.state = AiReservationState.COMMITTED.value; r.updated_at = now
@@ -351,8 +392,10 @@ class SqlAlchemyCommerceSettlement:
     def release_ai_reservation(self, *, reservation_id: str, now) -> int:
         with self.session_factory.begin() as session:
             r = session.scalar(select(AiCreditReservationRow).where(AiCreditReservationRow.id == reservation_id).with_for_update())
+            if AiCreditReservation.already_given_back(r):
+                return _wallet(_locked_wallet(session, r.account_id)).balance
             AiCreditReservation.ensure_open(r)
-            wallet = session.scalar(select(AiWalletRow).where(AiWalletRow.account_id == r.account_id).with_for_update())
+            wallet = _locked_wallet(session, r.account_id)
             if wallet is None:
                 raise ValueError("ai_wallet_missing")
             decided = _wallet(wallet)
@@ -395,6 +438,7 @@ class SqlAlchemyCommercialRepository:
         """One transaction for licence and ledger; repeat references cannot extend twice."""
         CampusLicense.ensure_renewable_terms(seats, price_cdf)
         with self.sf() as session:
+            lock_institution_licensing(session, institution_id)
             existing = session.get(CampusLicenseRow, license_id)
             if existing:
                 CampusLicense.ensure_same_renewal(
@@ -404,7 +448,7 @@ class SqlAlchemyCommercialRepository:
             else:
                 previous = session.scalar(select(CampusLicenseRow).where(
                     CampusLicenseRow.institution_id == institution_id
-                ).order_by(CampusLicenseRow.ends_at.desc()))
+                ).order_by(CampusLicenseRow.ends_at.desc()).limit(1).with_for_update())
                 CampusLicense.ensure_extendable(previous)
                 start, end, grace_until = renewal_period(
                     now=now, previous_ends_at=_utc(previous.ends_at) if previous else None,
@@ -461,7 +505,7 @@ class SqlAlchemyCommercialRepository:
             return None if not r else PartnerSettlement(r.id,r.partner_id,_utc(r.period_start),_utc(r.period_end),r.gross_cdf,r.partner_cdf,r.platform_cdf,r.status,_utc(r.created_at))
     def transition_settlement(self,settlement_id,from_states,to_state):
         with self.sf() as s:
-            r=s.get(PartnerSettlementRow,settlement_id)
+            r=s.scalar(select(PartnerSettlementRow).where(PartnerSettlementRow.id==settlement_id).with_for_update())
             if not r:raise ValueError('settlement_not_found')
             if not PartnerSettlement.transition_needed(r.status,from_states,to_state):return self.get_settlement(settlement_id)
             r.status=to_state;s.commit()

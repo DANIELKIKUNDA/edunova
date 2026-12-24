@@ -64,7 +64,7 @@ class RemediationCommands:
  def retention_check(self,a,path_id,score,expected_version):
   x=self.repo.path(a,path_id)
   ensure_current_path(x,expected_version)
-  x.ensure_retention_due()
+  x.ensure_retention_due(self.now())
   relapse=x.is_relapse(score);m=self.repo.misconception(a,x.misconception_id)
   if relapse and m:self.repo.save_misconception(m.relapsed(self.now()))
   self._emit(a,RemediationEventType.RELAPSED if relapse else RemediationEventType.RETENTION_CHECKED,path=x.id,mis=x.misconception_id,payload={'score':score,'retained':not relapse})

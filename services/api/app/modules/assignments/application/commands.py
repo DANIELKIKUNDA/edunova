@@ -175,6 +175,6 @@ class AssignmentCommands(AssignmentPolicy):
   s.ensure_has_text_answer()
   criteria=self.repo.criteria(x.id)
   proposal=self.ai_grader.grade(title=x.title,instructions=x.instructions,criteria=[(c.label,c.description,c.max_points) for c in criteria],max_score=x.max_score,answer=s.text_content)
-  score=max(0.0,min(float(proposal['score']),x.max_score))
+  score=float(proposal['score']);ensure_proposed_score_in_range(score,x.max_score)
   lines=tuple(f"{c['label']}:{c['points']}" for c in proposal.get('criteria',()))
   return self.propose_grade(a,i,s.id,proposed_score=round(score,2),feedback=proposal.get('feedback',''),criterion_scores=lines,confidence=proposal.get('confidence'),source='ai_assist')

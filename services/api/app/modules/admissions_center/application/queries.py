@@ -8,9 +8,9 @@ class AdmissionCenterQueries:
  def __init__(self,repo,apps,campus,now,audit=None):self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
  def auth(self,a,i,roles=FILE_HANDLER_ROLES):return self.campus.membership(a,i,roles)
  def list(self,a,i,state=None):self.auth(a,i);return self.repo.list(i,state)
- def ensure_capacity(self,rid):
-  x=self.repo.get(rid)
-  if not x or not self.catalog:return
+ def ensure_capacity(self,x):
+  """`x` is a review the caller has already authorised for its institution."""
+  if not self.catalog:return
   app=self.apps.get(x.application_id);campaign=self.catalog.campaign_any(app.campaign_id)
   ensure_campaign_has_room(campaign,lambda:self.repo.count_state_for_campaign(app.campaign_id,ReviewState.ADMITTED,self.apps))
  def candidate_status(self,account,aid):

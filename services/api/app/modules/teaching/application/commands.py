@@ -5,7 +5,7 @@ from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
-from app.modules.teaching.domain.policies import can_administer,is_limited_to_own_units,is_teacher
+from app.modules.teaching.domain.policies import can_administer,can_approve_syllabus,is_limited_to_own_units
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 
 class TeachingCommands(TeachingPolicy):
@@ -82,7 +82,7 @@ class TeachingCommands(TeachingPolicy):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self.queries.member(a,i);self.queries.writable(i)
-  if not can_administer(m.role) and not (is_teacher(m.role) and self.repo.assignment(sy.offering_id,a) and self.repo.assignment(sy.offering_id,a).is_lead):raise PermissionError('teaching_syllabus_approval_forbidden')
+  if not can_approve_syllabus(m.role,self.repo.assignment(sy.offering_id,a)):raise PermissionError('teaching_syllabus_approval_forbidden')
   y=sy.approve(expected_version,self.repo.list_topics(syllabus_id),a,self.now())
   for previous in self.repo.list_syllabi(sy.offering_id):
    if previous.id!=sy.id and previous.is_approved:

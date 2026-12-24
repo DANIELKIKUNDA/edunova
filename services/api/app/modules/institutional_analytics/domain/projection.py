@@ -142,7 +142,9 @@ def complete_results(marks_by_student, components, pass_percent):
     for stu, mm in marks_by_student.items():
         if not all(c.id in mm for c in components):
             continue
-        if any(mm[c.id].attendance in ('justified_absence', 'exempt') or mm[c.id].score is None for c in components):
+        # An unjustified absence counts as zero, with or without a recorded score.
+        if any(mm[c.id].attendance in ('justified_absence', 'exempt')
+               or (mm[c.id].attendance != 'absent' and mm[c.id].score is None) for c in components):
             continue
         total = 0.0
         for c in components:

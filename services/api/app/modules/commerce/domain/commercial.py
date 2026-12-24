@@ -119,6 +119,10 @@ class PartnerSettlement:
         if current_status not in from_states: raise ValueError('invalid_settlement_transition')
         return True
     @staticmethod
+    def payout_amount(partner_cdf) -> int:
+        """What is actually paid out; nothing when the partner is owed nothing or owes money."""
+        return max(partner_cdf, 0)
+    @staticmethod
     def ensure_period(period_start, period_end) -> None:
         if period_end <= period_start: raise ValueError('invalid_settlement_period')
 

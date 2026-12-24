@@ -35,5 +35,5 @@ class TrustGovernanceCommands:
         if is_personal_only(data_class): raise PermissionError('institution_cannot_govern_personal_space_retention')
         x=RetentionPolicy(str(uuid4()),institution_id,data_class,retention_days,policy_version,self.now(),actor_id); self.repo.save_retention(x); self._ledger(actor_id,'governance.retention.updated','retention_policy',x.id,{'institution_id':institution_id,'data_class':data_class,'days':retention_days,'policy_version':policy_version}); return x
     def _ledger(self,actor,action,typ,rid,meta):
-        prev=self.repo.last_ledger_hash() or 'GENESIS'; at=self.now(); payload=json.dumps({'actor':actor,'action':action,'type':typ,'id':rid,'at':at.isoformat(),'previous':prev,'metadata':meta},sort_keys=True,separators=(',',':'))
+        head=self.repo.lock_ledger_head(); prev,last_at=head if head else ('GENESIS',None); at=next_ledger_time(self.now(),last_at); payload=json.dumps({'actor':actor,'action':action,'type':typ,'id':rid,'at':at.isoformat(),'previous':prev,'metadata':meta},sort_keys=True,separators=(',',':'))
         digest=hashlib.sha256(payload.encode()).hexdigest(); self.repo.save_ledger(SecurityLedgerEvent(str(uuid4()),actor,action,typ,rid,at,prev,digest,json.dumps(meta,sort_keys=True)))

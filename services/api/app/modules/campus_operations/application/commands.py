@@ -5,7 +5,7 @@ import base64,hashlib,hmac,json,os,time,uuid
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import audience_admits,can_administer,can_publish,can_view_operations_dashboard,is_student,is_teacher
+from app.modules.campus_operations.domain.policies import audience_admits,can_administer,can_publish,can_view_operations_dashboard,is_student,is_teacher,teaches_course
 
 
 class CampusOperationsCommands:
@@ -99,7 +99,7 @@ class CampusOperationsCommands:
    if x.offering_id:
     off=self.teaching.offering(i,x.offering_id)
     if is_student(m.role) and (not off or a not in self.campus.cohort_student_ids(off.cohort_id)):continue
-    if is_teacher(m.role) and not self.teaching.assignment(x.offering_id,a):continue
+    if is_teacher(m.role) and not teaches_course(m.role,self.teaching.assignment(x.offering_id,a)):continue
    result.append(x)
   return tuple(result)
  @transactional

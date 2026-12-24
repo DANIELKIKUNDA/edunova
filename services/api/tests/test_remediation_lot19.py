@@ -52,7 +52,7 @@ def test_adaptive_difficulty_rises_after_two_independent_successes():
 def test_hints_prevent_false_success_signal():
  s=svc();p=s.create_path('u',s.diagnose('u')[0].id);p=s.record_practice('u',p.id,95,3,p.row_version);assert p.consecutive_successes==0 and p.consecutive_failures==1
 def test_retention_failure_reopens_and_marks_relapse():
- s=svc();m=s.diagnose('u')[0];p=s.create_path('u',m.id);p=s.record_practice('u',p.id,85,0,p.row_version,True);s.verify('u',p.id,85,p.row_version);closed=s.repo.ps[p.id];r=s.retention_check('u',p.id,60,closed.row_version);assert not r['retained'] and s.repo.ms[m.id].state.value=='relapsed'
+ s=svc();m=s.diagnose('u')[0];p=s.create_path('u',m.id);p=s.record_practice('u',p.id,85,0,p.row_version,True);s.verify('u',p.id,85,p.row_version);closed=s.repo.ps[p.id];s.now=lambda:closed.next_review_at;r=s.retention_check('u',p.id,60,closed.row_version);assert not r['retained'] and s.repo.ms[m.id].state.value=='relapsed'
 
 def test_offline_practice_mutation_is_idempotent():
  s=svc();p=s.create_path('u',s.diagnose('u')[0].id);a=s.record_practice('u',p.id,82,0,p.row_version,False,'device-1:42');b=s.record_practice('u',p.id,82,0,p.row_version,False,'device-1:42');assert a.row_version==b.row_version and b.total_practice_attempts==1

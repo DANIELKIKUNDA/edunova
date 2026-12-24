@@ -30,7 +30,7 @@ class ContentFactoryCommands:
     def process(self,actor_id,run_id):
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
         if run.is_ready_for_review:return run
-        run=run.claimed(actor_id,self.now(),self.lease_seconds); self.repo.save_run(run)  # committed first: the claim survives a failure
+        claim=run.claimed(actor_id,self.now(),self.lease_seconds); self.repo.replace_run(claim,expected=run); run=claim  # committed first: the claim survives a failure
         try:
             result=self.ingestion_repo.get_result_for_document(run.ingestion_document_id); raw=json.loads(self.storage.read(result.artifact_key).decode('utf-8')); pages=raw.get('pages') or []
             normalized=usable_pages(pages)
@@ -42,14 +42,17 @@ class ContentFactoryCommands:
                     canon=json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(',',':')); a=FactoryAsset(str(uuid4()),run.id,AssetKind(kind),1+sum(1 for x in generated if x.kind.value==kind),title,canon,hashlib.sha256(canon.encode()).hexdigest(),conf,'draft',self.now()); self.repo.save_asset(a); generated.append(a); q=quote[:EVIDENCE_QUOTE_CHARS]; self.repo.save_evidence(EvidenceLink(str(uuid4()),run.id,a.id,run.ingestion_document_id,pstart,pend,q,hashlib.sha256(q.encode()).hexdigest(),self.now()))
                 gates=self._quality(run,normalized,generated); [self.repo.save_gate(g) for g in gates]; blocking=blocking_failures(gates)
                 score=quality_score(gates)
-                state=FactoryState.FAILED if blocking else FactoryState.READY_FOR_REVIEW; run=replace(run,state=state,completed_at=self.now(),updated_at=self.now(),lease_owner=None,lease_expires_at=None,quality_score=score,last_error='quality_gate_blocked' if blocking else None); self.repo.save_run(run); self._audit(actor_id,'content_factory.run.completed',run.id,{'state':state.value,'quality_score':score,'asset_count':len(generated)}); return run
+                state=FactoryState.FAILED if blocking else FactoryState.READY_FOR_REVIEW; run=replace(run,state=state,completed_at=self.now(),updated_at=self.now(),lease_owner=None,lease_expires_at=None,quality_score=score,last_error='quality_gate_blocked' if blocking else None); self.repo.replace_run(run,expected=claim); self._audit(actor_id,'content_factory.run.completed',run.id,{'state':state.value,'quality_score':score,'asset_count':len(generated)}); return run
         except Exception as e:
-            failed=replace(run,state=FactoryState.FAILED,updated_at=self.now(),lease_owner=None,lease_expires_at=None,last_error=str(e)[:1000]); self.repo.save_run(failed); raise
+            failed=replace(run,state=FactoryState.FAILED,updated_at=self.now(),lease_owner=None,lease_expires_at=None,last_error=str(e)[:1000])
+            try: self.repo.replace_run(failed,expected=claim)
+            except ValueError: pass  # another worker holds the run now; its state stands
+            raise
     @transactional
     def cancel(self,actor_id,run_id):
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
         if run.is_past_cancelling: return run
-        run=run.cancelled(self.now()); self.repo.save_run(run); self._audit(actor_id,'content_factory.run.cancelled',run.id,{}); return run
+        before=run; run=run.cancelled(self.now()); self.repo.replace_run(run,expected=before); self._audit(actor_id,'content_factory.run.cancelled',run.id,{}); return run
     def _quality(self,run,pages,assets):
         now=self.now(); ev=self.repo.evidence(run.id); kinds={a.kind.value for a in assets}; requested=set(json.loads(run.requested_assets_json)); coverage=has_complete_provenance(ev,assets)
         gates=[QualityGate(str(uuid4()),run.id,'source_text_present',GateSeverity.BLOCKING,bool(pages),'Source OCR/extracted text must exist.',now),QualityGate(str(uuid4()),run.id,'provenance_complete',GateSeverity.BLOCKING,coverage,'Every generated asset must have page-level evidence.',now),QualityGate(str(uuid4()),run.id,'requested_assets_covered',GateSeverity.WARNING,requested.issubset(kinds),'Requested pedagogical families should be generated when source permits.',now),QualityGate(str(uuid4()),run.id,'human_review_required',GateSeverity.INFO,True,'Output ends READY_FOR_REVIEW; publication is never automatic.',now)]

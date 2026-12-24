@@ -50,6 +50,8 @@ def reassessment_outcome(previous, results, failed, total, rate):
     prev = previous[-1]
     comparable_results = bool(results) and prev.published_results > 0
     comparable_attendance = total >= MIN_ATTENDANCE_RECORDS and prev.attendance_records >= MIN_ATTENDANCE_RECORDS
+    if not (comparable_results or comparable_attendance):
+        return 'insufficient'
     better = (comparable_results and failed < prev.failed_results) or (comparable_attendance and rate >= prev.attendance_rate + ATTENDANCE_CHANGE_POINTS)
     worse = (comparable_results and failed > prev.failed_results) or (comparable_attendance and rate <= prev.attendance_rate - ATTENDANCE_CHANGE_POINTS)
     return 'improved' if better and not worse else 'worsened' if worse and not better else 'stable'

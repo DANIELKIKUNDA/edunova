@@ -44,10 +44,10 @@ class AdmissionCenterCommands:
   y=x.sent_back_for_correction(reason,self.now());self.repo.save(y,x.row_version);self.application_commands.reopen_for_correction(x.application_id);self._audit(a,'admission.correction.requested',rid);self._event(a,y,'correction_requested',x.state,reason);return y
  @transactional
  def decide(self,a,i,rid,expected,decision,reason=None):
-  if is_admission(decision):self.queries.ensure_capacity(rid)
   self.queries.auth(a,i,DECIDER_ROLES);x=self.repo.get(rid)
   if not x or x.institution_id!=i:raise ValueError('admission_review_not_found')
   x.ensure_version(expected)
+  if is_admission(decision):self.queries.ensure_capacity(x)
   target=ReviewState(decision)
   y=x.decided(target,reason,self.now());self.repo.save(y,x.row_version);self._audit(a,'admission.review.decided',rid,{'decision':target.value});self._event(a,y,'decision',x.state,reason);return y
  def _event(self,actor,x,event,old=None,note=None):
@@ -55,6 +55,7 @@ class AdmissionCenterCommands:
  @transactional
  def create_committee(self,a,i,campaign_id,name,chair,members,quorum):
   self.queries.auth(a,i,DECIDER_ROLES)
+  if not self.catalog.campaign(i,campaign_id):raise ValueError('admission_campaign_not_found')
   c,voters=AdmissionCommittee.convene(uuid4().hex,i,campaign_id,name,chair,members,quorum,self.now());self.repo.save_committee(c,[(x,True) for x in voters]);return c
  @transactional
  def vote(self,a,i,cid,rid,recommendation,note=None):

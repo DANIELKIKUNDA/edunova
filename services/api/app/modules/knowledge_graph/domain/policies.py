@@ -4,6 +4,8 @@ from app.modules.knowledge_graph.domain.model import ExtractionState, Governance
 DEPENDENCY_KINDS = {RelationKind.PREREQUISITE_OF, RelationKind.DEPENDS_ON}
 # Relations a new dependency must not loop back through.
 CYCLE_CHECKED_STATES = {GovernanceState.VALIDATED, GovernanceState.PUBLISHED}
+# Publishing must not close a loop with what learners already see.
+PUBLICATION_CYCLE_STATES = {GovernanceState.PUBLISHED}
 # Extraction candidates still waiting for a human decision.
 PENDING_REVIEW_STATES = {ExtractionState.DRAFT, ExtractionState.IN_REVIEW}
 # Node kinds expected to be linked to the rest of the graph.

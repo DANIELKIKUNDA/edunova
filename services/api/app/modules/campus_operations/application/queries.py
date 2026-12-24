@@ -5,7 +5,7 @@ from dataclasses import replace
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,is_teacher
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,teaches_course
 
 
 class CampusOperationsQueries:
@@ -29,7 +29,7 @@ class CampusOperationsQueries:
   m=self.member(a,i)
   if can_administer(m.role):return m
   ta=self.teaching.assignment(offering,a)
-  if not is_teacher(m.role) or not ta or not ta.active:raise PermissionError('attendance_teacher_required')
+  if not teaches_course(m.role,ta):raise PermissionError('attendance_teacher_required')
   return m
  def policy(self,i):return self.repo.policy(i) or AttendancePolicy.default(i,self.now())
  def session(self,i,sid):

@@ -13,7 +13,7 @@ class Repo:
  def save_consent(self,x): self.cons.append(x)
  def list_consents(self,a): return [x for x in self.cons if x.account_id==a]
  def save_privacy_request(self,x): self.req.append(x)
- def last_ledger_hash(self): return self.ledger[-1].event_hash if self.ledger else None
+ def lock_ledger_head(self): return (self.ledger[-1].event_hash,self.ledger[-1].occurred_at) if self.ledger else None
  def save_ledger(self,x): self.ledger.append(x)
  def list_ledger(self): return self.ledger
 
