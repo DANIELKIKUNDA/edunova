@@ -118,3 +118,20 @@ def sync_service(*args, **kwargs):
 def platform_governance_service(*args, **kwargs):
     queries = PlatformGovernanceQueries(*args, **kwargs)
     return _Both(PlatformGovernanceCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def objective_evidence_repo(sf):
+    from app.modules.academic_delivery.infrastructure.read_queries import SqlAcademicDeliveryReads
+    from app.modules.assessment.infrastructure.read_queries import SqlAssessmentReads
+    from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
+    from app.modules.gradebook.infrastructure.read_queries import SqlGradebookReads
+    from app.modules.pedagogical_intelligence.infrastructure import SqlObjectiveEvidenceRepository
+    return SqlObjectiveEvidenceRepository(sf, SqlAcademicDeliveryReads(sf), SqlAttendanceReads(sf),
+                                          SqlAssessmentReads(sf), SqlGradebookReads(sf))
+
+
+def success_repo(sf):
+    from app.modules.academic_delivery.infrastructure.read_queries import SqlAcademicDeliveryReads
+    from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
+    from app.modules.student_success.infrastructure.sqlalchemy_repo import SqlSuccessRepository
+    return SqlSuccessRepository(sf, SqlAcademicDeliveryReads(sf), SqlAttendanceReads(sf))

@@ -10,6 +10,7 @@ from app.shared.infrastructure.database import Base
 from app.modules.student_success.infrastructure.sqlalchemy_repo import SqlSuccessRepository
 from split_services import student_success_service
 from app.modules.campus.domain.model import CampusRole,MembershipState
+from split_services import success_repo
 
 class Campus:
  def membership(self,i,a):
@@ -24,7 +25,7 @@ class Students:
 def service(tmp_path):
  engine=create_engine('sqlite:///'+str(tmp_path/'success.sqlite'))
  Base.metadata.create_all(engine)
- yield student_success_service(SqlSuccessRepository(sessionmaker(bind=engine)),CampusAccessQueries(Campus()),Students(),lambda:datetime.now(timezone.utc))
+ yield student_success_service(success_repo(sessionmaker(bind=engine)),CampusAccessQueries(Campus()),Students(),lambda:datetime.now(timezone.utc))
  engine.dispose()
 def test_lifecycle_and_atomic_timeline(service):
  c=service.create('officer','university-a','student-1','academic','high','Repeated course failure')

@@ -89,8 +89,9 @@ def test_contracts_publish_values_never_entities_or_tables():
     import inspect
 
     wrong = []
-    for path in sorted((APP / "modules").glob("*/application/contracts.py")):
-        module = f"app.modules.{path.parts[-3]}.application.contracts"
+    published = [*(APP / "modules").glob("*/application/contracts.py"), *(APP / "modules").glob("*/application/read_models.py")]
+    for path in sorted(published):
+        module = f"app.modules.{path.parts[-3]}.application.{path.stem}"
         for name, value in vars(importlib.import_module(module)).items():
             if name.startswith("_") or not getattr(value, "__module__", "").startswith("app."):
                 continue

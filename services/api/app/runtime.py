@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from app.modules.academic_delivery.infrastructure.read_queries import SqlAcademicDeliveryReads
+from app.modules.campus_operations.infrastructure.read_queries import SqlAttendanceReads
+from app.modules.assessment.infrastructure.read_queries import SqlAssessmentReads
+from app.modules.gradebook.infrastructure.read_queries import SqlGradebookReads
 from app.modules.assistant.application.service import AssistantService
 from app.modules.assistant.domain.model import ModelProfile
 from app.modules.assistant.infrastructure.memory import InMemoryAssistantCache, StaticModelCatalog, FakeLlmProvider, CommerceCreditGate
@@ -444,10 +448,10 @@ class Runtime:
         self.research_repo = SqlResearchRepository(self.sessions)
         self.research_queries = ResearchQueries(self.research_repo,self.campus_access,self.student_record_repo)
         self.research_commands = ResearchCommands(self.research_repo,self.research_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
-        self.student_success_repo = SqlSuccessRepository(self.sessions)
+        self.student_success_repo = SqlSuccessRepository(self.sessions, SqlAcademicDeliveryReads(self.sessions), SqlAttendanceReads(self.sessions))
         self.student_success_queries = StudentSuccessQueries(self.student_success_repo, self.campus_access, self.student_record_repo, _now)
         self.student_success_commands = StudentSuccessCommands(self.student_success_queries, self.sessions, self.student_success_repo, self.campus_access, self.student_record_repo, _now)
-        self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions)
+        self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions, SqlAcademicDeliveryReads(self.sessions), SqlAttendanceReads(self.sessions), SqlAssessmentReads(self.sessions), SqlGradebookReads(self.sessions))
         self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,TeachingAccessQueries(self.teaching_repo,self.teaching))
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
         self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo)

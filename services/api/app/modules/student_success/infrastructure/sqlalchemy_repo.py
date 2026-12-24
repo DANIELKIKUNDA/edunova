@@ -2,8 +2,8 @@ from sqlalchemy import String,Integer,DateTime,ForeignKey,select,update,func
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.student_success.domain.model import SuccessCase,SuccessEvent,SuccessPlan,SuccessAction,SuccessAssessment
-from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import PublishedCourseResultRow
-from app.modules.campus_operations.infrastructure.sqlalchemy_repo import AttendanceSessionRow,AttendanceRecordRow
+from app.modules.academic_delivery.application.read_ports import AcademicDeliveryReads
+from app.modules.campus_operations.application.read_ports import AttendanceReads
 
 class SuccessCaseRow(Base):
  __tablename__='student_success_cases'
@@ -77,7 +77,9 @@ class SuccessAssessmentRow(Base):
  created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 
 class SqlSuccessRepository:
- def __init__(self,sf):self.sf=sf
+ def __init__(self,sf,delivery:AcademicDeliveryReads,attendance:AttendanceReads):
+  self.delivery=delivery;self.attendance=attendance
+  self.sf=sf
  def get(self,cid):
   with self.sf() as s:
    x=s.get(SuccessCaseRow,cid);return SuccessCase(**{k:getattr(x,k) for k in SuccessCase.__dataclass_fields__}) if x else None
@@ -101,11 +103,9 @@ class SqlSuccessRepository:
    x=s.scalar(select(SuccessCaseRow).where(SuccessCaseRow.institution_id==i,SuccessCaseRow.source_key==source_key))
    return SuccessCase(**{k:getattr(x,k) for k in SuccessCase.__dataclass_fields__}) if x else None
  def evidence(self,i,student_id,student_account_id):
-  with self.sf() as s:
-   results=s.scalars(select(PublishedCourseResultRow).where(PublishedCourseResultRow.institution_id==i,PublishedCourseResultRow.student_id==student_id)).all()
-   closed=s.scalars(select(AttendanceSessionRow.id).where(AttendanceSessionRow.institution_id==i,AttendanceSessionRow.state=='closed')).all()
-   attendance=s.scalars(select(AttendanceRecordRow).where(AttendanceRecordRow.institution_id==i,AttendanceRecordRow.student_account_id==student_account_id,AttendanceRecordRow.attendance_session_id.in_(closed))).all() if closed else []
-   return tuple(results),tuple(attendance)
+  results=self.delivery.results_of_student(i,student_id)
+  attendance=self.attendance.records(i,self.attendance.closed_session_ids(i),(student_account_id,))
+  return results,attendance
  def events(self,cid):
   with self.sf() as s:
    return tuple(SuccessEvent(**{k:getattr(x,k) for k in SuccessEvent.__dataclass_fields__}) for x in s.scalars(select(SuccessEventRow).where(SuccessEventRow.case_id==cid).order_by(SuccessEventRow.created_at,SuccessEventRow.id)).all())
