@@ -1,5 +1,5 @@
 from datetime import UTC,datetime,timedelta
-from app.modules.adaptive_learning.application.service import AdaptiveLearningService
+from split_services import adaptive_learning_service
 from app.modules.learning_experience.domain.model import *
 N=datetime(2026,9,24,tzinfo=UTC)
 class L:
@@ -11,4 +11,4 @@ class L:
 class R:
  def save(self,*x):pass
 def test_explainable_priority():
- x=AdaptiveLearningService(L(),R(),lambda:N).profile('u');assert x.decisions[0].action=='error_repair';assert x.risk.value=='watch';assert x.evidence_count==1
+ x=adaptive_learning_service(L(),R(),lambda:N).profile('u');assert x.decisions[0].action=='error_repair';assert x.risk.value=='watch';assert x.evidence_count==1

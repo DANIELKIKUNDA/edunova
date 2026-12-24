@@ -84,7 +84,7 @@ def ask(req: AskRequest, auth: AuthContext = Depends(current_auth)) -> dict:
         explanation_depth=req.explanation_depth,
     )
     try:
-        answer = runtime.assistant.answer(request)
+        answer = runtime.assistant_commands.answer(request)
     except ValueError as exc:
         code = str(exc)
         if code == "insufficient_ai_credits":

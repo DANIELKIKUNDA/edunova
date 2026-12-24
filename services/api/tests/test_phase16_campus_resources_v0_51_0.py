@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 from app.shared.infrastructure.database import Base
 from app.modules.campus.domain.model import CampusRole, MembershipState, InstitutionState
-from app.modules.campus_services.application.service import CampusServicesService
+from split_services import campus_services_service
 from app.modules.campus_services.infrastructure.sqlalchemy_repo import SqlCampusServicesRepository
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
@@ -43,7 +43,7 @@ def setup_phase16():
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     repo = campus_services_repo(sessionmaker(bind=engine, expire_on_commit=False))
-    service = CampusServicesService(repo, CampusAccessQueries(Memberships()), lambda: NOW)
+    service = campus_services_service(repo, CampusAccessQueries(Memberships()), lambda: NOW)
     yield service
     engine.dispose()
 
@@ -142,8 +142,8 @@ def test_stale_cancel_version_rejected(setup_phase16):
         svc.cancel_booking('student','uni-a',b.id,1)
 
 def test_api_end_to_end_identity_bound(setup_phase16):
-    service=setup_phase16;original=runtime.campus_services
-    runtime.campus_services=service
+    service=setup_phase16;original=(runtime.campus_services_queries, runtime.campus_services_commands,)
+    runtime.campus_services_queries = runtime.campus_services_commands = service
     app.dependency_overrides[current_auth]=lambda:AuthContext(account_id='admin')
     try:
         client=TestClient(app)
@@ -166,7 +166,7 @@ def test_api_end_to_end_identity_bound(setup_phase16):
         assert client.get('/v1/campus-services/institutions/uni-b/bookings').json()==[]
     finally:
         app.dependency_overrides.pop(current_auth,None)
-        runtime.campus_services=original
+        (runtime.campus_services_queries, runtime.campus_services_commands,) = original
 
 def test_revoked_membership_and_suspended_institution_deny_access(setup_phase16):
     svc = setup_phase16

@@ -139,8 +139,8 @@ def test_database_guards_copy_and_loan_resolution(library):
 
 
 def test_http_contract_and_error_mapping(library):
-    previous = runtime.physical_library
-    runtime.physical_library = library
+    previous = (runtime.physical_library_queries, runtime.physical_library_commands,)
+    runtime.physical_library_queries = runtime.physical_library_commands = library
     app.dependency_overrides[current_auth] = lambda: AuthContext(account_id='admin')
     try:
         _, copy = provision(library)
@@ -161,4 +161,4 @@ def test_http_contract_and_error_mapping(library):
         assert result.json()['row_version'] == 3
     finally:
         app.dependency_overrides.pop(current_auth, None)
-        runtime.physical_library = previous
+        (runtime.physical_library_queries, runtime.physical_library_commands,) = previous

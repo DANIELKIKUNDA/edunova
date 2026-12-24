@@ -1,6 +1,6 @@
 from app.modules.campus.application.access import CampusAccessQueries
 import pytest
-from app.modules.pedagogical_intelligence.application.service import PedagogicalIntelligenceService
+from app.modules.pedagogical_intelligence.application.analysis import PedagogicalIntelligenceService
 from app.modules.pedagogical_intelligence.domain.model import LearningSignal
 
 def test_collect_more_evidence_prevents_overclaim():
@@ -15,7 +15,7 @@ def test_attendance_signal_does_not_diagnose():
 def test_invalid_aggregates_rejected():
  with pytest.raises(ValueError):PedagogicalIntelligenceService().analyze([LearningSignal('o',3,4,50,0,None)])
 
-from app.modules.pedagogical_intelligence.application.service import CanonicalPedagogicalIntelligenceService
+from split_services import pedagogical_intelligence_service as CanonicalPedagogicalIntelligenceService
 
 class Obj:
  def __init__(self,**kw):self.__dict__.update(kw)

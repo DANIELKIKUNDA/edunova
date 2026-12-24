@@ -13,29 +13,29 @@ class DocIn(BaseModel):state:str;note:str|None=None
 class ActionIn(BaseModel):expected_version:int;reason:str|None=None
 class DecisionIn(BaseModel):expected_version:int;decision:str;reason:str|None=None
 @router.post('/institutions/{iid}/applications/{aid}/intake')
-def intake(iid:str,aid:str,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center.intake(auth.account_id,iid,aid)))
+def intake(iid:str,aid:str,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center_commands.intake(auth.account_id,iid,aid)))
 @router.get('/institutions/{iid}/reviews')
-def listing(iid:str,state:str|None=None,auth:AuthContext=Depends(current_auth)):return [out(x) for x in w(lambda:runtime.admission_center.list(auth.account_id,iid,state))]
+def listing(iid:str,state:str|None=None,auth:AuthContext=Depends(current_auth)):return [out(x) for x in w(lambda:runtime.admission_center_queries.list(auth.account_id,iid,state))]
 @router.post('/institutions/{iid}/reviews/{rid}/assign')
-def assign(iid:str,rid:str,req:AssignIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center.assign(auth.account_id,iid,rid,req.assignee,req.expected_version)))
+def assign(iid:str,rid:str,req:AssignIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center_commands.assign(auth.account_id,iid,rid,req.assignee,req.expected_version)))
 @router.put('/institutions/{iid}/reviews/{rid}/documents/{did}')
-def doc(iid:str,rid:str,did:str,req:DocIn,auth:AuthContext=Depends(current_auth)):r=w(lambda:runtime.admission_center.review_document(auth.account_id,iid,rid,did,req.state,req.note));return {**r.__dict__,'state':r.state.value,'reviewed_at':r.reviewed_at.isoformat()}
+def doc(iid:str,rid:str,did:str,req:DocIn,auth:AuthContext=Depends(current_auth)):r=w(lambda:runtime.admission_center_commands.review_document(auth.account_id,iid,rid,did,req.state,req.note));return {**r.__dict__,'state':r.state.value,'reviewed_at':r.reviewed_at.isoformat()}
 @router.post('/institutions/{iid}/reviews/{rid}/complete')
-def complete(iid:str,rid:str,req:ActionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center.mark_complete(auth.account_id,iid,rid,req.expected_version)))
+def complete(iid:str,rid:str,req:ActionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center_commands.mark_complete(auth.account_id,iid,rid,req.expected_version)))
 @router.post('/institutions/{iid}/reviews/{rid}/request-correction')
-def correction(iid:str,rid:str,req:ActionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center.request_correction(auth.account_id,iid,rid,req.expected_version,req.reason or '')))
+def correction(iid:str,rid:str,req:ActionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center_commands.request_correction(auth.account_id,iid,rid,req.expected_version,req.reason or '')))
 @router.post('/institutions/{iid}/reviews/{rid}/decision')
-def decision(iid:str,rid:str,req:DecisionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center.decide(auth.account_id,iid,rid,req.expected_version,req.decision,req.reason)))
+def decision(iid:str,rid:str,req:DecisionIn,auth:AuthContext=Depends(current_auth)):return out(w(lambda:runtime.admission_center_commands.decide(auth.account_id,iid,rid,req.expected_version,req.decision,req.reason)))
 class CommitteeIn(BaseModel):
  campaign_id:str;name:str;chair_account_id:str;members:list[str]=[];quorum:int=1
 class VoteIn(BaseModel):recommendation:str;note:str|None=None
 @router.get('/institutions/{iid}/dashboard')
-def dashboard(iid:str,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center.dashboard(auth.account_id,iid))
+def dashboard(iid:str,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center_queries.dashboard(auth.account_id,iid))
 @router.post('/institutions/{iid}/committees')
-def committee(iid:str,req:CommitteeIn,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center.create_committee(auth.account_id,iid,req.campaign_id,req.name,req.chair_account_id,req.members,req.quorum)).__dict__
+def committee(iid:str,req:CommitteeIn,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center_commands.create_committee(auth.account_id,iid,req.campaign_id,req.name,req.chair_account_id,req.members,req.quorum)).__dict__
 @router.post('/institutions/{iid}/committees/{cid}/reviews/{rid}/vote')
-def vote(iid:str,cid:str,rid:str,req:VoteIn,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center.vote(auth.account_id,iid,cid,rid,req.recommendation,req.note)).__dict__
+def vote(iid:str,cid:str,rid:str,req:VoteIn,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center_commands.vote(auth.account_id,iid,cid,rid,req.recommendation,req.note)).__dict__
 @router.get('/institutions/{iid}/committees/{cid}/reviews/{rid}/tally')
-def tally(iid:str,cid:str,rid:str,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center.committee_tally(auth.account_id,iid,cid,rid))
+def tally(iid:str,cid:str,rid:str,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center_queries.committee_tally(auth.account_id,iid,cid,rid))
 @router.get('/institutions/{iid}/reviews/{rid}/timeline')
-def timeline(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):return [x.__dict__ for x in w(lambda:runtime.admission_center.timeline(auth.account_id,iid,rid))]
+def timeline(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):return [x.__dict__ for x in w(lambda:runtime.admission_center_queries.timeline(auth.account_id,iid,rid))]

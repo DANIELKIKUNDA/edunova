@@ -2,10 +2,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
 from app.modules.platform_governance.domain.model import PlatformRole,PERMISSIONS
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 
 def account(login):
- a,t=runtime.identity.register(RegisterInput(display_name=login,email=f'{login}@example.test',phone_number=None,password='Password123!',device_name='pytest'));return {'account_id':a.id,'access_token':t.access_token}
+ a,t=runtime.identity_commands.register(RegisterInput(display_name=login,email=f'{login}@example.test',phone_number=None,password='Password123!',device_name='pytest'));return {'account_id':a.id,'access_token':t.access_token}
 def auth(x):return {'Authorization':f"Bearer {x['access_token']}"}
 def test_seven_roles_are_distinct_and_least_privilege():
  assert len(PlatformRole)==7

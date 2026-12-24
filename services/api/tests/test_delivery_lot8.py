@@ -8,8 +8,8 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.modules.delivery.application.service import DeliveryError, parse_single_range
-from app.modules.identity.application.service import RegisterInput
+from app.modules.delivery.application.ranges import DeliveryError, parse_single_range
+from app.modules.identity.application.inputs import RegisterInput
 from app.modules.library.domain.model import CourseVersion, LibraryCourse, LibraryResource, PublicationState, ResourceKind
 from app.runtime import runtime
 
@@ -17,7 +17,7 @@ client = TestClient(app)
 
 
 def _account(prefix="d8"):
-    account, tokens = runtime.identity.register(RegisterInput(
+    account, tokens = runtime.identity_commands.register(RegisterInput(
         display_name="Delivery User", password="strong-pass-123",
         email=f"{prefix}-{uuid4().hex[:8]}@example.test", phone_number=None, device_name="pytest",
     ))

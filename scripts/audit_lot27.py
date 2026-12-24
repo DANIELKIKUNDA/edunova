@@ -1,7 +1,8 @@
+from use_case_sources import UseCases
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
-'bounded_context':root/'services/api/app/modules/institutional_analytics/application/service.py',
+'bounded_context':UseCases(root,'institutional_analytics',''),
 'read_model':root/'services/api/app/modules/institutional_analytics/infrastructure/sqlalchemy_repo.py',
 'api':root/'services/api/app/modules/institutional_analytics/api/router.py',
 'migration_0045':root/'services/api/migrations/0045_institutional_analytics_v0_28_0.sql',

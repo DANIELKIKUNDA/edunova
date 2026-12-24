@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from app.modules.payment_gateway.application.service import PaymentGatewayService
+from split_services import payment_gateway_service
 
 
 def service():
@@ -22,7 +22,7 @@ def service():
     queries.statement.return_value = {
         "balances_by_currency": {"CDF": 10000}
     }
-    gateway = PaymentGatewayService(
+    gateway = payment_gateway_service(
         repo=repo,
         finance=finance,
         finance_queries=queries,

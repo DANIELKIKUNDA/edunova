@@ -13,7 +13,7 @@ def test_endpoint_uses_real_membership_and_license():
     code = source.read_text().split('def combined_access(', 1)[1].split('@router.get("/receipts")', 1)[0]
     for guard in ('runtime.campus_access.active_member(', 'MemberRole.STUDENT',
                   'runtime.campus_access.is_institution_active(',
-                  'license.permits(', 'runtime.commerce.snapshot('):
+                  'license.permits(', 'runtime.commerce_queries.snapshot('):
         assert guard in code
 
 

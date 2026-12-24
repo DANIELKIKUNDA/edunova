@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from app.modules.assistant.application.service import AssistantService
+from split_services import assistant_service
 from app.modules.assistant.domain.model import AssistantRequest, AssistantTask, ModelProfile, PrivacyMode, SourceChunk
 from app.modules.assistant.infrastructure.memory import FakeLlmProvider, InMemoryAssistantCache, InMemoryKnowledgeRetriever, StaticModelCatalog
 from app.modules.assistant.infrastructure.scientific import SympyScientificSolver
@@ -34,7 +34,7 @@ def make_service(*, knowledge=(None,), fail=False, balance=20, daily_budget=1_00
     retriever=InMemoryKnowledgeRetriever(chunks)
     flash=FakeLlmProvider('sandbox-ai','flash',fail=fail); reasoning=FakeLlmProvider('sandbox-ai','reasoning',fail=fail)
     credits=FakeCreditGate(balance)
-    service=AssistantService(retriever=retriever,providers={(flash.name,flash.model):flash,(reasoning.name,reasoning.model):reasoning},models=StaticModelCatalog(),cache=InMemoryAssistantCache(),credits=credits,scientific_solver=SympyScientificSolver(),global_budget=InMemoryDailyAiBudgetGate(daily_budget),allow_personal_remote=allow_personal)
+    service=assistant_service(retriever=retriever,providers={(flash.name,flash.model):flash,(reasoning.name,reasoning.model):reasoning},models=StaticModelCatalog(),cache=InMemoryAssistantCache(),credits=credits,scientific_solver=SympyScientificSolver(),global_budget=InMemoryDailyAiBudgetGate(daily_budget),allow_personal_remote=allow_personal)
     return service, credits, flash, reasoning
 
 
@@ -120,7 +120,7 @@ def test_global_budget_reservation_is_released_if_provider_fails():
     flash = FakeLlmProvider('sandbox-ai','flash',fail=True)
     reasoning = FakeLlmProvider('sandbox-ai','reasoning',fail=True)
     credits = FakeCreditGate(5)
-    service = AssistantService(retriever=retriever,providers={(flash.name,flash.model):flash,(reasoning.name,reasoning.model):reasoning},models=StaticModelCatalog(),cache=InMemoryAssistantCache(),credits=credits,scientific_solver=SympyScientificSolver(),global_budget=budget)
+    service = assistant_service(retriever=retriever,providers={(flash.name,flash.model):flash,(reasoning.name,reasoning.model):reasoning},models=StaticModelCatalog(),cache=InMemoryAssistantCache(),credits=credits,scientific_solver=SympyScientificSolver(),global_budget=budget)
     with pytest.raises(RuntimeError, match='provider_failure'):
         service.answer(AssistantRequest(account_id='a',question='potentiel action sodium',course_id='physio'))
     # The released unit can be reserved again, proving the failed call did not burn global budget.
@@ -156,7 +156,7 @@ def test_provider_failure_falls_back_to_next_compatible_model_and_charges_only_s
     reasoning = FakeLlmProvider('sandbox-ai','reasoning',fail=False)
     credits = FakeCreditGate(5)
     budget = InMemoryDailyAiBudgetGate(10)
-    service = AssistantService(
+    service = assistant_service(
         retriever=retriever,
         providers={(flash.name,flash.model):flash,(reasoning.name,reasoning.model):reasoning},
         models=StaticModelCatalog(),

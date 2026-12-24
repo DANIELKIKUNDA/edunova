@@ -1,6 +1,6 @@
 from datetime import UTC,datetime
 import pytest
-from app.modules.tutor.application.service import TutorService
+from split_services import tutor_service
 from app.modules.tutor.domain.model import TutorEvidence,TutorMove
 class Repo:
  def __init__(self):self.s={};self.t=[]
@@ -9,7 +9,7 @@ class Repo:
  def save_turn(self,x):self.t.append(x)
  def turn_by_mutation(self,a,m):return next((x for x in self.t if x.account_id==a and x.mutation_id==m),None)
  def turns(self,a,sid,limit=50):return tuple(x for x in self.t if x.account_id==a and x.session_id==sid)
-def svc():return TutorService(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
+def svc():return tutor_service(Repo(),lambda:datetime(2026,9,25,tzinfo=UTC))
 def test_socratic_default():
  s=svc();x=s.start('a',target_concept_id='c');t=s.decide(x,'Pourquoi ?');assert t.decision.move==TutorMove.SOCRATIC and t.decision.bloom_target=='analyze'
 def test_explicit_answer_explains_then_checks():

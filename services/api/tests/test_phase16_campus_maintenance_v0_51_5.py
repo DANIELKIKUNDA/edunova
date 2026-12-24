@@ -144,7 +144,7 @@ def test_resolve_saves_diagnosis_and_row_version(setup_phase16):
 
 def test_http_paths_authorization_versions_and_visibility(setup_phase16):
     service=setup_phase16;resource=add(service)
-    saved=runtime.campus_services;runtime.campus_services=service
+    saved=(runtime.campus_services_queries, runtime.campus_services_commands,);runtime.campus_services_queries = runtime.campus_services_commands = service
     client=TestClient(app)
     def as_user(name):
         app.dependency_overrides[current_auth]=lambda:AuthContext(account_id=name)
@@ -169,7 +169,7 @@ def test_http_paths_authorization_versions_and_visibility(setup_phase16):
         assert len(client.get(base).json())==1
     finally:
         app.dependency_overrides.pop(current_auth,None)
-        runtime.campus_services=saved
+        (runtime.campus_services_queries, runtime.campus_services_commands,) = saved
 
 
 def test_database_partial_unique_and_cancel_reason_exposed(setup_phase16):

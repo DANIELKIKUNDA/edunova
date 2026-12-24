@@ -1,5 +1,6 @@
 """Write side of teaching: each command is one transaction."""
 from __future__ import annotations
+from app.modules.teaching.application.policy import TeachingPolicy
 from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
 from uuid import uuid4
@@ -10,11 +11,7 @@ from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
-class TeachingCommands:
- storage=None
- scanner=None
- notifier=None
- FILE_MAX_BYTES=25*1024*1024
+class TeachingCommands(TeachingPolicy):
  def __init__(self, queries, unit_of_work, repo,campus:CampusAccess,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.campus=campus;self.now=now;self.audit=audit
  def _audit(self,a,action,t,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})

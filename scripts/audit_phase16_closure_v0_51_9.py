@@ -1,12 +1,13 @@
 """Non-compiler structural checks for Phase 16 release; NOT a Flutter test."""
+from use_case_sources import UseCases
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 files={
- 'service': 'services/api/app/modules/campus_services/application/service.py',
+ 'service': UseCases(root,'campus_services',''),
  'repo': 'services/api/app/modules/campus_services/infrastructure/sqlalchemy_repo.py',
  'calendar_reads': 'services/api/app/modules/campus_operations/infrastructure/read_queries.py',
  'teaching_reads': 'services/api/app/modules/teaching/infrastructure/read_queries.py',
- 'alumni': 'services/api/app/modules/campus_services/application/alumni_service.py',
+ 'alumni': UseCases(root,'campus_services','alumni_'),
  'alumni_repo': 'services/api/app/modules/campus_services/infrastructure/alumni_repo.py',
  'router': 'services/api/app/modules/campus_services/api/router.py',
  'mobile': 'apps/mobile/lib/src/features/campus/presentation/campus_page.dart',
@@ -17,9 +18,9 @@ files={
  'backend_test': 'services/api/tests/test_phase16_closure_v0_51_9.py',
  'ci': '.github/workflows/ci.yml',
 }
-source={key:(root/rel).read_text() for key,rel in files.items()}
+source={key:(rel if isinstance(rel, UseCases) else root/rel).read_text() for key,rel in files.items()}
 checks={
- 'unassigned_staff_guard': ('service','self._staff(account, institution)'),
+ 'unassigned_staff_guard': ('service','self.queries.staff(account, institution)'),
  'future_unassigned_calendar': ('calendar_reads',"CalendarEventRow.state == 'scheduled'"),
  'calendar_read_port_used': ('repo','self.calendar.upcoming_scheduled_ids('),
  'future_unassigned_teaching': ('teaching_reads',"SessionRow.state == 'planned'"),
@@ -29,7 +30,7 @@ checks={
  'verified_only_alumni': ('alumni_repo',"AlumniProfileRow.status == 'verified'"),
  'alumni_membership_revocation': ('alumni','MemberStatus.REVOKED, MemberStatus.SUSPENDED'),
  'alumni_tenant_active': ('alumni','self.campus.is_institution_active(institution)'),
- 'alumni_cannot_edit_expired_membership': ('alumni','self._member(account, institution)'),
+ 'alumni_cannot_edit_expired_membership': ('alumni','self.queries.member(account, institution)'),
  'alumni_no_dossier_reference': ('alumni','result.append({\'institution_id\': institution, \'name\': self.campus.institution_name(institution)})'),
  'academic_unassigned_route': ('router',"'/institutions/{institution_id}/academic-unassigned'"),
  'alumni_discovery_route': ('router',"'/alumni/my-institutions'"),

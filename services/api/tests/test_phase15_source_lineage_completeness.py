@@ -1,3 +1,4 @@
+from app.modules.institutional_analytics.application.queries import InstitutionalAnalyticsQueries
 """EduNova v0.50.2 — evidence lineage, observational reach and safe comparisons.
 
 Real SQLite / SQLAlchemy integration tests: no PostgreSQL, Redis or Flutter claim.
@@ -10,7 +11,7 @@ from sqlalchemy import select
 from app.modules.campus.domain.model import CampusRole
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import GradebookRow, ComponentRow, MarkRow
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import AttendanceSessionRow, AttendanceRecordRow
-from app.modules.institutional_analytics.application.service import InstitutionalAnalyticsService
+from split_services import institutional_analytics_service
 from test_institutional_analytics_lot27 import seed, NOW
 from test_phase15_institutional_intelligence import _add_students
 from test_phase15_period_comparison import five_disjoint, compare
@@ -75,7 +76,7 @@ def test_digest_changes_when_released_statistic_changes_but_no_mutation_of_grade
     # The underlying lineage still changes, but a second *published* live
     # projection must be suppressed by the v0.50.7 temporal commitment.
     observed=ia.repo.snapshot(i.id,offering_id=off.id,governed=True)
-    calculated=ia._governed_metrics(observed,3)['results.pass_rate']
+    calculated=ia.governed_metrics(observed,3)['results.pass_rate']
     assert calculated['value']==66.67
     assert calculated['source_fingerprint_sha256']!=initial['source_fingerprint_sha256']
     new=ia.decision_brief('owner',i.id,offering_id=off.id)['metrics']['results.pass_rate']
@@ -173,7 +174,7 @@ def test_full_gradebook_reach_allows_comparison_when_populations_are_disjoint():
 def test_missing_internal_contributors_fail_closed_without_coverage_disclosure():
     data={'results':{'pass_rate':100,'complete_results':5},
           '_metric_contributors':{},'_source_integrity':{'results.pass_rate':True}}
-    metric=InstitutionalAnalyticsService._governed_metrics(data,5)['results.pass_rate']
+    metric=InstitutionalAnalyticsQueries.governed_metrics(data,5)['results.pass_rate']
     assert metric['value'] is None and metric['population_reach']['percent'] is None
 
 
@@ -181,7 +182,7 @@ def test_tampered_internal_result_source_integrity_blocks_release():
     data={'results':{'pass_rate':100,'complete_results':5},
           '_metric_contributors':{'results.pass_rate':5},
           '_source_integrity':{'results.pass_rate':False}}
-    metric=InstitutionalAnalyticsService._governed_metrics(data,5)['results.pass_rate']
+    metric=InstitutionalAnalyticsQueries.governed_metrics(data,5)['results.pass_rate']
     assert metric['status']=='unavailable_or_untrusted_source'
     assert metric['source_fingerprint_sha256'] is None
 
@@ -227,7 +228,7 @@ def test_missing_internal_integrity_flags_deny_even_with_five_contributors():
           'attendance':{'attendance_rate':100,'records':5},
           'results':{'pass_rate':100,'complete_results':5},
           '_metric_contributors':{'results.pass_rate':5,'attendance.attendance_rate':5}}
-    metrics=InstitutionalAnalyticsService._governed_metrics(data,5)
+    metrics=InstitutionalAnalyticsQueries.governed_metrics(data,5)
     assert metrics['results.pass_rate']['value'] is None
     assert metrics['attendance.attendance_rate']['value'] is None
 
@@ -237,9 +238,9 @@ def test_identical_public_rates_in_separate_scopes_have_separate_fingerprints():
           'results':{'pass_rate':100,'complete_results':5},
           '_metric_contributors':{'results.pass_rate':5},
           '_source_integrity':{'results.pass_rate':True}}
-    digest1=InstitutionalAnalyticsService._governed_metrics(data,5)['results.pass_rate']['source_fingerprint_sha256']
+    digest1=InstitutionalAnalyticsQueries.governed_metrics(data,5)['results.pass_rate']['source_fingerprint_sha256']
     data['scope']={'academic_period_id':'semester-b'}
-    digest2=InstitutionalAnalyticsService._governed_metrics(data,5)['results.pass_rate']['source_fingerprint_sha256']
+    digest2=InstitutionalAnalyticsQueries.governed_metrics(data,5)['results.pass_rate']['source_fingerprint_sha256']
     assert digest1 and digest2 and digest1!=digest2
 
 

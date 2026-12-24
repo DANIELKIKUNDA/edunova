@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.modules.delivery.application.service import DeliveryError, RangeNotSatisfiable
+from app.modules.delivery.application.ranges import DeliveryError, RangeNotSatisfiable
 from app.runtime import runtime
 from app.shared.security.rate_limit import RateLimitExceeded
 
@@ -36,7 +36,7 @@ def grant(resource_id: str, request: Request, token: str = Query(min_length=10),
     account_id = _account_id(authorization)
     try:
         runtime.rate_limiter.check(key=f"delivery-grant:{account_id}", limit=120, window_seconds=60)
-        g = runtime.delivery.grant(
+        g = runtime.delivery_queries.grant(
             account_id=account_id, resource_id=resource_id, token=token,
             public_base_url=str(request.base_url).rstrip('/'), ttl_seconds=300, purpose=purpose,
         )
@@ -54,13 +54,13 @@ def grant(resource_id: str, request: Request, token: str = Query(min_length=10),
 @router.get("/resources/{resource_id}/content")
 def content(resource_id: str, token: str = Query(min_length=10), range_header: str | None = Header(default=None, alias="Range"), authorization: str | None = Header(default=None)):
     try:
-        resource, stat, part = runtime.delivery.prepare_proxy(
+        resource, stat, part = runtime.delivery_queries.prepare_proxy(
             account_id=_account_id(authorization), resource_id=resource_id, token=token, range_header=range_header,
         )
     except DeliveryError as exc:
         headers = {"Content-Range": f"bytes */{exc.total}"} if isinstance(exc, RangeNotSatisfiable) else None
         raise HTTPException(status_code=_map_error(exc), detail=str(exc), headers=headers) from exc
-    stream = runtime.delivery.storage.open_range(resource.storage_locator, start=part.start, end=part.end)
+    stream = runtime.delivery_queries.storage.open_range(resource.storage_locator, start=part.start, end=part.end)
     status = 206 if range_header else 200
     headers = {
         "Accept-Ranges": "bytes",

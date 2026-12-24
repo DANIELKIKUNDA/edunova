@@ -1,4 +1,5 @@
 """Read side of assignments: never writes."""
+from app.modules.assignments.application.policy import AssignmentPolicy
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
@@ -9,14 +10,7 @@ from app.shared.campus_files import content_type_for_key,file_name_for_key,key_u
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
-class AssignmentQueries:
- storage=None
- scanner=None
- notifier=None
- ai_grader=None
- people=None
- FILE_MAX_BYTES=20*1024*1024
- STUDENT_VISIBLE={AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.GRADING,AssignmentState.RESULTS_PUBLISHED}
+class AssignmentQueries(AssignmentPolicy):
  def __init__(self,repo,campus:CampusAccess,teaching_repo,now,audit=None):self.repo=repo;self.campus=campus;self.teaching_repo=teaching_repo;self.now=now;self.audit=audit
  def _member(self,a,i):
   m=self.campus.active_member(i,a)

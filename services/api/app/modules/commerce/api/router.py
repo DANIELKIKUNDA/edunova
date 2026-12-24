@@ -82,7 +82,7 @@ def checkout(
     if not idempotency_key or len(idempotency_key) < 8:
         raise HTTPException(status_code=400, detail="Idempotency-Key required")
     try:
-        result = runtime.commerce.create_checkout(
+        result = runtime.commerce_commands.create_checkout(
             account_id=auth.account_id,
             plan_code=req.plan_code,
             phone_number=req.phone_number,
@@ -123,7 +123,7 @@ def payment_status(payment_id: str, auth: AuthContext = Depends(current_auth)) -
 
 @router.get("/entitlement")
 def entitlement(auth: AuthContext = Depends(current_auth)) -> dict:
-    s = runtime.commerce.snapshot(auth.account_id)
+    s = runtime.commerce_queries.snapshot(auth.account_id)
     return {
         "premium": s.premium,
         "premium_until": s.premium_until,
@@ -144,7 +144,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
     from app.modules.commerce.domain.combined_access import resolve_combined_access
     from app.modules.campus.application.contracts import MemberRole
 
-    snapshot = runtime.commerce.snapshot(auth.account_id)
+    snapshot = runtime.commerce_queries.snapshot(auth.account_id)
     now = datetime.now(timezone.utc)
     active_member = False
     active_institution = False
@@ -155,7 +155,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
         active_member = bool(member and member.role == MemberRole.STUDENT)
         active_institution = runtime.campus_access.is_institution_active(institution_id)
         if active_member and active_institution:
-            license = runtime.commercial.repo.current_license(institution_id)
+            license = runtime.commercial_queries.repo.current_license(institution_id)
             if license and license.permits(now, runtime.campus_access.active_student_count(institution_id)):
                 # The current Campus schema uses an implicit seat model: one seat
                 # per active student, bounded by the licensed total.
@@ -186,7 +186,7 @@ def receipts(auth: AuthContext = Depends(current_auth)) -> list[dict]:
 @router.post("/ai/consume")
 def consume_ai(req: ConsumeAiRequest, auth: AuthContext = Depends(current_auth)) -> dict:
     try:
-        remaining = runtime.commerce.consume_ai_credits(account_id=auth.account_id, credits=req.credits)
+        remaining = runtime.commerce_commands.consume_ai_credits(account_id=auth.account_id, credits=req.credits)
     except ValueError as exc:
         raise HTTPException(status_code=402, detail=str(exc)) from exc
     return {"remaining": remaining}
@@ -205,7 +205,7 @@ async def webhook(provider_name: str, request: Request) -> dict:
         event = provider.parse_webhook(raw)
         if runtime.campus_paid.is_campus_payment(provider_name, event.provider_reference):
             return runtime.campus_paid.verified_event(provider_name=provider_name, event=event)
-        payment = runtime.commerce.process_webhook(provider_name=provider_name, event=event)
+        payment = runtime.commerce_commands.process_webhook(provider_name=provider_name, event=event)
         runtime.audit.write(actor_id=payment.account_id, action=f"commerce.payment.{payment.state.value}", entity_type="payment", entity_id=payment.id, metadata={"provider": provider_name})
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -224,7 +224,7 @@ def create_campus_license(institution_id:str, req:CampusLicenseRequest, auth:Aut
     # Paid issuance must use a future verified-payment fulfillment path.
     if req.price_cdf > 0:
         raise HTTPException(status_code=409, detail='verified_payment_required_for_paid_campus_license')
-    try:x=runtime.commercial.create_license(institution_id=institution_id,actor_id=auth.account_id,plan_code=req.plan_code,seats=req.seats,price_cdf=req.price_cdf,duration_days=req.duration_days,grace_days=req.grace_days)
+    try:x=runtime.commercial_commands.create_license(institution_id=institution_id,actor_id=auth.account_id,plan_code=req.plan_code,seats=req.seats,price_cdf=req.price_cdf,duration_days=req.duration_days,grace_days=req.grace_days)
     except PermissionError as exc:raise HTTPException(status_code=403,detail=str(exc)) from exc
     return {'id':x.id,'institution_id':x.institution_id,'state':x.state.value,'seats':x.seats,'price_cdf':x.price_cdf,'starts_at':x.starts_at,'ends_at':x.ends_at,'grace_until':x.grace_until}
 
@@ -239,7 +239,7 @@ def renew_campus_license(institution_id: str, req: CampusRenewalRequest, auth: A
     if req.price_cdf > 0:
         raise HTTPException(status_code=409, detail='verified_payment_required_for_paid_campus_renewal')
     try:
-        x = runtime.commercial.renew_license(
+        x = runtime.commercial_commands.renew_license(
             institution_id=institution_id, actor_id=auth.account_id,
             renewal_reference=req.renewal_reference, plan_code=req.plan_code,
             seats=req.seats, price_cdf=req.price_cdf,
@@ -258,18 +258,18 @@ def renew_campus_license(institution_id: str, req: CampusRenewalRequest, auth: A
 def campus_license_status(institution_id:str, auth:AuthContext=Depends(current_auth)) -> dict:
     if not runtime.campus_access.active_member(institution_id,auth.account_id):
         raise HTTPException(status_code=403,detail='active_campus_membership_required')
-    x=runtime.commercial.license_status(institution_id); lic=x.pop('license')
+    x=runtime.commercial_queries.license_status(institution_id); lic=x.pop('license')
     return x|({'license':None} if not lic else {'license':{'id':lic.id,'state':lic.state.value,'seats':lic.seats,'ends_at':lic.ends_at,'grace_until':lic.grace_until}})
 
 @router.post('/campus/{institution_id}/partners')
 def create_partner(institution_id:str,req:PartnerRequest,auth:AuthContext=Depends(current_auth)) -> dict:
-    try:p=runtime.commercial.create_partner(actor_id=auth.account_id,institution_id=institution_id,name=req.name,share_bps=req.share_bps)
+    try:p=runtime.commercial_commands.create_partner(actor_id=auth.account_id,institution_id=institution_id,name=req.name,share_bps=req.share_bps)
     except PermissionError as exc:raise HTTPException(status_code=403,detail=str(exc)) from exc
     return {'id':p.id,'name':p.name,'share_bps':p.share_bps,'state':p.state.value}
 
 @router.post('/campus/{institution_id}/revenue-share-rules')
 def create_share_rule(institution_id:str,req:ShareRuleRequest,auth:AuthContext=Depends(current_auth)) -> dict:
-    try:r=runtime.commercial.create_share_rule(actor_id=auth.account_id,institution_id=institution_id,partner_id=req.partner_id,share_bps=req.share_bps,product_code=req.product_code)
+    try:r=runtime.commercial_commands.create_share_rule(actor_id=auth.account_id,institution_id=institution_id,partner_id=req.partner_id,share_bps=req.share_bps,product_code=req.product_code)
     except PermissionError as exc:raise HTTPException(status_code=403,detail=str(exc)) from exc
     return {'id':r.id,'partner_id':r.partner_id,'share_bps':r.share_bps,'product_code':r.product_code}
 
@@ -279,10 +279,10 @@ def campus_commercial_overview(institution_id: str, auth: AuthContext = Depends(
     if not runtime.campus_access.institution_exists(institution_id):
         raise HTTPException(status_code=404, detail='institution_not_found')
     try:
-        runtime.commercial._admin(institution_id, auth.account_id)
+        runtime.commercial_queries.admin(institution_id, auth.account_id)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
-    status = runtime.commercial.license_status(institution_id)
+    status = runtime.commercial_queries.license_status(institution_id)
     license = status['license']
     institution_active = runtime.campus_access.is_institution_active(institution_id)
     return {

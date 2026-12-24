@@ -1,4 +1,5 @@
 """Static code-wiring checks only. These DO NOT compile or execute Flutter."""
+from use_case_sources import UseCases
 from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 checks = {
@@ -16,7 +17,7 @@ checks = {
     'API renew endpoint': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'/institutions/{institution_id}/library/loans/{loan_id}/renew'"),
     'API overdue flag': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'overdue':"),
     'API server-controlled renewal visibility': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'can_renew': v.id in eligible"),
-    'Service audit on renewal': ('services/api/app/modules/campus_services/application/physical_library_service.py', 'campus.library.loan.renewed'),
+    'Service audit on renewal': (UseCases(root,'campus_services','physical_library_'), 'campus.library.loan.renewed'),
     'Flutter authenticated gateway': ('apps/mobile/lib/src/features/campus_services/infrastructure/campus_services_gateway.dart', 'renewPhysicalLoan(String iid'),
     'Flutter renewal interface': ('apps/mobile/lib/src/features/campus_services/presentation/physical_library_page.dart', "Prolonger de ${_policy?['renewal_days'] ?? 14} jours"),
     'Flutter deadline warning': ('apps/mobile/lib/src/features/campus_services/presentation/physical_library_page.dart', 'EN RETARD'),
@@ -25,7 +26,7 @@ checks = {
 }
 fail=[]
 for name,(path,needle) in checks.items():
-    ok=needle in (root/path).read_text(encoding='utf-8')
+    ok=needle in (path if isinstance(path, UseCases) else root/path).read_text(encoding='utf-8')
     print(f'{"PASS" if ok else "FAIL"} {name}')
     if not ok:fail.append(name)
 print(f'STATIC WIRING: {len(checks)-len(fail)}/{len(checks)}')

@@ -1,8 +1,10 @@
+from app.modules.institutional_analytics.application.queries import InstitutionalAnalyticsQueries
 """Phase 15 v0.50.1: evidence-backed period comparison and disclosure guards.
 
 Uses the real SQLAlchemy repository (in-memory SQLite), not mocked analytics.
 This does not constitute PostgreSQL certification or formal differential privacy.
 """
+from app.modules.institutional_analytics.application.policy import InstitutionalAnalyticsPolicy
 from datetime import timedelta
 from uuid import uuid4
 import pytest
@@ -183,13 +185,13 @@ def test_inactive_cohort_cannot_increase_comparison_population():
 
 
 def test_metrics_fail_closed_without_student_contributor_provenance():
-    from app.modules.institutional_analytics.application.service import InstitutionalAnalyticsService
+    from split_services import institutional_analytics_service
     f=five_disjoint()
     cs,ts,ass,gs,ops,ia,i,p,cohort,off,after,future=f
     src=ia.repo.snapshot(i.id,p.id,offering_id=off.id,governed=True)
     src['_metric_contributors']={}  # corrupt/missing source provenance
-    output=InstitutionalAnalyticsService._governed_metrics(src,5)
-    for metric in InstitutionalAnalyticsService.STUDENT_METRICS:
+    output=InstitutionalAnalyticsQueries.governed_metrics(src,5)
+    for metric in InstitutionalAnalyticsPolicy.STUDENT_METRICS:
         assert output[metric]['value'] is None
         assert output[metric]['status']=='suppressed_small_population' or output[metric]['status']=='unavailable'
     assert set(m['source_contract'] for m in output.values())=={

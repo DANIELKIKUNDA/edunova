@@ -1,5 +1,5 @@
 from datetime import UTC,datetime,timedelta
-from app.modules.adaptive_learning.application.service import AdaptiveLearningService
+from split_services import adaptive_learning_service
 from app.modules.learning_experience.domain.model import *
 N=datetime(2026,9,24,tzinfo=UTC)
 class Plan: id='p';title='Anatomie';exam_at=N+timedelta(days=10);daily_minutes=45;course_ids=('bio','chim');state=ExamPlanState.ACTIVE
@@ -14,5 +14,5 @@ class R:
  def save(self,*x):self.saved=x
  def history(self,a,limit):return ({'readiness':55},)
 def test_final_profile_has_gaps_exam_and_confidence():
- x=AdaptiveLearningService(L(),R(),lambda:N).profile('u'); assert x.model_version=='adaptive-v2'; assert x.gaps and x.gaps[0].severity>=20; assert x.exam_readiness and 'chim' in x.exam_readiness[0].at_risk_courses; assert any(d.action=='exam_focus' for d in x.decisions); assert x.confidence.value in {'low','medium','high'}
-def test_history_delegates(): assert AdaptiveLearningService(L(),R(),lambda:N).history('u',10)[0]['readiness']==55
+ x=adaptive_learning_service(L(),R(),lambda:N).profile('u'); assert x.model_version=='adaptive-v2'; assert x.gaps and x.gaps[0].severity>=20; assert x.exam_readiness and 'chim' in x.exam_readiness[0].at_risk_courses; assert any(d.action=='exam_focus' for d in x.decisions); assert x.confidence.value in {'low','medium','high'}
+def test_history_delegates(): assert adaptive_learning_service(L(),R(),lambda:N).history('u',10)[0]['readiness']==55

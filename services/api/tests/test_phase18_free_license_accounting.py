@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
-from app.modules.commerce.application.commercial_service import CommercialService
+from split_services import commercial_service
 from app.modules.campus.domain.model import CampusRole, MembershipState
 
 
@@ -11,7 +11,7 @@ def service():
     repo=Mock()
     campus=Mock()
     campus.membership.return_value=SimpleNamespace(role=CampusRole.ADMIN,state=MembershipState.ACTIVE)
-    return CommercialService(repo,CampusAccessQueries(campus),lambda:datetime(2026,10,18,tzinfo=timezone.utc)),repo
+    return commercial_service(repo,CampusAccessQueries(campus),lambda:datetime(2026,10,18,tzinfo=timezone.utc)),repo
 
 
 def test_complimentary_license_never_books_fictitious_revenue():

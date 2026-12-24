@@ -1,4 +1,5 @@
 """Contrôles de câblage statiques (ne compilent PAS Flutter)."""
+from use_case_sources import UseCases
 from pathlib import Path
 base = Path(__file__).resolve().parents[1]
 checks = {
@@ -10,7 +11,7 @@ checks = {
     'Policy tenant lock': ('services/api/app/modules/campus_services/infrastructure/physical_library_repo.py', 'campus_library_policy:{institution}'),
     'Policy compare and swap': ('services/api/app/modules/campus_services/infrastructure/physical_library_repo.py', 'if row.row_version != expected_version'),
     'Renew dynamic period': ('services/api/app/modules/campus_services/infrastructure/physical_library_repo.py', 'timedelta(days=policy.renewal_days)'),
-    'RBAC update': ('services/api/app/modules/campus_services/application/physical_library_service.py', 'self._admin(account, institution)'),
+    'RBAC update': (UseCases(base,'campus_services','physical_library_'), 'self.queries.admin(account, institution)'),
     'API GET': ('services/api/app/modules/campus_services/api/physical_library_router.py', "@router.get('/institutions/{institution_id}/library/policy')"),
     'API PUT': ('services/api/app/modules/campus_services/api/physical_library_router.py', "@router.put('/institutions/{institution_id}/library/policy')"),
     'Flutter policy auth gateway': ('apps/mobile/lib/src/features/campus_services/infrastructure/campus_services_gateway.dart', 'updatePhysicalLibraryPolicy(String iid'),
@@ -23,7 +24,7 @@ checks = {
 }
 failures = []
 for desc, (path, expected) in checks.items():
-    found = expected in (base / path).read_text()
+    found = expected in (path if isinstance(path, UseCases) else base / path).read_text()
     print(f'{"PASS" if found else "FAIL"} {desc}')
     if not found:
         failures.append(desc)

@@ -1,5 +1,6 @@
 """Read side of teaching: never writes."""
 from __future__ import annotations
+from app.modules.teaching.application.policy import TeachingPolicy
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
@@ -9,11 +10,7 @@ from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file
 ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
 
 
-class TeachingQueries:
- storage=None
- scanner=None
- notifier=None
- FILE_MAX_BYTES=25*1024*1024
+class TeachingQueries(TeachingPolicy):
  def __init__(self,repo,campus:CampusAccess,now,audit=None):self.repo=repo;self.campus=campus;self.now=now;self.audit=audit
  def member(self,a,i):
   m=self.campus.active_member(i,a)

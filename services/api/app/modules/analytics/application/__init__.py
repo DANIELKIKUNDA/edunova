@@ -1,1 +1,1 @@
-from .service import AnalyticsService
+from .queries import AnalyticsQueries

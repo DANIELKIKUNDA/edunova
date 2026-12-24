@@ -19,7 +19,7 @@ class CampusPaidCheckoutService:
         self.unit_of_work, self.commercial, self.providers, self.now = unit_of_work, commercial, providers, now
 
     def checkout(self, *, institution_id, actor_id, offer_code, phone_number, provider_name, idempotency_key):
-        self.commercial._admin(institution_id, actor_id)
+        self.commercial.admin(institution_id, actor_id)
         if (not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128
                 or idempotency_key != idempotency_key.strip()):
             raise ValueError("invalid_idempotency_key")
@@ -122,7 +122,7 @@ class CampusPaidCheckoutService:
         order.status = "succeeded"
 
     def status(self, *, institution_id, actor_id, order_id):
-        self.commercial._admin(institution_id, actor_id)
+        self.commercial.admin(institution_id, actor_id)
         with self.unit_of_work() as tx:
             order = tx.get_order(order_id)
             if not order or order.institution_id != institution_id:

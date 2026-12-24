@@ -1,3 +1,4 @@
+from use_case_sources import UseCases
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
@@ -5,7 +6,7 @@ checks={
 'adr_026':root/'docs/architecture/ADR-026-remediation-industrial-orchestration.md',
 'closure_doc':root/'docs/LOT19_FINAL_INDUSTRIAL_CLOSURE_v0.20.2.md',
 'domain':root/'services/api/app/modules/remediation/domain/model.py',
-'service':root/'services/api/app/modules/remediation/application/service.py',
+'service':UseCases(root,'remediation',''),
 'repo':root/'services/api/app/modules/remediation/infrastructure/sqlalchemy_repo.py',
 'api':root/'services/api/app/modules/remediation/api/router.py',
 'tests':root/'services/api/tests/test_remediation_lot19.py',

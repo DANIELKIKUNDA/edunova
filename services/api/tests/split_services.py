@@ -247,3 +247,166 @@ def campus_service(*args, **kwargs):
     from app.modules.campus.application.queries import CampusQueries
     queries = CampusQueries(*args, **kwargs)
     return _Both(CampusCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def adaptive_learning_service(*args, **kwargs):
+    from app.modules.adaptive_learning.application.queries import AdaptiveLearningQueries
+    from app.modules.adaptive_learning.application.commands import AdaptiveLearningCommands
+    queries = AdaptiveLearningQueries(*args, **kwargs)
+    return _Both(AdaptiveLearningCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def admission_center_service(*args, **kwargs):
+    from app.modules.admissions_center.application.queries import AdmissionCenterQueries
+    from app.modules.admissions_center.application.commands import AdmissionCenterCommands
+    queries = AdmissionCenterQueries(*args, **kwargs)
+    return _Both(AdmissionCenterCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def analytics_service(*args, **kwargs):
+    from app.modules.analytics.application.queries import AnalyticsQueries
+    return AnalyticsQueries(*args, **kwargs)
+
+
+def applications_service(*args, **kwargs):
+    from app.modules.applications.application.queries import ApplicationQueries
+    from app.modules.applications.application.commands import ApplicationCommands
+    queries = ApplicationQueries(*args, **kwargs)
+    return _Both(ApplicationCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def assistant_service(*args, **kwargs):
+    from app.modules.assistant.application.commands import AssistantCommands
+    return AssistantCommands(NoTransaction(), *args, **kwargs)
+
+
+def campus_operations_service(*args, **kwargs):
+    from app.modules.campus_operations.application.queries import CampusOperationsQueries
+    from app.modules.campus_operations.application.commands import CampusOperationsCommands
+    queries = CampusOperationsQueries(*args, **kwargs)
+    return _Both(CampusOperationsCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def campus_services_service(*args, **kwargs):
+    from app.modules.campus_services.application.queries import CampusServicesQueries
+    from app.modules.campus_services.application.commands import CampusServicesCommands
+    queries = CampusServicesQueries(*args, **kwargs)
+    return _Both(CampusServicesCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def campus_alumni_service(*args, **kwargs):
+    from app.modules.campus_services.application.alumni_queries import CampusAlumniQueries
+    from app.modules.campus_services.application.alumni_commands import CampusAlumniCommands
+    queries = CampusAlumniQueries(*args, **kwargs)
+    return _Both(CampusAlumniCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def campus_alerts_service(*args, **kwargs):
+    from app.modules.campus_services.application.campus_alerts_queries import CampusAlertsQueries
+    return CampusAlertsQueries(*args, **kwargs)
+
+
+def campus_events_service(*args, **kwargs):
+    from app.modules.campus_services.application.event_registration_queries import CampusEventRegistrationQueries
+    from app.modules.campus_services.application.event_registration_commands import CampusEventRegistrationCommands
+    queries = CampusEventRegistrationQueries(*args, **kwargs)
+    return _Both(CampusEventRegistrationCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def physical_library_service(*args, **kwargs):
+    from app.modules.campus_services.application.physical_library_queries import PhysicalLibraryQueries
+    from app.modules.campus_services.application.physical_library_commands import PhysicalLibraryCommands
+    queries = PhysicalLibraryQueries(*args, **kwargs)
+    return _Both(PhysicalLibraryCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def commercial_service(*args, **kwargs):
+    from app.modules.commerce.application.commercial_queries import CommercialQueries
+    from app.modules.commerce.application.commercial_commands import CommercialCommands
+    queries = CommercialQueries(*args, **kwargs)
+    return _Both(CommercialCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def commerce_service(*args, **kwargs):
+    from app.modules.commerce.application.queries import CommerceQueries
+    from app.modules.commerce.application.commands import CommerceCommands
+    queries = CommerceQueries(*args, **kwargs)
+    return _Both(CommerceCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def delivery_service(*args, **kwargs):
+    from app.modules.delivery.application.queries import DeliveryQueries
+    return DeliveryQueries(*args, **kwargs)
+
+
+def identity_service(*args, **kwargs):
+    from app.modules.identity.application.queries import IdentityQueries
+    from app.modules.identity.application.commands import IdentityCommands
+    queries = IdentityQueries(*args, **kwargs)
+    return _Both(IdentityCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def institutional_analytics_service(*args, **kwargs):
+    from app.modules.institutional_analytics.application.queries import InstitutionalAnalyticsQueries
+    from app.modules.institutional_analytics.application.commands import InstitutionalAnalyticsCommands
+    queries = InstitutionalAnalyticsQueries(*args, **kwargs)
+    return _Both(InstitutionalAnalyticsCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def learning_experience_service(*args, **kwargs):
+    from app.modules.learning_experience.application.queries import LearningExperienceQueries
+    from app.modules.learning_experience.application.commands import LearningExperienceCommands
+    queries = LearningExperienceQueries(*args, **kwargs)
+    return _Both(LearningExperienceCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def payment_gateway_service(*args, **kwargs):
+    from app.modules.payment_gateway.application.queries import PaymentGatewayQueries
+    from app.modules.payment_gateway.application.commands import PaymentGatewayCommands
+    queries = PaymentGatewayQueries(*args, **kwargs)
+    return _Both(PaymentGatewayCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def pedagogical_intelligence_service(*args, **kwargs):
+    from app.modules.pedagogical_intelligence.application.queries import PedagogicalIntelligenceQueries
+    from app.modules.pedagogical_intelligence.application.commands import PedagogicalIntelligenceCommands
+    queries = PedagogicalIntelligenceQueries(*args, **kwargs)
+    return _Both(PedagogicalIntelligenceCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def pilot_readiness_service(*args, **kwargs):
+    from app.modules.pilot_readiness.application.queries import PilotReadinessQueries
+    from app.modules.pilot_readiness.application.commands import PilotReadinessCommands
+    queries = PilotReadinessQueries(*args, **kwargs)
+    return _Both(PilotReadinessCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def planning_service(*args, **kwargs):
+    from app.modules.planning.application.queries import PlanningQueries
+    return PlanningQueries(*args, **kwargs)
+
+
+def remediation_service(*args, **kwargs):
+    from app.modules.remediation.application.queries import RemediationQueries
+    from app.modules.remediation.application.commands import RemediationCommands
+    queries = RemediationQueries(*args, **kwargs)
+    return _Both(RemediationCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def study_planner_service(*args, **kwargs):
+    from app.modules.study_orchestration.application.queries import StudyPlannerQueries
+    from app.modules.study_orchestration.application.commands import StudyPlannerCommands
+    queries = StudyPlannerQueries(*args, **kwargs)
+    return _Both(StudyPlannerCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def trust_governance_service(*args, **kwargs):
+    from app.modules.trust_governance.application.queries import TrustGovernanceQueries
+    from app.modules.trust_governance.application.commands import TrustGovernanceCommands
+    queries = TrustGovernanceQueries(*args, **kwargs)
+    return _Both(TrustGovernanceCommands(queries, NoTransaction(), *args, **kwargs), queries)
+
+
+def tutor_service(*args, **kwargs):
+    from app.modules.tutor.application.commands import TutorCommands
+    return TutorCommands(NoTransaction(), *args, **kwargs)

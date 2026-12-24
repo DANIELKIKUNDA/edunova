@@ -2,13 +2,13 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.main import app
 from app.runtime import runtime
-from app.modules.identity.application.service import RegisterInput
+from app.modules.identity.application.inputs import RegisterInput
 from app.modules.platform_governance.domain.model import PlatformRole
 
 
 def register():
     name='central-'+uuid4().hex[:14]
-    account,tokens=runtime.identity.register(RegisterInput(display_name=name,email=name+'@example.test',phone_number=None,password='Password123!',device_name='pytest'))
+    account,tokens=runtime.identity_commands.register(RegisterInput(display_name=name,email=name+'@example.test',phone_number=None,password='Password123!',device_name='pytest'))
     return account.id,{'Authorization':'Bearer '+tokens.access_token}
 
 

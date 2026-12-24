@@ -1,9 +1,10 @@
 """Lightweight wiring inspection only; does NOT execute or compile Flutter."""
+from use_case_sources import UseCases
 from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 checks = {
     'FastAPI library router included': ('services/api/app/main.py', 'app.include_router(physical_library_router'),
-    'Runtime library service': ('services/api/app/runtime.py', 'self.physical_library = PhysicalLibraryService('),
+    'Runtime library service': ('services/api/app/runtime.py', 'self.physical_library_commands = PhysicalLibraryCommands('),
     'Physical book endpoint': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'/institutions/{institution_id}/library/books'"),
     'Physical copy endpoint': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'/institutions/{institution_id}/library/copies'"),
     'Physical loan endpoint': ('services/api/app/modules/campus_services/api/physical_library_router.py', "'/institutions/{institution_id}/library/loans'"),
@@ -21,7 +22,7 @@ checks = {
 }
 failed = []
 for description, (path, pattern) in checks.items():
-    ok = pattern in (root / path).read_text(encoding='utf-8')
+    ok = pattern in (path if isinstance(path, UseCases) else root / path).read_text(encoding='utf-8')
     print(f'{"PASS" if ok else "FAIL"} {description}')
     if not ok: failed.append(description)
 print(f'WIRING STATIC {len(checks) - len(failed)}/{len(checks)} PASS')

@@ -1,3 +1,4 @@
+from use_case_sources import UseCases
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 checks={
@@ -8,8 +9,8 @@ checks={
 }
 for name,p in checks.items():
  assert p.exists(),name
-svc=(root/'services/api/app/modules/campus_operations/application/service.py').read_text()
-for token in ['proximity_token','_verify_proximity','signed_proximity_failed','ATTENDANCE_PROXIMITY_SECRET']:
+svc=(UseCases(root,'campus_operations','')).read_text()
+for token in ['proximity_token','verify_proximity','signed_proximity_failed','ATTENDANCE_PROXIMITY_SECRET']:
  assert token in svc,token
 runtime=(root/'services/api/app/runtime.py').read_text();assert "ATTENDANCE_PROXIMITY_SECRET is mandatory in production" in runtime
 print('LOT26 v0.27.1 audit: 8/8 PASS')

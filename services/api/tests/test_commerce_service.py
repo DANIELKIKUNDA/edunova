@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.modules.commerce.application.service import CommerceService
+from split_services import commerce_service
 from app.modules.commerce.domain.model import Money, PaymentState, Plan, WebhookEvent
 from app.modules.commerce.infrastructure.memory import (
     FakeMobileMoneyProvider,
@@ -33,7 +33,7 @@ def make_service(price=3000, credits=25):
     catalog = StaticPlanCatalog([Plan(code="premium-30d", name="Premium", price=Money(price), included_ai_credits=credits)])
     provider = FakeMobileMoneyProvider()
     settlement = InMemoryCommerceSettlement(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox)
-    service = CommerceService(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox, catalog=catalog, providers={provider.name: provider}, settlement=settlement, now=clock)
+    service = commerce_service(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox, catalog=catalog, providers={provider.name: provider}, settlement=settlement, now=clock)
     return service, clock, provider, payments, entitlements, wallets, receipts
 
 
@@ -147,7 +147,7 @@ def test_ai_pack_adds_purchased_credits_without_extending_premium():
     payments = InMemoryPaymentRepository(); entitlements = InMemoryEntitlementRepository(); wallets = InMemoryAiWalletRepository(); receipts = InMemoryReceiptRepository(); inbox = InMemoryWebhookInbox()
     pack = Plan(code='ai-pack-10', name='Pack IA 10', price=Money(500), kind='ai_pack', duration_days=0, included_ai_credits=10, max_personal_documents=0, offline_enabled=False)
     catalog = StaticPlanCatalog([pack]); provider = FakeMobileMoneyProvider(); settlement = InMemoryCommerceSettlement(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox)
-    service = CommerceService(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox, catalog=catalog, providers={provider.name:provider}, settlement=settlement, now=clock)
+    service = commerce_service(payments=payments, entitlements=entitlements, wallets=wallets, receipts=receipts, inbox=inbox, catalog=catalog, providers={provider.name:provider}, settlement=settlement, now=clock)
     result = service.create_checkout(account_id='a1', plan_code='ai-pack-10', phone_number='+243999', idempotency_key='pack-idem-1', provider_name=provider.name)
     service.process_webhook(provider_name=provider.name, event=success_event(result.payment, clock, 'pack-event'))
     assert not entitlements.get('a1').is_premium(clock())

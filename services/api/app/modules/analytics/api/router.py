@@ -86,4 +86,4 @@ def analyze(body: AnalyticsIn):
         streak_days=body.streak_days,
         courses=tuple(CourseAnalyticsSignal(**x.model_dump()) for x in body.courses),
     )
-    return _serialize(runtime.analytics.analyze(snapshot))
+    return _serialize(runtime.analytics_queries.analyze(snapshot))
