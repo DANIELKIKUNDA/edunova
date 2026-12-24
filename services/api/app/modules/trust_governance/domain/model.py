@@ -40,6 +40,11 @@ class MfaCredential:
         return replace(self,enabled=True,verified_at=now)
 
 
+def ensure_enrollment_can_start(credential):
+    """Starting over would switch an enabled MFA off without any proof."""
+    if credential and credential.enabled: raise ValueError('mfa_already_enabled')
+
+
 def ensure_enrollment_proven(credential, code_verified):
     """MFA is enabled only after a code from the enrolled secret was verified."""
     if not credential or not code_verified: raise ValueError('invalid_mfa_code')
