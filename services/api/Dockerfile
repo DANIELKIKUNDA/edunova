@@ -13,6 +13,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade "setuptools>=78.1.1" \
  && pip install --no-cache-dir -r requirements.txt \
  && pip uninstall --yes pip setuptools
+# CVE-2026-137940: a crafted image crashes PIL.ImageMath. EduNova does not use it, so
+# the module is removed from the image. Drop this step once Pillow 13.1.0 is pinned.
+RUN PIL_DIR="$(python -c 'import PIL, os; print(os.path.dirname(PIL.__file__))')" \
+ && rm -f "$PIL_DIR"/ImageMath.py "$PIL_DIR"/_imagingmath*.so \
+ && python -c 'import importlib.util, PIL.Image, reportlab.pdfgen.canvas, pytesseract; assert importlib.util.find_spec("PIL.ImageMath") is None'
 COPY --chown=edunova:edunova app ./app
 USER edunova
 EXPOSE 8000
