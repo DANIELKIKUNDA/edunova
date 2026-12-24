@@ -3,20 +3,25 @@ from pathlib import Path
 import re, sys
 ROOT=Path(__file__).resolve().parents[1]
 checks=[]
+def use_case_text(path):
+    # A directory means the module's use cases: its command and query sides.
+    target=ROOT/path
+    files=[target/'commands.py',target/'queries.py'] if target.is_dir() else [target]
+    return ''.join(f.read_text(encoding='utf-8') for f in files)
 def has(path,*needles):
-    text=(ROOT/path).read_text(encoding='utf-8')
+    text=use_case_text(path)
     return all(n in text for n in needles)
 def ck(name,ok): checks.append((name,bool(ok)))
 ck('api_version_0_12_1',release_at_least(ROOT, 'api', '0.12.1'))
 ck('migration_0008', (ROOT/'services/api/migrations/0008_editorial_hardening_v0_12_1.sql').exists())
 ck('optimistic_locking',has('services/api/app/modules/editorial/infrastructure/sqlalchemy_repo.py','row_version','editorial_concurrent_modification'))
-ck('structured_review_checklist',has('services/api/app/modules/editorial/application/service.py','review_checklist_incomplete','HIGH_RISK_CHECKS','STANDARD_CHECKS'))
-ck('high_risk_separation',has('services/api/app/modules/editorial/application/service.py','high_risk_separation_of_duties_required'))
-ck('ocr_second_person',has('services/api/app/modules/editorial/application/service.py','source_verification_requires_second_person'))
-ck('assignments',has('services/api/app/modules/editorial/application/service.py','AssignmentStage.REVIEW','AssignmentStage.PUBLICATION','complete_assignment'))
+ck('structured_review_checklist',has('services/api/app/modules/editorial/application','review_checklist_incomplete','HIGH_RISK_CHECKS','STANDARD_CHECKS'))
+ck('high_risk_separation',has('services/api/app/modules/editorial/application','high_risk_separation_of_duties_required'))
+ck('ocr_second_person',has('services/api/app/modules/editorial/application','source_verification_requires_second_person'))
+ck('assignments',has('services/api/app/modules/editorial/application','AssignmentStage.REVIEW','AssignmentStage.PUBLICATION','complete_assignment'))
 ck('search_pagination',has('services/api/app/modules/editorial/api/router.py',"/items/search",'offset:int','limit:int'))
 ck('detail_history_quality_gates',has('services/api/app/modules/editorial/api/router.py',"/items/{item_id}",'review_gates','publish_gates','audit'))
-ck('restore_revision',has('services/api/app/modules/editorial/application/service.py','def restore_revision'))
+ck('restore_revision',has('services/api/app/modules/editorial/application','def restore_revision'))
 ck('library_archive_projection',has('services/api/app/modules/editorial/infrastructure/library_projector.py','def archive'))
 ck('secure_refresh_session',has('apps/admin/lib/src/features/editorial/editorial_api.dart','/v1/identity/refresh','StudioSessionStore'))
 ck('studio_responsive_navigation',has('apps/admin/lib/src/features/editorial/editorial_shell.dart','NavigationRail','NavigationBar'))

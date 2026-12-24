@@ -39,8 +39,8 @@ def test_batch_upload_idempotency_freeze_worker_and_editorial_projection():
     start=client.post(f'/v1/ingestion/batches/{bid}/start',headers=h,json={'priority':80}); assert start.status_code==200 and start.json()['manifest_sha256']
     blocked=client.post(f'/v1/ingestion/batches/{bid}/files',headers={**h,'Idempotency-Key':'u-2'},files={'file':('x.pdf',pdf_bytes('autre'),'application/pdf')})
     assert blocked.status_code==409
-    job=runtime.ingestion.claim_job(worker_id='pytest-worker'); assert job is not None
-    result=runtime.ingestion.process_job(worker_id='pytest-worker',job_id=job.id)
+    job=runtime.ingestion_commands.claim_job(worker_id='pytest-worker'); assert job is not None
+    result=runtime.ingestion_commands.process_job(worker_id='pytest-worker',job_id=job.id)
     assert result.editorial_item_id and len(result.artifact_sha256)==64 and result.pipeline_version=='document-engine-v1'
     detail=client.get(f'/v1/ingestion/batches/{bid}',headers=h).json()
     assert detail['batch']['state']=='completed' and detail['metrics']['succeeded']==1
@@ -77,7 +77,7 @@ def test_global_dedup_reuses_already_processed_document_without_second_ocr():
     _,h=account(); payload=pdf_bytes('Document global unique ' + uuid4().hex)
     b1=create_batch(h,'Premier lot'); d1=client.post(f"/v1/ingestion/batches/{b1['id']}/files",headers={**h,'Idempotency-Key':'g1'},files={'file':('g.pdf',payload,'application/pdf')}).json()
     client.post(f"/v1/ingestion/batches/{b1['id']}/start",headers=h,json={})
-    j=runtime.ingestion.claim_job(worker_id='dedup-worker'); r1=runtime.ingestion.process_job(worker_id='dedup-worker',job_id=j.id)
+    j=runtime.ingestion_commands.claim_job(worker_id='dedup-worker'); r1=runtime.ingestion_commands.process_job(worker_id='dedup-worker',job_id=j.id)
     b2=create_batch(h,'Deuxième lot'); d2=client.post(f"/v1/ingestion/batches/{b2['id']}/files",headers={**h,'Idempotency-Key':'g2'},files={'file':('same.pdf',payload,'application/pdf')}).json()
     assert d2['state']=='succeeded' and d2['editorial_item_id']==r1.editorial_item_id and d2['id']!=d1['id']
     started=client.post(f"/v1/ingestion/batches/{b2['id']}/start",headers=h,json={}).json()
@@ -88,7 +88,7 @@ def test_global_dedup_reuses_already_processed_document_without_second_ocr():
 def test_preview_and_global_dashboard_after_processing():
     _,h=account(); payload=pdf_bytes('Question 1. Définir la membrane cellulaire. ' + uuid4().hex)
     b=create_batch(h,'Preview lot'); d=client.post(f"/v1/ingestion/batches/{b['id']}/files",headers={**h,'Idempotency-Key':'p1'},files={'file':('preview.pdf',payload,'application/pdf')}).json()
-    client.post(f"/v1/ingestion/batches/{b['id']}/start",headers=h,json={}); j=runtime.ingestion.claim_job(worker_id='preview-worker'); runtime.ingestion.process_job(worker_id='preview-worker',job_id=j.id)
+    client.post(f"/v1/ingestion/batches/{b['id']}/start",headers=h,json={}); j=runtime.ingestion_commands.claim_job(worker_id='preview-worker'); runtime.ingestion_commands.process_job(worker_id='preview-worker',job_id=j.id)
     prev=client.get(f"/v1/ingestion/documents/{d['id']}/preview?page=1",headers=h); assert prev.status_code==200 and prev.json()['page']['number']==1
     dash=client.get('/v1/ingestion/dashboard',headers=h); assert dash.status_code==200 and 'backlog_jobs' in dash.json()
 
@@ -112,7 +112,7 @@ def test_multi_page_image_bundle_becomes_one_logical_pdf():
 
 def test_global_dedup_never_reuses_rights_or_academic_context_silently():
     _,h=account(); payload=pdf_bytes('Same bytes different rights ' + uuid4().hex)
-    b1=create_batch(h,'Contexte A'); client.post(f"/v1/ingestion/batches/{b1['id']}/files",headers={**h,'Idempotency-Key':'cx1'},files={'file':('same.pdf',payload,'application/pdf')}); client.post(f"/v1/ingestion/batches/{b1['id']}/start",headers=h,json={}); j=runtime.ingestion.claim_job(worker_id='ctx-worker'); runtime.ingestion.process_job(worker_id='ctx-worker',job_id=j.id)
+    b1=create_batch(h,'Contexte A'); client.post(f"/v1/ingestion/batches/{b1['id']}/files",headers={**h,'Idempotency-Key':'cx1'},files={'file':('same.pdf',payload,'application/pdf')}); client.post(f"/v1/ingestion/batches/{b1['id']}/start",headers=h,json={}); j=runtime.ingestion_commands.claim_job(worker_id='ctx-worker'); runtime.ingestion_commands.process_job(worker_id='ctx-worker',job_id=j.id)
     r=client.post('/v1/ingestion/batches',headers=h,json={'name':'Contexte B','defaults':{'content_kind':'course','faculty_domain':'Médecine','program':'Médecine humaine','level':'BAC2','semester':'S1','risk':'medical','rights_status':'unknown','rights_note':''}}); b2=r.json()
     d=client.post(f"/v1/ingestion/batches/{b2['id']}/files",headers={**h,'Idempotency-Key':'cx2'},files={'file':('same.pdf',payload,'application/pdf')}).json()
     assert d['state']=='rejected' and d['rejection_code']=='duplicate_source_different_context'
@@ -129,8 +129,8 @@ def test_frozen_manifest_snapshot_is_persisted_and_verifiable():
     body=verify.json(); assert body['valid'] is True and body['hash_valid'] is True and body['documents_valid'] is True and body['document_count']==1
     report=client.get(f'/v1/ingestion/batches/{bid}/report',headers=h).json()
     assert report['manifest_integrity']['valid'] is True
-    job=runtime.ingestion.claim_job(worker_id='manifest-worker'); assert job
-    runtime.ingestion.process_job(worker_id='manifest-worker',job_id=job.id)
+    job=runtime.ingestion_commands.claim_job(worker_id='manifest-worker'); assert job
+    runtime.ingestion_commands.process_job(worker_id='manifest-worker',job_id=job.id)
 
 
 def test_bulk_dead_letter_retry_is_owner_controlled():

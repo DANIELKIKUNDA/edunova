@@ -29,6 +29,10 @@ from app.modules.platform_governance.application.commands import PlatformGoverna
 from app.modules.platform_governance.application.queries import PlatformGovernanceQueries
 
 
+from app.modules.editorial.application.commands import EditorialCommands
+from app.modules.editorial.application.queries import EditorialQueries
+
+
 class NoTransaction:
     def transaction(self):
         return nullcontext()
@@ -194,3 +198,8 @@ def central_operations_repo(sf):
     from app.modules.identity.infrastructure.read_queries import SqlAccountStatusReads
     from app.modules.platform_governance.infrastructure.central_operations import CentralOperationsRepository
     return CentralOperationsRepository(sf, SqlCampusPlatformAdapter(sf), SqlAccountStatusReads())
+
+
+def editorial_service(repo, audit=None, projector=None, **kwargs):
+    queries = EditorialQueries(repo, audit=audit, **kwargs)
+    return _Both(EditorialCommands(queries, NoTransaction(), repo, audit=audit, projector=projector, **kwargs), queries)

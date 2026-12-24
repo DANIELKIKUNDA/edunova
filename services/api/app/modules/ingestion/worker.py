@@ -19,18 +19,18 @@ def run() -> None:
     while not stop.is_set():
         now_mono=time.monotonic()
         if now_mono-last_recovery>=60:
-            runtime.ingestion.recover_expired_leases_internal(); last_recovery=now_mono
-        job=runtime.ingestion.claim_job(worker_id=worker_id)
+            runtime.ingestion_commands.recover_expired_leases_internal(); last_recovery=now_mono
+        job=runtime.ingestion_commands.claim_job(worker_id=worker_id)
         if job is None:
             stop.wait(poll); continue
         heartbeat_stop=threading.Event()
         def beat():
-            interval=max(5,runtime.ingestion.lease_seconds//3)
+            interval=max(5,runtime.ingestion_commands.lease_seconds//3)
             while not heartbeat_stop.wait(interval):
-                if not runtime.ingestion.heartbeat(worker_id=worker_id,job_id=job.id): return
+                if not runtime.ingestion_commands.heartbeat(worker_id=worker_id,job_id=job.id): return
         thread=threading.Thread(target=beat,daemon=True); thread.start()
         try:
-            runtime.ingestion.process_job(worker_id=worker_id,job_id=job.id)
+            runtime.ingestion_commands.process_job(worker_id=worker_id,job_id=job.id)
         except Exception:
             # process_job records retry/dead-letter state before re-raising.
             pass

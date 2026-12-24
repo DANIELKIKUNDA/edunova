@@ -17,16 +17,16 @@ def wrap(fn):
  except PermissionError as e:raise HTTPException(403,detail=str(e)) from e
  except ValueError as e:raise HTTPException(422,detail=str(e)) from e
 @router.post('/runs')
-def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory.create_run(auth.account_id,req.document_id,req.requested_assets)))
+def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.create_run(auth.account_id,req.document_id,req.requested_assets)))
 @router.post('/runs/{run_id}/process')
-def process(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory.process(auth.account_id,run_id)))
+def process(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.process(auth.account_id,run_id)))
 @router.post('/runs/{run_id}/cancel')
-def cancel(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory.cancel(auth.account_id,run_id)))
+def cancel(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.cancel(auth.account_id,run_id)))
 @router.get('/runs')
-def runs(limit:int=Query(100,ge=1,le=500),auth:AuthContext=Depends(current_auth)):return [runj(x) for x in wrap(lambda:runtime.content_factory.list_runs(auth.account_id,limit))]
+def runs(limit:int=Query(100,ge=1,le=500),auth:AuthContext=Depends(current_auth)):return [runj(x) for x in wrap(lambda:runtime.content_factory_queries.list_runs(auth.account_id,limit))]
 @router.get('/runs/{run_id}/review-package')
 def review_package(run_id:str,auth:AuthContext=Depends(current_auth)):
- d=wrap(lambda:runtime.content_factory.review_package(auth.account_id,run_id)); return {'run':runj(d['run']),'items':[{'asset':{**asdict(x['asset']),'kind':x['asset'].kind.value,'created_at':dt(x['asset'].created_at)},'evidence':({**asdict(x['evidence']),'created_at':dt(x['evidence'].created_at)} if x['evidence'] else None)} for x in d['items']],'quality_gates':[{**asdict(x),'severity':x.severity.value,'created_at':dt(x.created_at)} for x in d['gates']],'publication_allowed':False,'required_next_state':'human_review'}
+ d=wrap(lambda:runtime.content_factory_queries.review_package(auth.account_id,run_id)); return {'run':runj(d['run']),'items':[{'asset':{**asdict(x['asset']),'kind':x['asset'].kind.value,'created_at':dt(x['asset'].created_at)},'evidence':({**asdict(x['evidence']),'created_at':dt(x['evidence'].created_at)} if x['evidence'] else None)} for x in d['items']],'quality_gates':[{**asdict(x),'severity':x.severity.value,'created_at':dt(x.created_at)} for x in d['gates']],'publication_allowed':False,'required_next_state':'human_review'}
 @router.get('/runs/{run_id}')
 def detail(run_id:str,auth:AuthContext=Depends(current_auth)):
- d=wrap(lambda:runtime.content_factory.detail(auth.account_id,run_id)); return {'run':runj(d['run']),'assets':[{**asdict(x),'kind':x.kind.value,'created_at':dt(x.created_at)} for x in d['assets']],'evidence':[{**asdict(x),'created_at':dt(x.created_at)} for x in d['evidence']],'quality_gates':[{**asdict(x),'severity':x.severity.value,'created_at':dt(x.created_at)} for x in d['gates']]}
+ d=wrap(lambda:runtime.content_factory_queries.detail(auth.account_id,run_id)); return {'run':runj(d['run']),'assets':[{**asdict(x),'kind':x.kind.value,'created_at':dt(x.created_at)} for x in d['assets']],'evidence':[{**asdict(x),'created_at':dt(x.created_at)} for x in d['evidence']],'quality_gates':[{**asdict(x),'severity':x.severity.value,'created_at':dt(x.created_at)} for x in d['gates']]}

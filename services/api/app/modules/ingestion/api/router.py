@@ -66,12 +66,12 @@ def _wrap(fn):
 
 @router.get('/dashboard')
 def ingestion_dashboard(auth:AuthContext=Depends(current_auth)):
-    return _wrap(lambda:runtime.ingestion.dashboard(auth.account_id))
+    return _wrap(lambda:runtime.ingestion_queries.dashboard(auth.account_id))
 
 
 @router.get('/documents/{document_id}/preview')
 def preview_document(document_id:str,page:int=Query(1,ge=1,le=5000),auth:AuthContext=Depends(current_auth)):
-    return _wrap(lambda:runtime.ingestion.preview(auth.account_id,document_id,page))
+    return _wrap(lambda:runtime.ingestion_queries.preview(auth.account_id,document_id,page))
 
 @router.post('/batches')
 def create_batch(req:CreateBatchBody,auth:AuthContext=Depends(current_auth)):
@@ -79,17 +79,17 @@ def create_batch(req:CreateBatchBody,auth:AuthContext=Depends(current_auth)):
     raw=req.defaults.model_dump()
     raw['content_kind']=req.defaults.content_kind.value; raw['risk']=req.defaults.risk.value; raw['rights_status']=req.defaults.rights_status.value
     defaults=BatchDefaults(**raw)
-    return _batch(_wrap(lambda:runtime.ingestion.create_batch(actor_id=auth.account_id,name=req.name,defaults=defaults)))
+    return _batch(_wrap(lambda:runtime.ingestion_commands.create_batch(actor_id=auth.account_id,name=req.name,defaults=defaults)))
 
 
 @router.get('/batches')
 def list_batches(limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),auth:AuthContext=Depends(current_auth)):
-    return [_batch(x) for x in _wrap(lambda:runtime.ingestion.batches(auth.account_id,limit=limit,offset=offset))]
+    return [_batch(x) for x in _wrap(lambda:runtime.ingestion_queries.batches(auth.account_id,limit=limit,offset=offset))]
 
 
 @router.get('/batches/{batch_id}')
 def detail(batch_id:str,auth:AuthContext=Depends(current_auth)):
-    d=_wrap(lambda:runtime.ingestion.detail(auth.account_id,batch_id))
+    d=_wrap(lambda:runtime.ingestion_queries.detail(auth.account_id,batch_id))
     return {"batch":_batch(d['batch']),"documents":[_document(x) for x in d['documents']],"jobs":[_job(x) for x in d['jobs']],"results":[_result(x) for x in d['results']],"metrics":_metrics(d['metrics']),"audit":[{**x,"occurred_at":_dt(x.get("occurred_at"))} for x in d.get("audit",())]}
 
 
@@ -98,7 +98,7 @@ async def upload_file(batch_id:str,file:UploadFile=File(...),idempotency_key:str
     payload=await file.read()
     import hashlib
     key=(idempotency_key or '').strip() or f"upload:{hashlib.sha256(payload).hexdigest()}"
-    doc=_wrap(lambda:runtime.ingestion.add_file(actor_id=auth.account_id,batch_id=batch_id,filename=file.filename or 'document',payload=payload,declared_mime_type=file.content_type,idempotency_key=key))
+    doc=_wrap(lambda:runtime.ingestion_commands.add_file(actor_id=auth.account_id,batch_id=batch_id,filename=file.filename or 'document',payload=payload,declared_mime_type=file.content_type,idempotency_key=key))
     return _document(doc)
 
 
@@ -108,53 +108,53 @@ async def upload_image_bundle(batch_id:str,files:list[UploadFile]=File(...),bund
     _limit(auth.account_id,'bundle',60,60)
     import hashlib
     parts=[]; digest=hashlib.sha256()
-    max_bytes=runtime.ingestion.preflight.policy.max_file_bytes
+    max_bytes=runtime.ingestion_commands.preflight.policy.max_file_bytes
     total=0
     for f in files:
         payload=await f.read(); total+=len(payload)
         if total>max_bytes: raise HTTPException(status_code=413,detail='bundle_too_large')
         digest.update(payload); parts.append((f.filename or 'scan',payload,f.content_type))
     key=(idempotency_key or '').strip() or f"bundle:{digest.hexdigest()}"
-    return _document(_wrap(lambda:runtime.ingestion.add_image_bundle(actor_id=auth.account_id,batch_id=batch_id,bundle_name=bundle_name,files=parts,idempotency_key=key)))
+    return _document(_wrap(lambda:runtime.ingestion_commands.add_image_bundle(actor_id=auth.account_id,batch_id=batch_id,bundle_name=bundle_name,files=parts,idempotency_key=key)))
 
 @router.delete('/batches/{batch_id}/files/{document_id}',status_code=204)
 def remove_file(batch_id:str,document_id:str,auth:AuthContext=Depends(current_auth)):
-    _wrap(lambda:runtime.ingestion.remove_file(actor_id=auth.account_id,batch_id=batch_id,document_id=document_id))
+    _wrap(lambda:runtime.ingestion_commands.remove_file(actor_id=auth.account_id,batch_id=batch_id,document_id=document_id))
 
 
 @router.post('/batches/{batch_id}/start')
 def start_batch(batch_id:str,req:StartBody=StartBody(),auth:AuthContext=Depends(current_auth)):
     _limit(auth.account_id,'start-batch',60,3600)
-    return _batch(_wrap(lambda:runtime.ingestion.start_batch(actor_id=auth.account_id,batch_id=batch_id,priority=req.priority)))
+    return _batch(_wrap(lambda:runtime.ingestion_commands.start_batch(actor_id=auth.account_id,batch_id=batch_id,priority=req.priority)))
 
 
 @router.post('/batches/{batch_id}/cancel')
 def cancel_batch(batch_id:str,auth:AuthContext=Depends(current_auth)):
-    return _batch(_wrap(lambda:runtime.ingestion.cancel_batch(actor_id=auth.account_id,batch_id=batch_id)))
+    return _batch(_wrap(lambda:runtime.ingestion_commands.cancel_batch(actor_id=auth.account_id,batch_id=batch_id)))
 
 
 @router.get('/batches/{batch_id}/report')
 def batch_report(batch_id:str,auth:AuthContext=Depends(current_auth)):
-    return _wrap(lambda:runtime.ingestion.batch_report(auth.account_id,batch_id))
+    return _wrap(lambda:runtime.ingestion_commands.batch_report(auth.account_id,batch_id))
 
 
 @router.get('/batches/{batch_id}/manifest/verify')
 def verify_manifest(batch_id:str,auth:AuthContext=Depends(current_auth)):
-    return _wrap(lambda:runtime.ingestion.verify_manifest(auth.account_id,batch_id))
+    return _wrap(lambda:runtime.ingestion_commands.verify_manifest(auth.account_id,batch_id))
 
 
 @router.post('/batches/{batch_id}/dead-letters/retry')
 def retry_dead_letters_bulk(batch_id:str,auth:AuthContext=Depends(current_auth)):
     _limit(auth.account_id,'retry-dead-letters-bulk',20,3600)
-    return _wrap(lambda:runtime.ingestion.retry_dead_letters_bulk(actor_id=auth.account_id,batch_id=batch_id))
+    return _wrap(lambda:runtime.ingestion_commands.retry_dead_letters_bulk(actor_id=auth.account_id,batch_id=batch_id))
 
 
 @router.post('/jobs/{job_id}/retry')
 def retry_job(job_id:str,auth:AuthContext=Depends(current_auth)):
     _limit(auth.account_id,'retry-job',60,3600)
-    return _job(_wrap(lambda:runtime.ingestion.retry_dead_letter(actor_id=auth.account_id,job_id=job_id)))
+    return _job(_wrap(lambda:runtime.ingestion_commands.retry_dead_letter(actor_id=auth.account_id,job_id=job_id)))
 
 
 @router.post('/maintenance/recover-leases')
 def recover_leases(auth:AuthContext=Depends(current_auth)):
-    return {"recovered":_wrap(lambda:runtime.ingestion.recover_leases(actor_id=auth.account_id))}
+    return {"recovered":_wrap(lambda:runtime.ingestion_commands.recover_leases(actor_id=auth.account_id))}
