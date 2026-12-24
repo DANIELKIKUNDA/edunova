@@ -29,16 +29,26 @@ def test_bloom_distribution_must_total_100():
 
 
 def test_grading_is_all_or_nothing_per_question():
-    a = attempt().with_answer('q1', ('A', 'B'), False, 1).with_answer('q2', ('A',), False, 2)
+    a = attempt().with_answer('q1', ('A', 'B'), False, 1, NOW).with_answer('q2', ('A',), False, 2, NOW)
     closed, result = a.grade(blueprint(), {'q1': question('q1', ('B', 'A'), points=3),
                                            'q2': question('q2', ('A', 'C'))}, NOW)
     assert (result.earned, result.possible, result.percent, result.passed) == (3, 4, 75, True)
     assert closed.state == AttemptState.GRADED
     with pytest.raises(ValueError, match='attempt_closed'):
-        closed.with_answer('q1', ('C',), False, closed.row_version)
+        closed.with_answer('q1', ('C',), False, closed.row_version, NOW)
 
 
 def test_a_foreign_question_aborts_grading():
     with pytest.raises(ValueError, match='assessment_invalid_grading_source'):
         attempt().grade(blueprint(), {'q1': question('q1', ('A',), course='autre'),
                                       'q2': question('q2', ('A',))}, NOW)
+
+
+def test_no_answer_after_time_is_up_but_saved_answers_are_graded():
+    end = NOW + timedelta(minutes=30)
+    a = attempt().with_answer('q1', ('A',), False, 1, end + timedelta(seconds=30))
+    with pytest.raises(ValueError, match='attempt_expired'):
+        a.with_answer('q2', ('A',), False, 2, end + timedelta(seconds=31))
+    _, result = a.grade(blueprint(), {'q1': question('q1', ('A',)), 'q2': question('q2', ('A',))},
+                        end + timedelta(hours=1))
+    assert result.percent == 50

@@ -98,7 +98,7 @@ class AssessmentCommands:
  def answer(self,account_id,attempt_id,question_id,values,marked,row_version):
   a=self.repo.attempt(attempt_id)
   if not a or a.account_id!=account_id:raise ValueError('attempt_not_found')
-  x=a.with_answer(question_id,values,marked,row_version);self.repo.save_attempt(x);return x
+  x=a.with_answer(question_id,values,marked,row_version,self.now());self.repo.save_attempt(x);return x
  @transactional
  def submit(self,account_id,attempt_id,row_version):
   a=self.repo.attempt(attempt_id)

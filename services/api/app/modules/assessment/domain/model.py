@@ -1,7 +1,9 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+# Margin for slow connections after the official end of an exam.
+LATE_ANSWER_TOLERANCE = timedelta(seconds=30)
 class QuestionType(StrEnum): SINGLE='single'; MULTIPLE='multiple'; TRUE_FALSE='true_false'; SHORT='short'; EXERCISE='exercise'
 class AttemptState(StrEnum): ACTIVE='active'; SUBMITTED='submitted'; GRADED='graded'; ABANDONED='abandoned'
 class BloomLevel(StrEnum): REMEMBER='remember'; UNDERSTAND='understand'; APPLY='apply'; ANALYZE='analyze'; EVALUATE='evaluate'; CREATE='create'
@@ -54,8 +56,12 @@ class ExamAttempt:
         if self.row_version != row_version:
             raise ValueError('assessment_version_conflict')
 
-    def with_answer(self, question_id, values, marked, row_version) -> 'ExamAttempt':
+    def with_answer(self, question_id, values, marked, row_version, now) -> 'ExamAttempt':
         self.ensure_open(row_version)
+        # Some databases return naive timestamps; they are stored in UTC.
+        deadline = self.expires_at if self.expires_at.tzinfo else self.expires_at.replace(tzinfo=UTC)
+        if now > deadline + LATE_ANSWER_TOLERANCE:
+            raise ValueError('attempt_expired')
         if question_id not in self.question_ids:
             raise ValueError('question_not_in_attempt')
         answers = {x.question_id: x for x in self.answers}
