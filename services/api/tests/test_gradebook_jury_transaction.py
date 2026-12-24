@@ -17,7 +17,7 @@ def _locked_gradebook(seed):
     course = runtime.teaching.create_course(admin, inst.id, code="C" + seed, title="Cours")
     offering = runtime.teaching.create_offering(admin, inst.id, course_id=course.id, cohort_id=cohort.id,
                                                 academic_period_id=cohort.academic_period_id, label="A")
-    runtime.academic_delivery.bind_offering(admin, inst.id, offering.id, line.id)
+    runtime.academic_delivery_commands.bind_offering(admin, inst.id, offering.id, line.id)
     book = runtime.gradebook_commands
     grades = book.create(admin, inst.id, offering.id)
     exam = book.add_component(admin, inst.id, grades.id, title="Examen", kind="exam", weight_percent=100, max_score=20)

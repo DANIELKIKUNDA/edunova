@@ -9,14 +9,17 @@ from app.modules.assistant.infrastructure.budget import InMemoryDailyAiBudgetGat
 from app.modules.assistant.infrastructure.sqlalchemy_knowledge import SqlAlchemyKnowledgeRepository
 from app.modules.assistant.infrastructure.provider_config import load_external_ai_providers
 
-from app.modules.sync.application.service import SyncService
+from app.modules.sync.application.commands import SyncCommands
+from app.modules.sync.application.queries import SyncQueries
 from app.modules.sync.infrastructure.sqlalchemy_repo import SqlAlchemySyncRepository
-from app.modules.library.application.service import LibraryService
+from app.modules.library.application.commands import LibraryCommands
+from app.modules.library.application.queries import LibraryQueries
 from app.modules.library.infrastructure.sqlalchemy_repo import SqlAlchemyLibraryRepository
 from app.modules.library.infrastructure.access import CommerceLibraryAccess, HmacResourceDelivery
 from app.modules.delivery.application.service import DeliveryService
 from app.modules.delivery.infrastructure.storage import LocalFileDeliveryStorage, S3PresignedDeliveryStorage
-from app.modules.engagement.application.service import EngagementService
+from app.modules.engagement.application.commands import EngagementCommands
+from app.modules.engagement.application.queries import EngagementQueries
 from app.modules.engagement.infrastructure.sqlalchemy_repo import SqlAlchemyEngagementRepository, SqlAlchemyPushRegistry
 from app.modules.engagement.infrastructure.push import DisabledPushSender, FirebaseAdminPushSender
 from app.modules.analytics.application.service import AnalyticsService
@@ -79,11 +82,13 @@ from app.modules.institutional_analytics.infrastructure.sqlalchemy_repo import S
 from app.modules.trust_governance.application.service import TrustGovernanceService
 from app.modules.trust_governance.infrastructure.sqlalchemy_repo import SqlTrustGovernanceRepository
 from app.modules.trust_governance.infrastructure.mfa import MfaVault
-from app.modules.platform_governance.application.service import PlatformGovernanceService
+from app.modules.platform_governance.application.commands import PlatformGovernanceCommands
+from app.modules.platform_governance.application.queries import PlatformGovernanceQueries
 from app.modules.platform_governance.infrastructure.sqlalchemy_repo import SqlPlatformGovernanceRepository
 from app.modules.platform_governance.infrastructure.institution_registry import InstitutionControlRepository
 from app.modules.platform_governance.infrastructure.central_operations import CentralOperationsRepository, PlatformSupportTicketRow
-from app.modules.academic_catalog.application.service import AcademicCatalogService
+from app.modules.academic_catalog.application.commands import AcademicCatalogViewCommands
+from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries
 from app.modules.academic_catalog.infrastructure.sqlalchemy_repo import SqlAcademicCatalogRepository
 from app.modules.admissions_catalog.application.commands import AdmissionCampaignCommands
 from app.modules.admissions_catalog.application.queries import AdmissionCampaignQueries
@@ -110,17 +115,20 @@ from app.modules.placements.infrastructure.sqlalchemy_repo import SqlPlacementRe
 from app.modules.research.application.commands import ResearchCommands
 from app.modules.research.application.queries import ResearchQueries
 from app.modules.research.infrastructure.sqlalchemy_repo import SqlResearchRepository
-from app.modules.student_success.application.service import StudentSuccessService
+from app.modules.student_success.application.commands import StudentSuccessCommands
+from app.modules.student_success.application.queries import StudentSuccessQueries
 from app.modules.student_success.infrastructure.sqlalchemy_repo import SqlSuccessRepository
 from app.modules.service_desk.application.commands import ServiceDeskCommands
 from app.modules.service_desk.application.queries import ServiceDeskQueries
 from app.modules.service_desk.infrastructure.sqlalchemy_repo import SqlServiceDeskRepository
 from app.modules.official_documents.infrastructure.sqlalchemy_repo import SqlOfficialDocumentRepository
-from app.modules.official_documents.application.service import OfficialDocumentService
+from app.modules.official_documents.application.commands import OfficialDocumentCommands
+from app.modules.official_documents.application.queries import OfficialDocumentQueries
 from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.infrastructure.sqlalchemy_repo import SqlJuryRepository
-from app.modules.academic_delivery.application.service import AcademicDeliveryService
+from app.modules.academic_delivery.application.commands import AcademicDeliveryCommands
+from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries
 from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import SqlAcademicDeliveryRepository
 from app.modules.curriculum.application.service import CurriculumCatalogService
 from app.modules.pedagogical_intelligence.infrastructure import SqlObjectiveEvidenceRepository
@@ -186,7 +194,8 @@ class Runtime:
         from app.modules.campus.application.access import CampusAccessQueries
         self.campus_access = CampusAccessQueries(self.campus_repo)
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
-        self.academic_catalog = AcademicCatalogService(self.academic_catalog_repo, self.campus, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
+        self.academic_catalog_queries = AcademicCatalogViewQueries(self.academic_catalog_repo, self.campus, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
+        self.academic_catalog_commands = AcademicCatalogViewCommands(self.academic_catalog_queries, self.sessions, self.academic_catalog_repo, self.campus, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
         self.admissions_catalog_repo = SqlAdmissionsCatalogRepository(self.sessions)
         self.academic_catalog_access = AcademicCatalogQueries(self.academic_catalog_repo)
         self.admission_campaign_commands = AdmissionCampaignCommands(self.admissions_catalog_repo, self.campus_access, self.academic_catalog_access, _now, audit=self.audit)
@@ -229,10 +238,11 @@ class Runtime:
         self.platform_governance_repo = SqlPlatformGovernanceRepository(self.sessions)
         self.platform_institution_controls = InstitutionControlRepository(self.sessions)
         self.platform_central_operations = CentralOperationsRepository(self.sessions)
-        self.platform_governance = PlatformGovernanceService(self.platform_governance_repo, _now, audit=self.audit)
+        self.platform_governance_queries = PlatformGovernanceQueries(self.platform_governance_repo, _now, audit=self.audit)
+        self.platform_governance_commands = PlatformGovernanceCommands(self.platform_governance_queries, self.sessions, self.platform_governance_repo, _now, audit=self.audit)
         platform_owner = os.getenv('PLATFORM_OWNER_ACCOUNT_ID')
         if platform_owner:
-            self.platform_governance.bootstrap_owner(platform_owner)
+            self.platform_governance_commands.bootstrap_owner(platform_owner)
         self.tutor_repo = SqlAlchemyTutorRepository(self.sessions)
         self.tutor = TutorService(self.tutor_repo, _now)
         self.accounts = SqlAlchemyAccountRepository(self.sessions)
@@ -266,7 +276,7 @@ class Runtime:
         self.commercial = CommercialService(self.commercial_repo, self.campus_access, _now, audit=self.audit)
         from app.modules.commerce.application.campus_offers import CampusOfferService
         from app.modules.commerce.infrastructure.campus_sqlalchemy import SqlAlchemyCampusCheckoutUnitOfWork, SqlAlchemyCampusOfferRepository
-        self.campus_offers = CampusOfferService(SqlAlchemyCampusOfferRepository(self.sessions), self.platform_governance, _now)
+        self.campus_offers = CampusOfferService(SqlAlchemyCampusOfferRepository(self.sessions), self.platform_governance_queries, _now)
         from app.modules.commerce.application.campus_paid_checkout import CampusPaidCheckoutService
         self.campus_paid = CampusPaidCheckoutService(SqlAlchemyCampusCheckoutUnitOfWork(self.sessions), self.commercial, {}, _now)
 
@@ -341,7 +351,8 @@ class Runtime:
 
         # LOT 7 — lightweight cloud synchronization and shared EduNova library.
         self.sync_repository = SqlAlchemySyncRepository(self.sessions)
-        self.sync = SyncService(self.sync_repository, now=_now)
+        self.sync_queries = SyncQueries(self.sync_repository, now=_now)
+        self.sync_commands = SyncCommands(self.sync_queries, self.sessions, self.sync_repository, now=_now)
         self.library_repository = SqlAlchemyLibraryRepository(self.sessions)
         delivery_secret = os.getenv("RESOURCE_DELIVERY_SECRET")
         if not delivery_secret and self.production_like:
@@ -349,11 +360,8 @@ class Runtime:
         delivery_secret = delivery_secret or "development-resource-secret-change-me"
         self.library_access = CommerceLibraryAccess(self.commerce)
         self.resource_delivery = HmacResourceDelivery(delivery_secret)
-        self.library = LibraryService(
-            repository=self.library_repository,
-            access=self.library_access,
-            delivery=self.resource_delivery,
-        )
+        self.library_queries = LibraryQueries(repository=self.library_repository, access=self.library_access, delivery=self.resource_delivery)
+        self.library_commands = LibraryCommands(self.library_queries, self.sessions, repository=self.library_repository, access=self.library_access, delivery=self.resource_delivery)
 
         # LOT 8 — object delivery. Production prefers direct short-lived S3/R2 URLs
         # so the small VPS never becomes the bandwidth bottleneck. Development/test
@@ -390,8 +398,9 @@ class Runtime:
         # LOT 10 — deterministic learning analytics and recommendations.
         # No LLM is required; the engine consumes aggregate learning signals only.
         self.analytics = AnalyticsService()
-        self.engagement = EngagementService(self.engagement_repository, self.push_registry, now=_now, push_sender=push_sender)
-        self.campus_operations.engagement = self.engagement
+        self.engagement_queries = EngagementQueries(self.engagement_repository, self.push_registry, now=_now, push_sender=push_sender)
+        self.engagement_commands = EngagementCommands(self.engagement_queries, self.sessions, self.engagement_repository, self.push_registry, now=_now, push_sender=push_sender)
+        self.campus_operations.engagement = self.engagement_commands
 
         # LOT 11 — private editorial back-office. These are EduNova internal roles,
         # never university roles. Production owner bootstrap is explicit by account id.
@@ -427,7 +436,8 @@ class Runtime:
         self.admission_center.catalog = self.admissions_catalog_repo
         self.student_record_repo = SqlStudentRecordRepository(self.sessions)
         self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions)
-        self.academic_delivery = AcademicDeliveryService(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
+        self.academic_delivery_queries = AcademicDeliveryQueries(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
+        self.academic_delivery_commands = AcademicDeliveryCommands(self.academic_delivery_queries, self.sessions, self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)
         self.placement_repo = SqlPlacementRepository(self.sessions)
         self.placements_queries = PlacementQueries(self.placement_repo,self.campus_access,self.student_record_repo)
         self.placements_commands = PlacementCommands(self.placement_repo,self.placements_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
@@ -435,7 +445,8 @@ class Runtime:
         self.research_queries = ResearchQueries(self.research_repo,self.campus_access,self.student_record_repo)
         self.research_commands = ResearchCommands(self.research_repo,self.research_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.student_success_repo = SqlSuccessRepository(self.sessions)
-        self.student_success = StudentSuccessService(self.student_success_repo,self.campus_access,self.student_record_repo,_now)
+        self.student_success_queries = StudentSuccessQueries(self.student_success_repo, self.campus_access, self.student_record_repo, _now)
+        self.student_success_commands = StudentSuccessCommands(self.student_success_queries, self.sessions, self.student_success_repo, self.campus_access, self.student_record_repo, _now)
         self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions)
         self.pedagogical_intelligence = CanonicalPedagogicalIntelligenceService(self.pedagogical_intelligence_repo,self.campus_access,TeachingAccessQueries(self.teaching_repo,self.teaching))
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
@@ -443,11 +454,12 @@ class Runtime:
         self.service_desk_commands = ServiceDeskCommands(self.service_desk_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions)
         self.jury_repo = SqlJuryRepository(self.sessions)
-        self.official_documents = OfficialDocumentService(self.official_document_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,_now,jury=self.jury_repo,audit=self.audit,academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo)
         self.jury_queries = JuryQueries(self.jury_repo,self.campus_access)
-        self.gradebook_commands.delivery = self.academic_delivery
-        self.campus_operations.delivery = self.academic_delivery
+        self.gradebook_commands.delivery = self.academic_delivery_commands
+        self.campus_operations.delivery = self.academic_delivery_queries
         self.student_record_commands = StudentRecordCommands(
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus, _now),
             AdmissionQueries(self.admission_review_repo, self.applications, self.admissions_catalog_repo),
@@ -456,7 +468,7 @@ class Runtime:
 
         # TP and course documents end to end: files in the staging storage (virus
         # scanned in production), students told at once, names shown to teachers.
-        self.campus_notifier = CampusNotifier(self.engagement, _now)
+        self.campus_notifier = CampusNotifier(self.engagement_commands, _now)
         for service in (self.assignments, self.teaching):
             service.storage = self.ingestion_storage
             service.scanner = self.ingestion_scanner

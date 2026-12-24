@@ -17,6 +17,6 @@ def ser(x):
  return d
 class BindIn(BaseModel):curriculum_course_id:str
 @router.post('/institutions/{iid}/offerings/{oid}/curriculum')
-def bind(iid:str,oid:str,q:BindIn,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.academic_delivery.bind_offering(auth.account_id,iid,oid,q.curriculum_course_id)))
+def bind(iid:str,oid:str,q:BindIn,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.academic_delivery_commands.bind_offering(auth.account_id,iid,oid,q.curriculum_course_id)))
 @router.get('/institutions/{iid}/offerings/{oid}/me/eligibility')
-def eligibility(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.academic_delivery.assert_student_eligible(auth.account_id,iid,oid)))
+def eligibility(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.academic_delivery_queries.assert_student_eligible(auth.account_id,iid,oid)))

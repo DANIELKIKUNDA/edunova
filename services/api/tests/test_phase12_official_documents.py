@@ -4,7 +4,7 @@ from types import SimpleNamespace as O
 from unittest.mock import Mock
 from dataclasses import replace
 import hashlib,pytest
-from app.modules.official_documents.application.service import OfficialDocumentService
+from split_services import official_documents_service
 from app.modules.official_documents.domain.model import DocumentState,OfficialDocumentTemplate,TemplateState
 from app.modules.service_desk.domain.model import RequestKind,RequestState,ServiceRequest
 from app.modules.campus.domain.model import CampusRole,MembershipState
@@ -17,7 +17,7 @@ def fx():
  req=ServiceRequest('req','univ','student-record','student',RequestKind.ATTESTATION,'Attestation','',RequestState.APPROVED,None,None,None,None,3,NOW(),NOW())
  d.get.return_value=req;r.by_request.return_value=None
  r.active_template.return_value=OfficialDocumentTemplate('tpl','univ','attestation','2026.1','Modele officiel',TemplateState.PUBLISHED,'rector',NOW(),'rector',NOW())
- return OfficialDocumentService(r,d,CampusAccessQueries(c),s,NOW),r,d,req
+ return official_documents_service(r,d,CampusAccessQueries(c),s,NOW),r,d,req
 
 def test_issue_produces_actual_pdf_and_atomic_request_fulfillment():
  svc,r,_,_=fx();doc,token=svc.issue('rector','univ','req','Attestation de scolarite')

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from app.modules.engagement.domain.model import NotificationPreferences, next_allowed_time, is_quiet
-from app.modules.engagement.application.service import EngagementService
+from split_services import engagement_service
 from app.modules.engagement.domain.model import EngagementDay, NotificationIntent, EngagementCategory, DeliveryChannel
 
 
@@ -27,7 +27,7 @@ def test_quiet_hours_wrap_midnight_and_shift_to_morning():
     assert next_allowed_time(c,p)==datetime(2026,9,22,7,0,tzinfo=UTC)
 
 def test_dedupe_and_daily_cap_protect_against_notification_spam():
-    r=Repo(); s=EngagementService(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
+    r=Repo(); s=engagement_service(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
     r.prefs['a']=NotificationPreferences(max_daily_notifications=1,quiet_start_minute=23*60,quiet_end_minute=6*60)
     base=datetime(2026,9,21,12,tzinfo=UTC)
     i=lambda key,prio: NotificationIntent(key,'a',key,EngagementCategory.STUDY_PLAN,DeliveryChannel.LOCAL,'t','b','/revision',base,base+timedelta(hours=1),prio)
@@ -36,13 +36,13 @@ def test_dedupe_and_daily_cap_protect_against_notification_spam():
     assert s.schedule(i('two',40)) is False
 
 def test_assessment_reminders_skip_j3_when_already_well_prepared():
-    now=datetime(2026,9,21,8,tzinfo=UTC); s=EngagementService(Repo(),Push(),now=lambda:now)
+    now=datetime(2026,9,21,8,tzinfo=UTC); s=engagement_service(Repo(),Push(),now=lambda:now)
     starts=now+timedelta(days=5)
     intents=s.assessment_reminders(account_id='a',event_id='e1',course_title='Anatomie',starts_at=starts,readiness=90)
     assert {x.dedupe_key.rsplit(':',1)[-1] for x in intents}=={'j1','h3'}
 
 def test_streak_allows_today_or_yesterday_as_current_anchor():
-    now=datetime(2026,9,21,8,tzinfo=UTC); r=Repo(); s=EngagementService(r,Push(),now=lambda:now)
+    now=datetime(2026,9,21,8,tzinfo=UTC); r=Repo(); s=engagement_service(r,Push(),now=lambda:now)
     for d in ('2026-09-18','2026-09-19','2026-09-20'):
         s.record_activity('a',EngagementDay(d,active_minutes=20))
     st=s.streak('a')
@@ -50,7 +50,7 @@ def test_streak_allows_today_or_yesterday_as_current_anchor():
 
 
 def test_higher_priority_replaces_lower_when_daily_cap_is_full():
-    r=Repo(); s=EngagementService(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
+    r=Repo(); s=engagement_service(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
     r.prefs['a']=NotificationPreferences(max_daily_notifications=1,quiet_start_minute=23*60,quiet_end_minute=6*60)
     base=datetime(2026,9,21,12,tzinfo=UTC)
     low=NotificationIntent('low','a','low',EngagementCategory.STUDY_PLAN,DeliveryChannel.LOCAL,'t','b','/',base,base+timedelta(hours=1),30)
@@ -60,7 +60,7 @@ def test_higher_priority_replaces_lower_when_daily_cap_is_full():
     assert [x.id for x in r.intents]==['high']
 
 def test_quiet_hours_apply_in_user_timezone_not_utc():
-    r=Repo(); s=EngagementService(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
+    r=Repo(); s=engagement_service(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
     r.prefs['a']=NotificationPreferences(quiet_start_minute=22*60,quiet_end_minute=7*60,timezone_offset_minutes=120)
     # 21:30 UTC = 23:30 local, therefore shifted to 07:00 local = 05:00 UTC next day.
     fire=datetime(2026,9,21,21,30,tzinfo=UTC)
@@ -79,7 +79,7 @@ class PushWithTokens(Push):
 
 
 def test_push_dispatch_is_disabled_without_sender_and_does_not_consume_intents():
-    r=Repo(); p=PushWithTokens(); s=EngagementService(r,p,now=lambda:datetime(2026,9,21,12,tzinfo=UTC),push_sender=None)
+    r=Repo(); p=PushWithTokens(); s=engagement_service(r,p,now=lambda:datetime(2026,9,21,12,tzinfo=UTC),push_sender=None)
     result=s.dispatch_due_push()
     assert result=={'sent':0,'invalid_tokens':0,'skipped':0}
 
@@ -91,7 +91,7 @@ def test_push_dispatch_revokes_invalid_token_and_marks_delivery():
         def mark_delivered(self,intent_id,delivered_at): self.delivered.append(intent_id)
     r=PushRepo(); p=PushWithTokens(); sender=FakePushSender(invalid=p.tokens)
     now=datetime(2026,9,21,12,tzinfo=UTC)
-    s=EngagementService(r,p,now=lambda:now,push_sender=sender)
+    s=engagement_service(r,p,now=lambda:now,push_sender=sender)
     r.intents.append(NotificationIntent('push1','a','p1',EngagementCategory.CONTENT,DeliveryChannel.PUSH,'Nouveau cours','Disponible','/courses',now-timedelta(minutes=1),now+timedelta(hours=1),70))
     out=s.dispatch_due_push()
     assert out['sent']==1 and out['invalid_tokens']==1
@@ -99,7 +99,7 @@ def test_push_dispatch_revokes_invalid_token_and_marks_delivery():
 
 
 def test_zero_daily_cap_disables_all_scheduled_notifications():
-    r=Repo(); s=EngagementService(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
+    r=Repo(); s=engagement_service(r,Push(),now=lambda:datetime(2026,9,21,8,tzinfo=UTC))
     r.prefs['a']=NotificationPreferences(max_daily_notifications=0)
     base=datetime(2026,9,21,12,tzinfo=UTC)
     i=NotificationIntent('off','a','off',EngagementCategory.STUDY_PLAN,DeliveryChannel.LOCAL,'t','b','/',base,base+timedelta(hours=1),90)
@@ -113,6 +113,6 @@ def test_expired_push_is_skipped_without_sending():
         def mark_delivered(self,intent_id,delivered_at): self.delivered.append(intent_id)
     r=PushRepo(); p=PushWithTokens(); sender=FakePushSender(); now=datetime(2026,9,21,12,tzinfo=UTC)
     r.intents.append(NotificationIntent('expired','a','expired',EngagementCategory.CONTENT,DeliveryChannel.PUSH,'t','b','/',now-timedelta(hours=2),now-timedelta(hours=1),70))
-    s=EngagementService(r,p,now=lambda:now,push_sender=sender)
+    s=engagement_service(r,p,now=lambda:now,push_sender=sender)
     out=s.dispatch_due_push()
     assert out['sent']==0 and out['skipped']==1 and sender.calls==[] and r.delivered==['expired']

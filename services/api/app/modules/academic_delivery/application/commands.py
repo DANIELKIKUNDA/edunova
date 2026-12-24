@@ -1,14 +1,19 @@
+"""Write side of academic delivery: each command is one transaction."""
 from uuid import uuid4
 import hashlib, json
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.academic_catalog.application.contracts import CurriculumState
-from app.modules.campus.application.contracts import MemberRole, PeriodType
+from app.modules.campus.application.contracts import PeriodType
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
+from app.modules.student_records.application.contracts import CourseRegistrationState
+from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries, ADMIN
+from app.shared.application.ports.unit_of_work import transactional
 
-ADMIN={MemberRole.OWNER,MemberRole.RECTOR,MemberRole.ADMIN,MemberRole.ACADEMIC_ADMIN,MemberRole.FACULTY_ADMIN}
-class AcademicDeliveryService:
-    def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
+
+class AcademicDeliveryCommands:
+    def __init__(self, queries: AcademicDeliveryQueries, unit_of_work, repo, campus: CampusAccess, teaching, academic, students, now, audit=None):
+        self.queries = queries
+        self.unit_of_work = unit_of_work
         self.repo=repo;self.campus=campus;self.teaching=teaching;self.academic=academic;self.students=students;self.now=now;self.audit=audit
     def _audit(self,a,action,target,id,meta=None):
         if self.audit:self.audit.record(actor_id=a,action=action,target_type=target,target_id=id,metadata=meta or {})
@@ -16,6 +21,7 @@ class AcademicDeliveryService:
         m=self.campus.active_member(i,a)
         if not m:raise PermissionError('academic_delivery_membership_required')
         return m
+    @transactional
     def bind_offering(self,a,i,offering_id,curriculum_course_id):
         m=self._member(a,i)
         if m.role not in ADMIN:raise PermissionError('academic_delivery_admin_required')
@@ -39,21 +45,10 @@ class AcademicDeliveryService:
         x=OfferingCurriculumLink(uuid4().hex,i,offering_id,curriculum.id,curriculum_course_id,off.cohort_id,a,self.now());self.repo.save_link(x)
         self._audit(a,'academic_delivery.offering.bound','teaching_offering',offering_id,{'curriculum_course_id':curriculum_course_id})
         return x
-    def assert_student_eligible(self,account_id,i,offering_id):
-        link=self.repo.link_for_offering(i,offering_id)
-        if not link:raise ValueError('academic_delivery_offering_unbound')
-        student=self.students.by_account(i,account_id)
-        if not student or student.state!=StudentState.ACTIVE:raise PermissionError('academic_delivery_active_student_required')
-        if student.cohort_id!=link.cohort_id or student.curriculum_id!=link.curriculum_id:raise PermissionError('academic_delivery_student_scope_mismatch')
-        regs=[r for r in self.students.registrations(student.id) if r.cohort_id==link.cohort_id and r.curriculum_id==link.curriculum_id and r.state==RegistrationState.ENROLLED]
-        if not regs:raise PermissionError('academic_delivery_active_registration_required')
-        cr=self.repo.course_registration(student.id,link.curriculum_course_id)
-        if not cr or cr.registration_id not in {r.id for r in regs}:raise PermissionError('academic_delivery_course_registration_required')
-        if cr.state not in {CourseRegistrationState.ENROLLED,CourseRegistrationState.FAILED}:raise PermissionError('academic_delivery_course_not_active')
-        return cr
+    @transactional
     def record_published_result(self,a,i,offering_id,student_account_id,*,passed,complete,published,gradebook_id=None,percent=None,components=()):
         if not complete or not published:raise ValueError('academic_delivery_final_result_required')
-        cr=self.assert_student_eligible(student_account_id,i,offering_id)
+        cr=self.queries.assert_student_eligible(student_account_id,i,offering_id)
         target=CourseRegistrationState.VALIDATED if passed else CourseRegistrationState.FAILED
         self.repo.set_course_registration_state(cr.id,target)
         if gradebook_id is not None:
@@ -64,3 +59,7 @@ class AcademicDeliveryService:
             self.repo.save_published_result(x)
         self._audit(a,'academic_delivery.course_result.recorded','student_course_registration',cr.id,{'state':target.value,'offering_id':offering_id,'gradebook_id':gradebook_id})
         return target
+
+    def assert_student_eligible(self, *args, **kwargs):
+        """Callers that also record results get the read check from the same object."""
+        return self.queries.assert_student_eligible(*args, **kwargs)

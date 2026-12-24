@@ -1,3 +1,4 @@
+"""Write side of official documents: each command is one transaction."""
 import hashlib,secrets,json
 from dataclasses import replace
 from io import BytesIO
@@ -9,15 +10,17 @@ from reportlab.graphics import renderPDF
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate,TemplateState
 from app.modules.service_desk.application.contracts import RequestState, RequestKind
 from app.modules.official_documents.application.ports import CampusAccess
-from app.modules.service_desk.application.access import STAFF
-from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState, StudentState
+from app.modules.student_records.application.contracts import RegistrationState, CourseRegistrationState
 from app.modules.jury.application.contracts import JuryState, JuryDecision
+from app.modules.official_documents.application.queries import OfficialDocumentQueries
+from app.shared.application.ports.unit_of_work import transactional
 
-class OfficialDocumentService:
- def __init__(self,repo,service_desk,campus:CampusAccess,students,now,jury=None,audit=None,academic_delivery_repo=None):self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
- def _staff(self,a,i):
-  m=self.campus.active_member(i,a)
-  if not m or m.role not in STAFF:raise PermissionError('official_document_staff_required')
+
+class OfficialDocumentCommands:
+ def __init__(self, queries: OfficialDocumentQueries, unit_of_work, repo, service_desk, campus: CampusAccess, students, now, jury=None, audit=None, academic_delivery_repo=None):
+  self.queries = queries
+  self.unit_of_work = unit_of_work
+  self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
  def _audit(self,a,action,target,metadata=None):
   if self.audit:self.audit.record(actor_id=a,action=action,target_type='official_document',target_id=target,metadata=metadata or {})
  def _diploma_evidence(self,i,st):
@@ -70,8 +73,9 @@ class OfficialDocumentService:
   c.setFont('Helvetica',8);c.drawString(55,62,'Verification: '+verify[:90])
   widget=qr.QrCodeWidget(verify);bounds=widget.getBounds();w=bounds[2]-bounds[0];h=bounds[3]-bounds[1];d=Drawing(58,58,transform=[58/w,0,0,58/h,0,0]);d.add(widget);renderPDF.draw(d,c,475,45)
   c.showPage();c.save();return out.getvalue()
+ @transactional
  def issue(self,a,i,request_id,title,replaces_document_id=None):
-  self._staff(a,i);req=self.desk.get(a,i,request_id)
+  self.queries._staff(a,i);req=self.desk.get(a,i,request_id)
   if req.state!=RequestState.APPROVED:raise ValueError('official_document_request_not_approved')
   supported=(RequestKind.ATTESTATION,RequestKind.TRANSCRIPT,RequestKind.DIPLOMA,RequestKind.CERTIFICATE,RequestKind.DUPLICATE,RequestKind.ADMIN_CORRECTION)
   if req.kind not in supported:raise ValueError('official_document_kind_not_supported')
@@ -108,37 +112,22 @@ class OfficialDocumentService:
    self.repo.replace_with_fulfillment(doc,fulfilled,req.version,event,doc_event,replacement_original.id,a,'Remplace par document corrige '+doc.serial_number,self.now())
   else:self.repo.issue_with_fulfillment(doc,fulfilled,req.version,event,doc_event)
   self._audit(a,'official_document.issued',doc.id,{'kind':doc.kind,'serial':doc.serial_number,'source_evidence_hash':source_hash});return doc,token
+ @transactional
  def create_template(self,a,i,kind,version,name):
-  self._staff(a,i);kind=kind.strip();version=version.strip();name=name.strip()
+  self.queries._staff(a,i);kind=kind.strip();version=version.strip();name=name.strip()
   allowed={x.value for x in (RequestKind.ATTESTATION,RequestKind.TRANSCRIPT,RequestKind.DIPLOMA,RequestKind.CERTIFICATE)}
   if kind not in allowed:raise ValueError('official_document_template_kind_invalid')
   if not 1<=len(version)<=40 or not 3<=len(name)<=200:raise ValueError('official_document_template_invalid')
   t=OfficialDocumentTemplate(uuid4().hex,i,kind,version,name,TemplateState.DRAFT,a,self.now());self.repo.create_template(t);return t
+ @transactional
  def publish_template(self,a,i,tid):
-  self._staff(a,i);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
- def get(self,a,i,d):
-  doc=self.repo.get(i,d)
-  if not doc:raise ValueError('official_document_not_found')
-  st=self.students.get(doc.student_id)
-  if not st or (a!=st.account_id and not self._authorized_staff(a,i)):raise PermissionError('official_document_access_denied')
-  return doc
- def _authorized_staff(self,a,i):
-  try:self._staff(a,i);return True
-  except PermissionError:return False
+  self.queries._staff(a,i);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
+ @transactional
  def revoke(self,a,i,d,reason):
-  self._staff(a,i)
+  self.queries._staff(a,i)
   reason=reason.strip()
   if not 5<=len(reason)<=1000:raise ValueError('official_document_revocation_reason_invalid')
   doc=self.repo.get(i,d)
   if not doc:raise ValueError('official_document_not_found')
   event=OfficialDocumentEvent(uuid4().hex,i,d,a,'revoked',reason,self.now())
   self.repo.revoke(i,d,a,reason,self.now(),event);self._audit(a,'official_document.revoked',d,{'reason':reason.strip()})
- def history(self,a,i,d):
-  self._staff(a,i)
-  if not self.repo.get(i,d):raise ValueError('official_document_not_found')
-  return self.repo.events(i,d)
- def verify(self,token):
-  if len(token)<32:return {'valid':False,'status':'unknown'}
-  doc=self.repo.by_token_hash(hashlib.sha256(token.encode()).hexdigest())
-  if not doc:return {'valid':False,'status':'unknown'}
-  return {'valid':doc.state==DocumentState.ISSUED,'status':doc.state.value,'serial_number':doc.serial_number,'document_type':doc.kind,'sha256':doc.sha256_hex,'issued_at':doc.issued_at.isoformat(),'replaces_document_id':doc.replaces_document_id,'issuer_name':doc.issuer_name,'issuer_legal_name':doc.issuer_legal_name,'issuer_country_code':doc.issuer_country_code,'template_version':doc.template_version}

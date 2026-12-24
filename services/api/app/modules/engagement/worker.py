@@ -27,7 +27,7 @@ def run() -> None:
     signal.signal(signal.SIGINT, _stop)
     while not stop.is_set():
         try:
-            result = runtime.engagement.dispatch_due_push(limit=200)
+            result = runtime.engagement_commands.dispatch_due_push(limit=200)
             if result.get("sent") or result.get("invalid_tokens"):
                 log.info("push dispatch %s", result)
         except Exception:

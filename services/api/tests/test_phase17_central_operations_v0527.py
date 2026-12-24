@@ -14,7 +14,7 @@ def register():
 
 def test_admin_invitation_revocation_isolation_and_version():
     owner,owner_auth=register();target,_=register();stranger,stranger_auth=register()
-    runtime.platform_governance.bootstrap_owner(owner)
+    runtime.platform_governance_commands.bootstrap_owner(owner)
     campus=runtime.campus.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
     client=TestClient(app);url=f'/v1/platform/institutions/{campus.id}/administrators'
     assert client.get(url,headers=stranger_auth).status_code==403
@@ -36,7 +36,7 @@ def test_admin_invitation_revocation_isolation_and_version():
 
 def test_support_lifecycle_rbac_and_conflict():
     owner,owner_auth=register();stranger,stranger_auth=register()
-    runtime.platform_governance.bootstrap_owner(owner)
+    runtime.platform_governance_commands.bootstrap_owner(owner)
     campus=runtime.campus.create_institution(stranger,name='Campus '+uuid4().hex[:9],slug='camp-'+uuid4().hex[:9])
     client=TestClient(app);url='/v1/platform/support/tickets'
     assert client.get(url,headers=stranger_auth).status_code==403
@@ -58,9 +58,9 @@ def test_support_lifecycle_rbac_and_conflict():
 
 
 def test_platform_role_least_privilege():
-    owner,_=register();runtime.platform_governance.bootstrap_owner(owner)
-    member,_=register();runtime.platform_governance.grant(owner,member,PlatformRole.SUPPORT_OPERATOR)
-    permissions=runtime.platform_governance.membership(member).permissions
+    owner,_=register();runtime.platform_governance_commands.bootstrap_owner(owner)
+    member,_=register();runtime.platform_governance_commands.grant(owner,member,PlatformRole.SUPPORT_OPERATOR)
+    permissions=runtime.platform_governance_queries.membership(member).permissions
     assert 'platform.support.manage' in permissions
     assert 'platform.assignments.manage' not in permissions
     assert 'platform.roles.manage' not in permissions

@@ -11,7 +11,7 @@ def account(label):
 def test_owner_grants_and_last_owner_guards():
     owner, oh = account('p17-owner-guard')
     delegate, dh = account('p17-delegate-guard')
-    runtime.platform_governance.bootstrap_owner(owner)
+    runtime.platform_governance_commands.bootstrap_owner(owner)
     c = TestClient(app)
     r=c.put(f'/v1/platform/members/{delegate}',headers=oh,json={'role':'platform_admin'})
     assert r.status_code == 200

@@ -14,7 +14,7 @@ def _ready_to_matriculate(seed):
     cohort = runtime.campus.create_cohort(admin, inst.id, program_unit_id=campaign.program_unit_id,
                                           academic_period_id=campaign.academic_year_id,
                                           name="Promotion " + seed, level="BAC1")
-    runtime.academic_catalog.bind_cohort(admin, inst.id, campaign.curriculum_id, cohort.id)
+    runtime.academic_catalog_commands.bind_cohort(admin, inst.id, campaign.curriculum_id, cohort.id)
     return admin, inst, app, review, cohort
 
 

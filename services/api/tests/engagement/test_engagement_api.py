@@ -16,7 +16,7 @@ def test_preferences_round_trip_and_streak_endpoint():
     r=client.put('/v1/engagement/preferences',headers=h,json={'quiet_start_minute':1260,'quiet_end_minute':360,'max_daily_notifications':1,'assessment_enabled':True,'study_plan_enabled':True,'flashcards_enabled':False,'streak_enabled':False,'content_enabled':True,'push_enabled':True,'preferred_study_minute':1080})
     assert r.status_code==200
     assert client.get('/v1/engagement/preferences',headers=h).json()['max_daily_notifications']==1
-    day_key=runtime.engagement.now().date().isoformat()
+    day_key=runtime.engagement_commands.now().date().isoformat()
     a=client.post('/v1/engagement/activity',headers=h,json={'day_key':day_key,'active_minutes':25,'completed_tasks':2,'quiz_questions':10,'flashcards_reviewed':0})
     assert a.status_code==200 and a.json()['current_days']>=1
 
@@ -41,7 +41,7 @@ def test_daily_goal_validation_rejects_unrealistic_value():
 
 def test_activity_upsert_is_monotonic_for_retry_safety():
     h=headers()
-    day_key=runtime.engagement.now().date().isoformat()
+    day_key=runtime.engagement_commands.now().date().isoformat()
     first={'day_key':day_key,'active_minutes':40,'completed_tasks':3,'quiz_questions':20,'flashcards_reviewed':12}
     second={'day_key':day_key,'active_minutes':10,'completed_tasks':1,'quiz_questions':5,'flashcards_reviewed':2}
     assert client.post('/v1/engagement/activity',headers=h,json=first).status_code==200

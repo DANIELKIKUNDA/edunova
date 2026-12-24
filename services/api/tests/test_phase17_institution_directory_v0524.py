@@ -14,7 +14,7 @@ def account():
 def test_directory_authorization_pagination_filter_and_minimal_projection():
     owner, auth = account()
     stranger, other_auth = account()
-    runtime.platform_governance.bootstrap_owner(owner)
+    runtime.platform_governance_commands.bootstrap_owner(owner)
     unique = uuid4().hex[:12]
     inst = runtime.campus.create_institution(stranger, name='Campus '+unique, slug='directory-'+unique)
     client = TestClient(app)

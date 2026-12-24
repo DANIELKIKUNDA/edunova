@@ -1,41 +1,40 @@
+"""Write side of engagement: each command is one transaction."""
 from __future__ import annotations
-
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
-
 from .ports import EngagementRepository, PushRegistry, PushSender
 from ..domain.model import (
-    DeliveryChannel, EngagementCategory, EngagementDay, NotificationIntent,
+    DeliveryChannel, EngagementDay, NotificationIntent,
     NotificationPreferences, StreakSummary, next_allowed_utc,
 )
+from app.modules.engagement.application.queries import EngagementQueries
+from app.shared.application.ports.unit_of_work import transactional
 
 
-class EngagementService:
-    def __init__(self, repository: EngagementRepository, push_registry: PushRegistry, now=lambda: datetime.now(UTC), push_sender: PushSender | None = None):
+class EngagementCommands:
+    def __init__(self, queries: EngagementQueries, unit_of_work, repository: EngagementRepository, push_registry: PushRegistry, now=lambda: datetime.now(UTC), push_sender: PushSender | None=None):
+        self.queries = queries
+        self.unit_of_work = unit_of_work
         self.repository = repository
         self.push_registry = push_registry
         self.now = now
         self.push_sender = push_sender
-
-    def preferences(self, account_id: str) -> NotificationPreferences:
-        return self.repository.get_preferences(account_id)
-
+    @transactional
     def update_preferences(self, account_id: str, preferences: NotificationPreferences) -> NotificationPreferences:
         self.repository.save_preferences(account_id, preferences)
         return preferences
-
+    @transactional
     def register_push(self, account_id: str, device_id: str, platform: str, token: str) -> None:
         if platform not in {"android", "ios", "web"}:
             raise ValueError("unsupported_push_platform")
         if len(token.strip()) < 16:
             raise ValueError("invalid_push_token")
         self.push_registry.register(account_id, device_id, platform, token.strip())
-
+    @transactional
     def revoke_push(self, account_id: str, device_id: str) -> None:
         self.push_registry.revoke(account_id, device_id)
-
+    @transactional
     def schedule(self, intent: NotificationIntent) -> bool:
-        prefs = self.preferences(intent.account_id)
+        prefs = self.queries.preferences(intent.account_id)
         if not prefs.category_enabled(intent.category):
             return False
         if intent.channel == DeliveryChannel.PUSH and not prefs.push_enabled:
@@ -59,34 +58,13 @@ class EngagementService:
                 return False
             self.repository.cancel_intent(lowest.id)
         return self.repository.save_intent(adjusted)
-
-    def assessment_reminders(self, *, account_id: str, event_id: str, course_title: str, starts_at: datetime, readiness: int) -> tuple[NotificationIntent, ...]:
-        now = self.now()
-        result = []
-        for label, delta, priority in (("j3", timedelta(days=3), 72), ("j1", timedelta(days=1), 86), ("h3", timedelta(hours=3), 96)):
-            fire_at = starts_at - delta
-            if fire_at <= now or fire_at >= starts_at:
-                continue
-            if label == "j3" and readiness >= 85:
-                continue
-            body = f"Préparation actuelle : {readiness} %. Continue avec la prochaine action utile."
-            result.append(NotificationIntent(
-                id=str(uuid4()), account_id=account_id, dedupe_key=f"assessment:{event_id}:{label}",
-                category=EngagementCategory.ASSESSMENT, channel=DeliveryChannel.LOCAL,
-                title=f"{course_title} — évaluation bientôt", body=body,
-                deep_link=f"/calendar?event={event_id}", fire_at=fire_at,
-                expires_at=starts_at, priority=priority,
-            ))
-        return tuple(result)
-
-
     def dispatch_due_push(self, limit: int = 100) -> dict[str, int]:
         if self.push_sender is None:
             return {"sent": 0, "invalid_tokens": 0, "skipped": 0}
         sent = invalid_count = skipped = 0
         now = self.now()
         for intent in self.repository.list_due_push(now, limit):
-            prefs = self.preferences(intent.account_id)
+            prefs = self.queries.preferences(intent.account_id)
             if not prefs.push_enabled or not prefs.category_enabled(intent.category) or intent.expires_at <= now:
                 skipped += 1
                 self.repository.mark_delivered(intent.id, now)
@@ -103,34 +81,7 @@ class EngagementService:
             sent += 1
             self.repository.mark_delivered(intent.id, now)
         return {"sent": sent, "invalid_tokens": invalid_count, "skipped": skipped}
-
+    @transactional
     def record_activity(self, account_id: str, day: EngagementDay) -> StreakSummary:
         self.repository.upsert_day(account_id, day)
-        return self.streak(account_id)
-
-    def streak(self, account_id: str) -> StreakSummary:
-        days = sorted(self.repository.recent_days(account_id, 120), key=lambda x: x.day_key)
-        active = [d for d in days if d.active]
-        if not active:
-            return StreakSummary(0, 0, None, 0, 0)
-        best = current_run = 1
-        previous = datetime.fromisoformat(active[0].day_key).date()
-        for d in active[1:]:
-            current = datetime.fromisoformat(d.day_key).date()
-            if current == previous + timedelta(days=1):
-                current_run += 1
-            elif current != previous:
-                best = max(best, current_run)
-                current_run = 1
-            previous = current
-        best = max(best, current_run)
-        today = self.now().date()
-        active_dates = {datetime.fromisoformat(d.day_key).date() for d in active}
-        current = 0
-        cursor = today if today in active_dates else today - timedelta(days=1)
-        while cursor in active_dates:
-            current += 1
-            cursor -= timedelta(days=1)
-        rolling_start = today - timedelta(days=6)
-        weekly = [d for d in active if datetime.fromisoformat(d.day_key).date() >= rolling_start]
-        return StreakSummary(current, best, active[-1].day_key, len(weekly), sum(d.active_minutes for d in weekly))
+        return self.queries.streak(account_id)

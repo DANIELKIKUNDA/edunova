@@ -13,7 +13,7 @@ def make_account():
 
 def test_institution_control_requires_platform_scope_and_changes_canonical_state():
     owner,oh=make_account(); other,sh=make_account()
-    runtime.platform_governance.bootstrap_owner(owner)
+    runtime.platform_governance_commands.bootstrap_owner(owner)
     inst=runtime.campus.create_institution(other,name='Campus contrôlé',slug='ctrl-'+uuid4().hex[:12])
     client=TestClient(app);url=f'/v1/platform/institutions/{inst.id}/control'
     assert client.get('/v1/platform/institutions/controls',headers=sh).status_code==403
@@ -30,7 +30,7 @@ def test_institution_control_requires_platform_scope_and_changes_canonical_state
 
 
 def test_institution_control_rejects_unknown_institution_and_invalid_reason():
-    owner,headers=make_account();runtime.platform_governance.bootstrap_owner(owner)
+    owner,headers=make_account();runtime.platform_governance_commands.bootstrap_owner(owner)
     client=TestClient(app)
     assert client.put('/v1/platform/institutions/missing/control',headers=headers,json={'state':'suspended','reason':'Motif suffisamment long'}).status_code==422
     assert client.put('/v1/platform/institutions/missing/control',headers=headers,json={'state':'deleted','reason':'Motif suffisamment long'}).status_code==422
