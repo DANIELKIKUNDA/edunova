@@ -2,11 +2,15 @@
 from io import BytesIO
 from uuid import uuid4
 
+import pytest
+from fastapi import Header
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
 from app.modules.editorial.domain.model import EditorialMember, EditorialRole
+from app.modules.identity.api.router import current_auth
+from app.modules.identity.application.auth_context import AuthContext
 from app.runtime import runtime
 
 client = TestClient(app)
@@ -20,11 +24,18 @@ def scan():
 
 
 def account():
-    r = client.post("/v1/identity/register", json={"display_name": "Test", "email": f"{uuid4().hex}@example.test",
-                                                   "password": "Shared-Papers-2026!", "device_name": "test"})
-    assert r.status_code == 201, r.text
-    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    return runtime.authenticator.authenticate(r.json()["access_token"]).account_id, headers
+    """Who is calling is given by the Authorization header; no real registration, which is rate limited."""
+    account_id = uuid4().hex
+    return account_id, {"Authorization": f"Bearer {account_id}"}
+
+
+@pytest.fixture(autouse=True)
+def signed_in():
+    def who(authorization: str = Header()):
+        return AuthContext(account_id=authorization.split(" ", 1)[1])
+    app.dependency_overrides[current_auth] = who
+    yield
+    app.dependency_overrides.pop(current_auth, None)
 
 
 def share(headers, payload, level="BAC1"):
