@@ -71,7 +71,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ),
                 ),
               ),
-              if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+              // Its own semantics node, so screen readers announce a refused sign-in.
+              if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(container: true, liveRegion: true, child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)))),
               const SizedBox(height: 22),
               FilledButton.icon(onPressed: loading ? null : submit, icon: loading ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.login_rounded), label: const Padding(padding: EdgeInsets.symmetric(vertical: 13), child: Text('Se connecter'))),
               const SizedBox(height: 8),
