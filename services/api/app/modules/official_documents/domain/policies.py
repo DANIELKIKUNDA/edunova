@@ -105,6 +105,23 @@ def ensure_published_template(template):
         raise ValueError('official_document_published_template_required')
 
 
+def ensure_template_publishable(template):
+    if not template or template.state != 'draft':
+        raise ValueError('official_document_template_not_draft')
+
+
+def ensure_active_document_revoked(revoked_documents):
+    """Only an issued document can be revoked: exactly one must have left that state."""
+    if revoked_documents != 1:
+        raise ValueError('official_document_not_active')
+
+
+def ensure_replacement_source_revoked(revoked_documents):
+    """A corrected document only replaces an original that was still issued."""
+    if revoked_documents != 1:
+        raise ValueError('official_document_replacement_source_not_active')
+
+
 def revocation_reason(reason):
     reason = reason.strip()
     if not 5 <= len(reason) <= 1000:

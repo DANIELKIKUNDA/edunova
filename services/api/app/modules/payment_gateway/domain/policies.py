@@ -15,9 +15,21 @@ def callback_already_settled(intent, status) -> bool:
         if status != 'succeeded':
             raise ValueError('payment_terminal_status_conflict')
         return True
-    if intent.status in {PaymentStatus.FAILED, PaymentStatus.EXPIRED, PaymentStatus.CANCELLED}:
+    if intent.status != PaymentStatus.PENDING:
         raise ValueError('payment_terminal_status_conflict')
     return False
+
+
+def ensure_same_event(recorded, intent_id, payload_sha256) -> None:
+    """A provider event id is replayed only with the same intent and payload."""
+    if recorded.payment_intent_id != intent_id or recorded.payload_sha256 != payload_sha256:
+        raise PermissionError('payment_provider_event_replay_conflict')
+
+
+def ensure_event_processed(recorded) -> None:
+    """A recorded but unfinished event cannot be acknowledged as settled."""
+    if not recorded.processed:
+        raise ValueError('payment_provider_event_unprocessed')
 
 
 def ensure_pollable(intent, provider_status) -> None:

@@ -1,11 +1,10 @@
 from __future__ import annotations
-from datetime import timezone
 from sqlalchemy import String,Integer,DateTime,Text,JSON,select,update
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.assessment.domain.model import *
 from app.modules.assessment.domain.score_integrity import (
- verified_auto_sum, make_auto_sum_snapshot, SNAPSHOT_AUTO_SUM_VERSION
+ ensure_auto_sum_evidence, make_auto_sum_snapshot, SNAPSHOT_AUTO_SUM_VERSION
 )
 class QuestionRow(Base):
  __tablename__='assessment_questions';id:Mapped[str]=mapped_column(String(64),primary_key=True);bank_id:Mapped[str]=mapped_column(String(64),index=True);course_id:Mapped[str]=mapped_column(String(64),index=True);chapter_id:Mapped[str|None]=mapped_column(String(64),nullable=True,index=True);kind:Mapped[str]=mapped_column(String(24));prompt:Mapped[str]=mapped_column(Text);choices:Mapped[list]=mapped_column(JSON);correct:Mapped[list]=mapped_column(JSON);explanation:Mapped[str]=mapped_column(Text);source_pages:Mapped[list]=mapped_column(JSON);provenance_sha256:Mapped[str]=mapped_column(String(64));difficulty:Mapped[int]=mapped_column(Integer);approved:Mapped[int]=mapped_column(Integer);points:Mapped[int]=mapped_column(Integer);bloom_level:Mapped[str]=mapped_column(String(24),default='understand');learning_objective:Mapped[str]=mapped_column(Text,default='');cognitive_steps:Mapped[list]=mapped_column(JSON,default=list);distractor_rationales:Mapped[list]=mapped_column(JSON,default=list);quality_score:Mapped[int]=mapped_column(Integer,default=0);clinical_vignette:Mapped[int]=mapped_column(Integer,default=0)
@@ -53,9 +52,7 @@ class SqlAlchemyAssessmentRepository:
   questions=s.scalars(select(QuestionRow).where(
       QuestionRow.id.in_(ids)).with_for_update(read=True)).all() if ids else []
   catalog={q.id:(q.course_id,q.points) for q in questions}
-  if (not attempt or not blueprint or x.attempt_id != attempt.id or
-      not verified_auto_sum(x,attempt,catalog,blueprint.course_id,blueprint.pass_percent)):
-   raise ValueError('assessment_auto_sum_integrity_required')
+  ensure_auto_sum_evidence(x,attempt,catalog,blueprint)
   snapshot, digest = make_auto_sum_snapshot(x, attempt, catalog, blueprint.course_id, blueprint.pass_percent)
   return ResultRow(attempt_id=x.attempt_id,earned=x.earned,possible=x.possible,
                    percent=x.percent,passed=int(x.passed),grading_contract_version=SNAPSHOT_AUTO_SUM_VERSION,
@@ -68,17 +65,7 @@ class SqlAlchemyAssessmentRepository:
    previous=s.get(AttemptRow,graded_attempt.id)
    blueprint=s.scalar(select(BlueprintRow).where(
        BlueprintRow.id==previous.blueprint_id).with_for_update(read=True)) if previous else None
-   if (not previous or previous.state!='active' or
-       previous.account_id!=graded_attempt.account_id or
-       previous.blueprint_id!=graded_attempt.blueprint_id or
-       previous.row_version!=graded_attempt.row_version-1 or
-       previous.question_ids!=list(graded_attempt.question_ids) or
-       graded_attempt.state!=AttemptState.GRADED or
-       not graded_attempt.submitted_at or
-       (graded_attempt.submitted_at.astimezone(timezone.utc) if graded_attempt.submitted_at.tzinfo else graded_attempt.submitted_at.replace(tzinfo=timezone.utc))
-       <(previous.started_at.astimezone(timezone.utc) if previous.started_at.tzinfo else previous.started_at.replace(tzinfo=timezone.utc)) or
-       s.get(ResultRow,graded_attempt.id) is not None):
-    raise ValueError('assessment_finalization_conflict')
+   ensure_attempt_finalizable(previous,graded_attempt,lambda:s.get(ResultRow,graded_attempt.id) is not None)
    row=self._checked_result_row(s,result,previous,blueprint)
    modified=s.execute(update(AttemptRow).where(AttemptRow.id==previous.id,
        AttemptRow.state=='active',AttemptRow.row_version==previous.row_version).values(
@@ -93,7 +80,6 @@ class SqlAlchemyAssessmentRepository:
    attempt=s.get(AttemptRow,x.attempt_id)
    blueprint=s.scalar(select(BlueprintRow).where(
        BlueprintRow.id==attempt.blueprint_id).with_for_update(read=True)) if attempt else None
-   if not attempt or attempt.state!='graded' or s.get(ResultRow,x.attempt_id) is not None:
-    raise ValueError('assessment_finalization_conflict')
+   ensure_result_recordable(attempt,lambda:s.get(ResultRow,x.attempt_id) is not None)
    s.add(self._checked_result_row(s,x,attempt,blueprint))
    s.commit()

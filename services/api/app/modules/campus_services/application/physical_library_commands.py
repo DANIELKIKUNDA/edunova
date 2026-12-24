@@ -5,17 +5,12 @@ from datetime import timedelta
 from uuid import uuid4
 from app.modules.campus.application.contracts import MemberRole
 from app.modules.campus_services.application.ports import CampusAccess
-from app.modules.campus_services.domain.physical_library import PhysicalBook, PhysicalCopy, PhysicalLoan
+from app.modules.campus_services.domain.physical_library import LOAN_DAYS, PhysicalBook, PhysicalCopy, PhysicalLoan
 from app.modules.campus_services.domain.policies import (ensure_library_item_version, ensure_library_policy_version,
     ensure_library_policy_within_bounds, ensure_loan_incident_condition)
 
 _ADMINS = frozenset({MemberRole.OWNER, MemberRole.RECTOR, MemberRole.ADMIN, MemberRole.ACADEMIC_ADMIN})
 _READ_ALL = _ADMINS | {MemberRole.AUDITOR}
-# Fixed v1.0 library circulation policy. Tenant-customisable policies remain future work.
-LOAN_DAYS = 21
-MAX_OPEN_LOANS = 3
-MAX_RENEWALS = 2
-RENEWAL_DAYS = 14
 
 
 class PhysicalLibraryCommands:

@@ -1,23 +1,25 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.sync.domain.model import (
     DeviceRegistration,
-    MergePolicy,
     MutationOutcome,
     PullPage,
     SyncDisposition,
     SyncMutation,
-    SyncOperation,
     SyncRecord,
     SyncDeviceView,
-    merge_monotonic_progress,
-    policy_for,
+)
+from app.modules.sync.domain.merging import StoredEntity, decide_mutation, replayed_outcome
+from app.modules.sync.domain.policies import (
+    acknowledged_cursor, active_device_since, compaction_floor, ensure_device_id_free,
+    ensure_device_not_revoked, ensure_device_owned, ensure_device_usable, replay_retention_cutoff,
+    revocation_time,
 )
 from app.shared.infrastructure.database import Base
 
@@ -89,8 +91,7 @@ class SqlAlchemySyncRepository:
     def register_device(self, *, account_id: str, registration: DeviceRegistration, now: datetime) -> None:
         with self.session_factory() as session:
             row = session.get(SyncDeviceRow, registration.device_id)
-            if row and row.account_id != account_id:
-                raise ValueError("device_id_already_registered")
+            ensure_device_id_free(row, account_id)
             if row is None:
                 row = SyncDeviceRow(
                     id=registration.device_id, account_id=account_id, name=registration.name,
@@ -99,8 +100,7 @@ class SqlAlchemySyncRepository:
                 )
                 session.add(row)
             else:
-                if row.revoked_at is not None:
-                    raise ValueError("sync_device_revoked")
+                ensure_device_not_revoked(row)
                 row.name = registration.name
                 row.platform = registration.platform
                 row.app_version = registration.app_version
@@ -113,10 +113,7 @@ class SqlAlchemySyncRepository:
     def assert_device_active(self, *, account_id: str, device_id: str, now: datetime) -> None:
         with self.session_factory() as session:
             row = session.get(SyncDeviceRow, device_id)
-            if row is None or row.account_id != account_id:
-                raise ValueError("sync_device_not_registered")
-            if row.revoked_at is not None:
-                raise ValueError("sync_device_revoked")
+            ensure_device_usable(row, account_id)
             row.last_seen_at = now
             session.commit()
 
@@ -132,22 +129,16 @@ class SqlAlchemySyncRepository:
     def revoke_device(self, *, account_id: str, device_id: str, now: datetime) -> None:
         with self.session_factory() as session:
             row = session.get(SyncDeviceRow, device_id)
-            if row is None or row.account_id != account_id:
-                raise ValueError("sync_device_not_registered")
-            row.revoked_at = row.revoked_at or now
+            ensure_device_owned(row, account_id)
+            row.revoked_at = revocation_time(row.revoked_at, now)
             session.commit()
 
     def acknowledge(self, *, account_id: str, device_id: str, cursor: int, now: datetime) -> int:
         with self.session_factory() as session:
             row = session.get(SyncDeviceRow, device_id)
-            if row is None or row.account_id != account_id:
-                raise ValueError("sync_device_not_registered")
-            if row.revoked_at is not None:
-                raise ValueError("sync_device_revoked")
+            ensure_device_usable(row, account_id)
             latest = int(session.scalar(select(func.max(SyncChangeRow.seq)).where(SyncChangeRow.account_id == account_id)) or 0)
-            if cursor > latest:
-                raise ValueError("sync_ack_cursor_ahead")
-            row.acked_cursor = max(int(row.acked_cursor or 0), cursor)
+            row.acked_cursor = acknowledged_cursor(int(row.acked_cursor or 0), cursor, latest)
             row.last_seen_at = now
             row.last_sync_at = now
             session.commit()
@@ -165,16 +156,13 @@ class SqlAlchemySyncRepository:
                 state = SyncAccountStateRow(account_id=account_id, retained_floor=0, last_compacted_at=None)
                 session.add(state)
                 session.flush()
-            active_after = now - timedelta(days=max(7, inactive_days))
+            active_after = active_device_since(now, inactive_days)
             devices = session.scalars(select(SyncDeviceRow).where(
                 SyncDeviceRow.account_id == account_id, SyncDeviceRow.revoked_at.is_(None), SyncDeviceRow.last_seen_at >= active_after
             )).all()
             latest = int(session.scalar(select(func.max(SyncChangeRow.seq)).where(SyncChangeRow.account_id == account_id)) or 0)
-            if devices:
-                target = max(0, min(int(d.acked_cursor or 0) for d in devices) - max(0, safety_window))
-            else:
-                target = max(0, latest - max(0, safety_window))
-            new_floor = max(int(state.retained_floor or 0), target)
+            new_floor = compaction_floor(int(state.retained_floor or 0),
+                                         [int(d.acked_cursor or 0) for d in devices], latest, safety_window)
             deleted_changes = 0
             if new_floor > int(state.retained_floor or 0):
                 from sqlalchemy import delete
@@ -183,7 +171,7 @@ class SqlAlchemySyncRepository:
                 state.retained_floor = new_floor
             # Mutation inbox entries are retained long enough for replay protection, then pruned.
             from sqlalchemy import delete
-            cutoff = now - timedelta(days=90)
+            cutoff = replay_retention_cutoff(now)
             result = session.execute(delete(SyncMutationInboxRow).where(SyncMutationInboxRow.account_id == account_id, SyncMutationInboxRow.created_at < cutoff))
             deleted_inbox = int(result.rowcount or 0)
             state.last_compacted_at = now
@@ -193,10 +181,7 @@ class SqlAlchemySyncRepository:
     def apply_mutation(self, *, account_id: str, device_id: str, mutation: SyncMutation, now: datetime) -> MutationOutcome:
         with self.session_factory() as session:
             device = session.get(SyncDeviceRow, device_id)
-            if device is None or device.account_id != account_id:
-                raise ValueError("sync_device_not_registered")
-            if device.revoked_at is not None:
-                raise ValueError("sync_device_revoked")
+            ensure_device_usable(device, account_id)
             device.last_seen_at = now
 
             inbox = session.scalar(select(SyncMutationInboxRow).where(
@@ -208,64 +193,26 @@ class SqlAlchemySyncRepository:
                 original = SyncDisposition(parsed.get("disposition", inbox.disposition))
                 record = _record_from_dict(parsed.get("record")) if parsed.get("record") else None
                 canonical = _record_from_dict(parsed.get("canonical")) if parsed.get("canonical") else None
-                # Replaying the same mutation must reproduce its semantic result.
-                # This is critical when the first HTTP response was lost after commit.
-                return MutationOutcome(
-                    mutation.mutation_id,
-                    original if original is SyncDisposition.CONFLICT else SyncDisposition.DUPLICATE,
-                    record=record,
-                    canonical=canonical,
-                    reason=(parsed.get("reason") or "mutation_already_applied"),
-                )
+                return replayed_outcome(mutation.mutation_id, original, record=record,
+                                        canonical=canonical, reason=parsed.get("reason"))
 
             row = session.scalar(select(SyncRecordRow).where(
                 SyncRecordRow.account_id == account_id,
                 SyncRecordRow.entity_type == mutation.entity_type,
                 SyncRecordRow.entity_id == mutation.entity_id,
             ))
-            policy = policy_for(mutation.entity_type).policy
-
-            if policy is MergePolicy.APPEND_ONLY and mutation.operation is SyncOperation.DELETE:
-                outcome = MutationOutcome(mutation.mutation_id, SyncDisposition.REJECTED, reason="append_only_entity_cannot_delete")
+            current = None if row is None else StoredEntity(
+                row.version, row.deleted, lambda: json.loads(row.payload_json))
+            decision = decide_mutation(mutation, current)
+            if decision.disposition is not SyncDisposition.APPLIED:
+                outcome = MutationOutcome(
+                    mutation.mutation_id, decision.disposition, reason=decision.reason,
+                    record=_to_record(row) if decision.disposition is SyncDisposition.DUPLICATE else None,
+                    canonical=_to_record(row) if decision.disposition is SyncDisposition.CONFLICT else None)
                 self._save_inbox(session, account_id, outcome, now)
                 session.commit()
                 return outcome
-
-            if row is None and mutation.base_version not in (None, 0):
-                outcome = MutationOutcome(mutation.mutation_id, SyncDisposition.REJECTED, reason="base_version_on_missing_entity")
-                self._save_inbox(session, account_id, outcome, now)
-                session.commit()
-                return outcome
-
-            if policy is MergePolicy.APPEND_ONLY and row is not None:
-                current_payload = json.loads(row.payload_json)
-                same = current_payload == mutation.payload and row.deleted == (mutation.operation is SyncOperation.DELETE)
-                if same:
-                    outcome = MutationOutcome(mutation.mutation_id, SyncDisposition.DUPLICATE, record=_to_record(row), reason="append_event_already_present")
-                    self._save_inbox(session, account_id, outcome, now)
-                    session.commit()
-                    return outcome
-                outcome = MutationOutcome(mutation.mutation_id, SyncDisposition.CONFLICT, canonical=_to_record(row), reason="append_only_entity_is_immutable")
-                self._save_inbox(session, account_id, outcome, now)
-                session.commit()
-                return outcome
-
-            if row is not None and policy is MergePolicy.OPTIMISTIC:
-                if mutation.base_version is None or mutation.base_version != row.version:
-                    outcome = MutationOutcome(mutation.mutation_id, SyncDisposition.CONFLICT, canonical=_to_record(row), reason="base_version_mismatch")
-                    self._save_inbox(session, account_id, outcome, now)
-                    session.commit()
-                    return outcome
-
-            if mutation.operation is SyncOperation.DELETE:
-                payload = {}
-                deleted = True
-            elif row is not None and policy is MergePolicy.MONOTONIC_PROGRESS:
-                payload = merge_monotonic_progress(json.loads(row.payload_json), mutation.payload)
-                deleted = False
-            else:
-                payload = dict(mutation.payload)
-                deleted = False
+            payload, deleted = decision.payload, decision.deleted
 
             if row is None:
                 row = SyncRecordRow(

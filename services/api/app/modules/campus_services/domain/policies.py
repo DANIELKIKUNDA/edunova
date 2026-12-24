@@ -35,7 +35,132 @@ def ensure_academic_allocation_version(expected_version) -> None:
         raise ValueError('campus_academic_version_invalid')
 
 
+_ACADEMIC_RESOURCE_KINDS = frozenset({'room', 'laboratory', 'library_space'})
+ACADEMIC_EVENT_KINDS = ('session', 'exam', 'event')
+
+
+def ensure_resource_active(resource) -> None:
+    if resource is None or not resource.active:
+        raise ValueError('campus_resource_unavailable')
+
+
+def ensure_resource_in_service(resource) -> None:
+    """Only an active, available resource accepts tickets, bookings and allocations."""
+    if resource is None or not resource.active or resource.service_state != 'available':
+        raise ValueError('campus_resource_unavailable')
+
+
+def ensure_no_open_maintenance(has_open_ticket: bool) -> None:
+    if has_open_ticket:
+        raise ValueError('campus_maintenance_open_conflict')
+
+
+def ensure_resource_can_be_deactivated(service_state, has_open_ticket) -> None:
+    """`has_open_ticket` is only asked when the resource is otherwise available."""
+    if service_state != 'available' or has_open_ticket():
+        raise ValueError('campus_maintenance_open_conflict')
+
+
+def ensure_maintenance_can_start(has_upcoming_academic_event, has_upcoming_teaching) -> None:
+    """The questions are asked lazily, in this order."""
+    if has_upcoming_academic_event():
+        raise ValueError('campus_maintenance_academic_conflict')
+    if has_upcoming_teaching():
+        raise ValueError('campus_maintenance_teaching_conflict')
+
+
+def service_state_after_maintenance(action: str, service_state: str) -> str:
+    if action == 'start':
+        if service_state != 'available':
+            raise ValueError('campus_resource_unavailable')
+        return 'maintenance'
+    if action == 'resolve':
+        if service_state != 'maintenance':
+            raise ValueError('campus_maintenance_concurrent_conflict')
+        return 'available'
+    if service_state != 'available':
+        raise ValueError('campus_maintenance_concurrent_conflict')
+    return service_state
+
+
+def ensure_slot_is_free(has_booking, has_academic_event, has_teaching) -> None:
+    """One resource, one activity at a time. The questions are asked lazily, in this order."""
+    if has_booking():
+        raise ValueError('campus_resource_booking_conflict')
+    if has_academic_event():
+        raise ValueError('campus_resource_academic_conflict')
+    if has_teaching():
+        raise ValueError('campus_resource_teaching_conflict')
+
+
+def ensure_resource_hosts_academic_activity(kind: str) -> None:
+    if kind not in _ACADEMIC_RESOURCE_KINDS:
+        raise ValueError('campus_academic_resource_kind_invalid')
+
+
+def ensure_calendar_event_allocatable(event) -> None:
+    if event is None or event.state != 'scheduled' or event.kind not in ACADEMIC_EVENT_KINDS:
+        raise ValueError('campus_academic_event_not_eligible')
+    if event.kind in ('session', 'exam') and not event.offering_id:
+        raise ValueError('campus_academic_offering_required')
+
+
+def ensure_calendar_event_unassigned(already_assigned: bool) -> None:
+    if already_assigned:
+        raise ValueError('campus_academic_event_already_assigned')
+
+
+def ensure_teaching_session_allocatable(session) -> None:
+    if session is None or session.state != 'planned':
+        raise ValueError('campus_teaching_session_not_eligible')
+
+
+def ensure_teaching_session_unassigned(already_assigned: bool) -> None:
+    if already_assigned:
+        raise ValueError('campus_teaching_session_already_assigned')
+
+
 # Events -----------------------------------------------------------------------
+
+def _accepts_registrations(kind, state, starts_at, now) -> bool:
+    return kind == 'event' and state == 'scheduled' and starts_at > now
+
+
+def event_registration_is_open(kind, state, starts_at, capacity, registered, now) -> bool:
+    return (_accepts_registrations(kind, state, starts_at, now) and capacity > 0
+            and registered < capacity)
+
+
+def ensure_event_capacity_configurable(kind, state, starts_at, now) -> None:
+    if not _accepts_registrations(kind, state, starts_at, now):
+        raise ValueError('campus_event_registration_unavailable')
+
+
+def ensure_event_open_to_registration(kind, state, starts_at, capacity, now) -> None:
+    if not _accepts_registrations(kind, state, starts_at, now) or capacity <= 0:
+        raise ValueError('campus_event_registration_unavailable')
+
+
+def ensure_capacity_covers_registrations(capacity: int, registered: int) -> None:
+    if capacity < registered:
+        raise ValueError('campus_event_capacity_conflict')
+
+
+def ensure_not_already_registered(registration_state: str | None) -> None:
+    if registration_state == 'registered':
+        raise ValueError('campus_event_already_registered')
+
+
+def ensure_seat_left(registered: int, capacity: int) -> None:
+    if registered >= capacity:
+        raise ValueError('campus_event_capacity_conflict')
+
+
+def event_raises_alerts(kind, state) -> bool:
+    """A registrant is told about upcoming and cancelled events only."""
+    return kind == 'event' and state in ('scheduled', 'cancelled')
+
+
 
 def ensure_event_version(expected_version) -> None:
     if not _is_positive_integer(expected_version):
@@ -99,6 +224,21 @@ def alumni_decision_reference(decision, reference, expected_version) -> str:
     if not _is_positive_integer(expected_version):
         raise ValueError('alumni_profile_version_invalid')
     return reference.strip()
+
+
+def alumni_submission_state() -> dict:
+    """Every submission, first or revised, goes back to unverified."""
+    return dict(status='pending', verification_reference='', reviewed_by=None)
+
+
+def ensure_not_self_verification(profile_account_id, actor_id) -> None:
+    if profile_account_id == actor_id:
+        raise PermissionError('alumni_self_verification_forbidden')
+
+
+def alumni_visibility_after_decision(visible: bool, decision: str) -> bool:
+    """Only a verified profile may stay visible."""
+    return visible and decision == 'verified'
 
 
 def alumni_opportunity(title, description, application_url) -> tuple[str, str, str]:

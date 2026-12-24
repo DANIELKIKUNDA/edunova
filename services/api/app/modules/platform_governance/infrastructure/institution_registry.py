@@ -4,6 +4,7 @@ from sqlalchemy import String, Integer, DateTime, select, update
 from app.modules.campus.application.platform_ports import CampusPlatformPort
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
+from app.modules.platform_governance.domain.model import ensure_institution_can_change_state
 
 class PlatformInstitutionControlRow(Base):
     __tablename__ = 'platform_institution_controls'
@@ -41,7 +42,7 @@ class InstitutionControlRepository:
         with self.sf() as s:
             canonical=self.campus.institution(s,institution_id)
             if canonical is None: raise ValueError('campus_institution_not_found')
-            if canonical.state == 'archived': raise ValueError('archived_institution_cannot_be_reactivated')
+            ensure_institution_can_change_state(canonical.state)
             old=s.get(PlatformInstitutionControlRow,institution_id)
             if old is None:
                 if expected_version is not None: raise ValueError('institution_control_concurrent_modification')

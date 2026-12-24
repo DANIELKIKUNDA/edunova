@@ -2,6 +2,7 @@ from sqlalchemy import String,Integer,DateTime,Date,Boolean,UniqueConstraint,sel
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.student_finance.domain.model import *
+from app.modules.student_finance.domain.policies import allocate_payment_by_due_date, ensure_external_reference_replay
 class FeeScheduleRow(Base):
  __tablename__='student_fee_schedules';__table_args__=(UniqueConstraint('institution_id','program_unit_id','academic_year_id','name',name='uq_fee_schedule_scope'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);program_unit_id:Mapped[str]=mapped_column(String(64),index=True);academic_year_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(160));currency:Mapped[str]=mapped_column(String(8));state:Mapped[str]=mapped_column(String(20),index=True);row_version:Mapped[int]=mapped_column(Integer);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True));published_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True)
@@ -37,7 +38,7 @@ class SqlStudentFinanceRepository:
  def add_charge(self,x):
   with self.sf() as s:s.add(StudentChargeRow(**{**x.__dict__,'state':x.state.value}));s.commit()
  def update_charge_paid(self,cid,paid):
-  with self.sf() as s:r=s.get(StudentChargeRow,cid);r.paid_minor=paid;r.state=(ChargeState.PAID if paid>=r.amount_minor else ChargeState.PARTIAL if paid else ChargeState.OPEN).value;s.commit()
+  with self.sf() as s:r=s.get(StudentChargeRow,cid);r.paid_minor=paid;r.state=charge_state(r.amount_minor,paid).value;s.commit()
  def ledger(self,student_id):
   with self.sf() as s:return tuple(LedgerEntry(r.id,r.institution_id,r.student_id,TxKind(r.kind),r.amount_minor,r.currency,r.reference,r.charge_id,r.actor_id,r.note,r.created_at) for r in s.scalars(select(FinanceLedgerRow).where(FinanceLedgerRow.student_id==student_id).order_by(FinanceLedgerRow.created_at,FinanceLedgerRow.id)).all())
  def add_ledger(self,x):
@@ -134,49 +135,16 @@ def _post_payment_atomic(self, receipt, note, session=None):
                     )
                 )
                 if existing:
-                    if existing.reversed:
-                        raise ValueError("finance_external_reference_reversed")
-                    if (
-                        existing.student_id,
-                        existing.amount_minor,
-                        existing.currency,
-                        existing.payment_method,
-                    ) != (
-                        receipt.student_id,
-                        receipt.amount_minor,
-                        receipt.currency,
-                        receipt.payment_method,
-                    ):
-                        raise ValueError("finance_external_reference_conflict")
+                    ensure_external_reference_replay(
+                        existing, receipt.student_id, receipt.amount_minor,
+                        receipt.currency, receipt.payment_method)
                     return self._receipt(existing)
-            open_charges = [
-                c for c in charges
-                if c.state in {ChargeState.OPEN.value, ChargeState.PARTIAL.value}
-                and c.amount_minor > c.paid_minor
-            ]
-            # Lock in stable ID order, then allocate by financial due date.
-            # UUID order must not decide which installment gets paid first.
-            from datetime import date
-            open_charges.sort(key=lambda c: (
-                c.due_on is None, c.due_on or date.max, c.created_at, c.id,
-            ))
-            outstanding = sum(c.amount_minor - c.paid_minor for c in open_charges)
-            if not open_charges:
-                raise ValueError("finance_no_open_charges")
-            if receipt.amount_minor > outstanding:
-                raise ValueError("finance_overpayment_requires_explicit_credit_policy")
+            # Lock in stable ID order above; the domain allocates by due date.
+            allocations = allocate_payment_by_due_date(charges, receipt.amount_minor, receipt.currency)
             s.add(FinanceReceiptRow(**receipt.__dict__))
-            remaining = receipt.amount_minor
-            for charge in open_charges:
-                if remaining <= 0:
-                    break
-                allocation = min(remaining, charge.amount_minor - charge.paid_minor)
+            for charge, allocation in allocations:
                 charge.paid_minor += allocation
-                charge.state = (
-                    ChargeState.PAID.value
-                    if charge.paid_minor >= charge.amount_minor
-                    else ChargeState.PARTIAL.value
-                )
+                charge.state = charge_state(charge.amount_minor, charge.paid_minor).value
                 s.add(FinanceLedgerRow(
                     id=uuid4().hex,
                     institution_id=receipt.institution_id,
@@ -190,9 +158,6 @@ def _post_payment_atomic(self, receipt, note, session=None):
                     note=note,
                     created_at=receipt.issued_at,
                 ))
-                remaining -= allocation
-            if remaining:
-                raise ValueError("finance_allocation_incomplete")
     return receipt
 
 

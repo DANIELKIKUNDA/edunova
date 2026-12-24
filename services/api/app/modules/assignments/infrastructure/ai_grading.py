@@ -7,7 +7,10 @@ provider only when the teacher asks, one copy at a time.
 from __future__ import annotations
 
 import json
-import math
+
+from app.modules.assignments.domain.model import (
+    ensure_proposed_score_in_range, proposal_confidence, proposal_criteria, rank_grading_profiles,
+)
 
 SYSTEM_PROMPT = (
     "Tu es un correcteur universitaire rigoureux et bienveillant. Tu proposes une note "
@@ -46,25 +49,9 @@ def parse_proposal(text: str, *, max_score: float, criteria_labels=()) -> dict:
         score = float(data["score"])
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError("assignment_ai_unparseable") from exc
-    if not math.isfinite(score) or score < 0 or score > max_score:
-        raise ValueError("assignment_ai_score_out_of_range")
-    confidence = data.get("confidence")
-    try:
-        confidence = None if confidence is None else max(0.0, min(1.0, float(confidence)))
-    except (TypeError, ValueError):
-        confidence = None
-    allowed = set(criteria_labels)
-    rows = []
-    for item in data.get("criteria") or ():
-        if not isinstance(item, dict):
-            continue
-        label = str(item.get("label", "")).strip()
-        try:
-            points = float(item.get("points"))
-        except (TypeError, ValueError):
-            continue
-        if label and math.isfinite(points) and (not allowed or label in allowed):
-            rows.append({"label": label[:120], "points": round(points, 2)})
+    ensure_proposed_score_in_range(score, max_score)
+    confidence = proposal_confidence(data.get("confidence"))
+    rows = proposal_criteria(data.get("criteria"), criteria_labels)
     feedback = str(data.get("feedback") or "").strip()[:4000]
     return {"score": score, "confidence": confidence, "feedback": feedback, "criteria": rows}
 
@@ -85,8 +72,7 @@ class LlmGradingAssistant:
 
 def pick_grading_provider(providers: dict, profiles) -> object | None:
     """Use the best model that can reason; fall back to the best one available."""
-    ranked = sorted(profiles, key=lambda p: (p.supports("reasoning"), p.quality_tier), reverse=True)
-    for profile in ranked:
+    for profile in rank_grading_profiles(profiles):
         provider = providers.get((profile.provider, profile.model))
         if provider is not None:
             return provider

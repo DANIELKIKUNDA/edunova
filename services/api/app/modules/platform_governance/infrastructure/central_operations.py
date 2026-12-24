@@ -7,6 +7,10 @@ from app.shared.infrastructure.database import Base
 from app.modules.campus.application.platform_ports import CampusPlatformPort
 from app.modules.identity.application.read_ports import AccountStatusReads
 from app.modules.platform_governance.infrastructure.sqlalchemy_repo import PlatformMembershipRow
+from app.modules.platform_governance.domain.model import (NEW_TICKET_STATE, ensure_account_assignable,
+    ensure_assignee_account_active, ensure_assignee_handles_support, ensure_institution_accepts_assignments,
+    ensure_institution_admin_role, ensure_membership_not_protected, ensure_ticket_priority,
+    ensure_ticket_state, ensure_ticket_transition)
 
 class PlatformSupportTicketRow(Base):
     __tablename__ = 'platform_support_tickets'
@@ -37,27 +41,27 @@ class CentralOperationsRepository:
             if self.campus.institution(s,institution_id) is None: raise ValueError('institution_not_found')
         return [self.member_out(x) for x in self.campus.administrators(institution_id)]
     def assign(self,institution_id,account_id,role,actor,expected_version):
-        if role not in ('admin','academic_admin','faculty_admin'): raise ValueError('invalid_admin_role')
+        ensure_institution_admin_role(role)
         now=datetime.now(UTC)
         with self.sf() as s:
             inst=self.campus.institution(s,institution_id)
             if inst is None: raise ValueError('institution_not_found')
-            if inst.state!='active': raise ValueError('institution_not_active')
-            if self.accounts.account_state(s,account_id)!='active': raise ValueError('account_not_active')
+            ensure_institution_accepts_assignments(inst.state)
+            ensure_account_assignable(self.accounts.account_state(s,account_id))
             member=self.campus.membership(s,institution_id,account_id)
             if member is None:
                 if expected_version is not None: raise ValueError('assignment_concurrent_modification')
                 member=self.campus.invite(s,institution_id=institution_id,account_id=account_id,role=role,invited_by=actor,now=now)
             else:
                 if expected_version is None or member.row_version!=expected_version: raise ValueError('assignment_concurrent_modification')
-                if member.role in ('owner','rector') or member.role not in ('admin','academic_admin','faculty_admin'): raise ValueError('protected_membership')
+                ensure_membership_not_protected(member.role)
                 member=self.campus.reassign(s,member.id,role,actor,now)
             s.commit();return self.member_out(member)
     def revoke(self,institution_id,account_id,actor,expected_version):
         with self.sf() as s:
             member=self.campus.membership(s,institution_id,account_id)
             if member is None: raise ValueError('assignment_not_found')
-            if member.role not in ('admin','academic_admin','faculty_admin'): raise ValueError('protected_membership')
+            ensure_membership_not_protected(member.role)
             if member.row_version!=expected_version: raise ValueError('assignment_concurrent_modification')
             member=self.campus.revoke(s,member.id,expected_version,datetime.now(UTC))
             if member is None: s.rollback();raise ValueError('assignment_concurrent_modification')
@@ -71,24 +75,23 @@ class CentralOperationsRepository:
             rows=s.scalars(select(PlatformSupportTicketRow).where(*conditions).order_by(PlatformSupportTicketRow.created_at.desc(),PlatformSupportTicketRow.id).limit(limit).offset(offset)).all()
             return {'total':total,'limit':limit,'offset':offset,'items':[self.ticket_out(x) for x in rows]}
     def create_ticket(self,institution_id,title,description,priority,actor):
-        if priority not in ('low','normal','high','critical'):raise ValueError('invalid_priority')
+        ensure_ticket_priority(priority)
         now=datetime.now(UTC)
         with self.sf() as s:
             if self.campus.institution(s,institution_id) is None:raise ValueError('institution_not_found')
-            x=PlatformSupportTicketRow(id=str(uuid4()),institution_id=institution_id,title=title,description=description,state='open',priority=priority,assigned_to=None,created_by=actor,updated_by=actor,row_version=1,created_at=now,updated_at=now)
+            x=PlatformSupportTicketRow(id=str(uuid4()),institution_id=institution_id,title=title,description=description,state=NEW_TICKET_STATE,priority=priority,assigned_to=None,created_by=actor,updated_by=actor,row_version=1,created_at=now,updated_at=now)
             s.add(x);s.commit();return self.ticket_out(x)
     def update_ticket(self,ticket_id,state,assigned_to,actor,expected_version):
-        if state not in ('open','in_progress','resolved','closed'):raise ValueError('invalid_ticket_state')
+        ensure_ticket_state(state)
         with self.sf() as s:
             x=s.get(PlatformSupportTicketRow,ticket_id)
             if x is None:raise ValueError('ticket_not_found')
             if x.row_version!=expected_version:raise ValueError('ticket_concurrent_modification')
-            if x.state=='closed' and state!='closed':raise ValueError('closed_ticket_immutable')
-            if state=='closed' and x.state not in ('resolved','closed'):raise ValueError('ticket_must_be_resolved_before_closing')
+            ensure_ticket_transition(x.state,state)
             if assigned_to is not None:
-                if self.accounts.account_state(s,assigned_to)!='active':raise ValueError('assignee_not_active')
+                ensure_assignee_account_active(self.accounts.account_state(s,assigned_to))
                 operator=s.get(PlatformMembershipRow,assigned_to)
-                if operator is None or not operator.active or operator.role not in ('owner','platform_admin','support_operator'):raise ValueError('assignee_not_support_operator')
+                ensure_assignee_handles_support(operator is not None and operator.active, operator.role if operator else None)
             result=s.execute(update(PlatformSupportTicketRow).where(PlatformSupportTicketRow.id==ticket_id,PlatformSupportTicketRow.row_version==expected_version).values(state=state,assigned_to=assigned_to,updated_by=actor,row_version=expected_version+1,updated_at=datetime.now(UTC)))
             if result.rowcount!=1:s.rollback();raise ValueError('ticket_concurrent_modification')
             s.commit();return self.ticket_out(s.get(PlatformSupportTicketRow,ticket_id))

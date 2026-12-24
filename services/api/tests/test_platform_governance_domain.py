@@ -23,3 +23,18 @@ def test_owner_cannot_leave_the_platform_without_owner():
     with pytest.raises(ValueError, match='last_owner_must_remain'):
         owner().deactivated('b', lambda: 1, NOW)
     assert owner().deactivated('b', lambda: 2, NOW).row_version == 2
+
+
+def test_closed_tickets_are_immutable_and_closing_needs_resolution():
+    from app.modules.platform_governance.domain.model import ensure_ticket_transition
+    ensure_ticket_transition('resolved', 'closed')
+    with pytest.raises(ValueError, match='closed_ticket_immutable'):
+        ensure_ticket_transition('closed', 'open')
+    with pytest.raises(ValueError, match='ticket_must_be_resolved_before_closing'):
+        ensure_ticket_transition('open', 'closed')
+
+
+def test_platform_cannot_touch_owner_memberships():
+    from app.modules.platform_governance.domain.model import ensure_membership_not_protected
+    with pytest.raises(ValueError, match='protected_membership'):
+        ensure_membership_not_protected('rector')

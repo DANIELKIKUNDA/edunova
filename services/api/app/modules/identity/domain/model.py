@@ -66,6 +66,10 @@ class RefreshSession:
     def was_rotated(self) -> bool:
         return self.revoked_at is not None and bool(self.replaced_by)
 
+    def can_be_revoked_by(self, account_id: str) -> bool:
+        """An account revokes only its own sessions, and only once."""
+        return self.account_id == account_id and self.revoked_at is None
+
     def revoke(self, now: datetime) -> None:
         self.revoked_at = now
 

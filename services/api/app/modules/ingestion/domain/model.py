@@ -139,6 +139,18 @@ class IngestionJob:
     def attempts_exhausted(self) -> bool:
         return self.attempt >= self.max_attempts
 
+    def claimed(self, worker_id: str, now: datetime, lease_seconds: int) -> IngestionJob:
+        """A lease counts as one attempt; the first one dates the start."""
+        return replace(self, state=JobState.LEASED, lease_owner=worker_id,
+                       lease_expires_at=now + timedelta(seconds=lease_seconds), heartbeat_at=now,
+                       started_at=self.started_at or now, attempt=self.attempt + 1, updated_at=now)
+
+    def lease_expired(self, now: datetime) -> IngestionJob:
+        """A silent worker loses its job: retried at once, or dead-lettered when attempts run out."""
+        return replace(self, state=JobState.DEAD_LETTER if self.attempts_exhausted else JobState.RETRY,
+                       lease_owner=None, lease_expires_at=None, heartbeat_at=None, next_run_at=now,
+                       updated_at=now, last_error="worker_lease_expired")
+
     def failed(self, error: str, now: datetime) -> IngestionJob:
         """Retry with exponential backoff (30 s doubling, 30 min cap) until attempts run out."""
         exhausted = self.attempts_exhausted

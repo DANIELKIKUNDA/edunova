@@ -10,7 +10,7 @@ checks={
 'tests':root/'services/api/tests/test_institutional_analytics_lot27.py',
 }
 for k,p in checks.items():assert p.exists(),k
-repo=checks['read_model'].read_text();service=checks['bounded_context'].read_text()
+repo=checks['read_model'].read_text()+(root/'services/api/app/modules/institutional_analytics/domain/projection.py').read_text();service=checks['bounded_context'].read_text()
 for forbidden in ('app.modules.tutor','app.modules.library','app.modules.study_orchestration','TutorRow','KnowledgeChunkRow'):
  assert forbidden not in repo,f'privacy_boundary:{forbidden}'
 for required in ('attendance_rate','submission_rate','pass_rate','completion_rate','syllabus_coverage_rate'):

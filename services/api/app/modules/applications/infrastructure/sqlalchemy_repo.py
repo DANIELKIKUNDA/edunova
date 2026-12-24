@@ -61,7 +61,7 @@ class SqlApplicationRepository:
   with self.sf() as s:
    r=s.get(CandidateUploadChunkRow,(uid,index))
    if r:
-    if r.sha256!=digest:raise ValueError('application_upload_chunk_conflict')
+    UploadSession.ensure_same_chunk(r.sha256,digest)
     return
    s.add(CandidateUploadChunkRow(upload_id=uid,chunk_index=index,size_bytes=size,sha256=digest));s.commit()
  def chunks(self,uid):

@@ -24,3 +24,31 @@ def test_closing_a_ticket_requires_a_resolution():
 def test_alumni_links_cannot_target_local_hosts():
     with pytest.raises(ValueError, match='alumni_opportunity_url_invalid'):
         alumni_opportunity('Stage', 'Une offre de stage', 'https://127.0.0.1/x')
+
+
+def test_library_circulation_follows_the_tenant_policy():
+    from app.modules.campus_services.domain.physical_library import PhysicalLibraryPolicy
+    policy = PhysicalLibraryPolicy('i')
+    assert policy.due_date(NOW) == NOW + timedelta(days=21)
+    policy.ensure_borrow_quota_left(2)
+    with pytest.raises(ValueError, match='campus_library_borrower_quota_exceeded'):
+        policy.ensure_borrow_quota_left(3)
+    with pytest.raises(ValueError, match='campus_library_loan_overdue_no_renewal'):
+        policy.ensure_loan_renewable(NOW, 2, NOW)
+    with pytest.raises(ValueError, match='campus_library_renewal_limit_reached'):
+        policy.ensure_loan_renewable(NOW + timedelta(days=1), 2, NOW)
+
+
+def test_slot_questions_stop_at_the_first_conflict():
+    from app.modules.campus_services.domain.policies import ensure_slot_is_free
+    asked = []
+    with pytest.raises(ValueError, match='campus_resource_academic_conflict'):
+        ensure_slot_is_free(lambda: False, lambda: True, lambda: asked.append('teaching'))
+    assert not asked
+
+
+def test_full_event_refuses_a_registration():
+    from app.modules.campus_services.domain.policies import ensure_seat_left
+    ensure_seat_left(1, 2)
+    with pytest.raises(ValueError, match='campus_event_capacity_conflict'):
+        ensure_seat_left(2, 2)

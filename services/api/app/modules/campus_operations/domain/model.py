@@ -2,6 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+from math import asin,cos,radians,sin,sqrt
 class AttendanceSessionState(StrEnum): DRAFT='draft'; OPEN='open'; CLOSED='closed'; CANCELLED='cancelled'
 class AttendanceStatus(StrEnum): PRESENT='present'; LATE='late'; ABSENT='absent'; JUSTIFIED='justified'
 class AttendanceReview(StrEnum): CLEAR='clear'; NEEDS_REVIEW='needs_review'; CONFIRMED='confirmed'; REJECTED='rejected'
@@ -10,6 +11,21 @@ class AnnouncementState(StrEnum): DRAFT='draft'; SCHEDULED='scheduled'; PUBLISHE
 class AbsenceRequestState(StrEnum): PENDING='pending'; APPROVED='approved'; REJECTED='rejected'; WITHDRAWN='withdrawn'
 class CalendarEventKind(StrEnum): SESSION='session'; EXAM='exam'; DEADLINE='deadline'; EVENT='event'; CHANGE='change'
 class CalendarEventState(StrEnum): SCHEDULED='scheduled'; CANCELLED='cancelled'; COMPLETED='completed'
+# Attendance scan scoring: each failed proof adds risk, capped at the maximum.
+RISK_DEVICE_BINDING=70; RISK_LEGACY_NETWORK_PROOF=20; RISK_PROXIMITY=80; RISK_LOCATION_MISSING=50; RISK_LOCATION_ACCURACY=25; RISK_OUTSIDE_RADIUS=70
+RISK_MAXIMUM=100; RISK_REVIEW_THRESHOLD=40
+LATE_AFTER=timedelta(minutes=10)
+EARTH_RADIUS_METERS=6371000
+def distance_meters(latitude,longitude,other_latitude,other_longitude):
+ """Great-circle distance (haversine)."""
+ dlat=radians(latitude-other_latitude);dlon=radians(longitude-other_longitude)
+ aa=sin(dlat/2)**2+cos(radians(other_latitude))*cos(radians(latitude))*sin(dlon/2)**2
+ return 2*EARTH_RADIUS_METERS*asin(sqrt(aa))
+@dataclass(frozen=True,slots=True)
+class ScanAssessment:
+ risk_score:int; evidence:tuple[str,...]
+ @property
+ def review(self):return AttendanceReview.NEEDS_REVIEW if self.risk_score>=RISK_REVIEW_THRESHOLD else AttendanceReview.CLEAR
 @dataclass(frozen=True,slots=True)
 class AttendancePolicy:
  id:str; institution_id:str; qr_ttl_seconds:int; require_device_binding:bool; require_location:bool; location_latitude:float|None; location_longitude:float|None; radius_meters:int; max_accuracy_meters:int; require_network_proof:bool; proximity_mode:ProximityMode; proximity_ttl_seconds:int; row_version:int; updated_at:datetime
@@ -18,6 +34,22 @@ class AttendancePolicy:
  def configure(previous,new_id,institution_id,*,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,proximity_mode,proximity_ttl_seconds,now):
   if not 5<=qr_ttl_seconds<=60 or not 5<=proximity_ttl_seconds<=30 or not 10<=radius_meters<=1000 or not 5<=max_accuracy_meters<=500 or (require_location and (location_latitude is None or location_longitude is None)):raise ValueError('attendance_policy_invalid')
   return AttendancePolicy(previous.id if previous else new_id,institution_id,qr_ttl_seconds,require_device_binding,require_location,location_latitude,location_longitude,radius_meters,max_accuracy_meters,require_network_proof,ProximityMode(proximity_mode),proximity_ttl_seconds,(previous.row_version+1 if previous else 1),now)
+ def assess_scan(self,*,device_id,bound_device,proximity_verified,latitude,longitude,accuracy_m):
+  """A doubtful scan is still recorded, for a person to review. `bound_device` and
+  `proximity_verified` are only asked when the policy requires that proof."""
+  risk=0;ev=[]
+  if self.require_device_binding:
+   bound=bound_device()
+   if not bound or bound!=device_id:risk+=RISK_DEVICE_BINDING;ev.append('device_binding_failed')
+  if self.require_network_proof:risk+=RISK_LEGACY_NETWORK_PROOF;ev.append('legacy_network_proof_untrusted')
+  if self.proximity_mode==ProximityMode.SIGNED_BEACON and not proximity_verified():risk+=RISK_PROXIMITY;ev.append('signed_proximity_failed')
+  if self.require_location:
+   if None in (latitude,longitude,accuracy_m,self.location_latitude,self.location_longitude):risk+=RISK_LOCATION_MISSING;ev.append('location_missing')
+   else:
+    if accuracy_m>self.max_accuracy_meters:risk+=RISK_LOCATION_ACCURACY;ev.append('location_accuracy_low')
+    dist=distance_meters(latitude,longitude,self.location_latitude,self.location_longitude)
+    if dist>self.radius_meters:risk+=RISK_OUTSIDE_RADIUS;ev.append(f'outside_radius:{int(dist)}m')
+  return ScanAssessment(min(RISK_MAXIMUM,risk),tuple(ev))
  def ensure_proximity_enabled(self):
   if self.proximity_mode!=ProximityMode.SIGNED_BEACON:raise ValueError('attendance_proximity_not_enabled')
 @dataclass(frozen=True,slots=True)
@@ -43,6 +75,9 @@ class AttendanceSession:
   return replace(self,state=AttendanceSessionState.CLOSED,row_version=self.row_version+1,updated_at=now)
  def ensure_open(self):
   if self.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
+ def arrival_status(self,now):
+  """Late from ten minutes after the roll call opened."""
+  return AttendanceStatus.LATE if now>self.opens_at+LATE_AFTER else AttendanceStatus.PRESENT
  def accepts_qr(self,epoch,clock):
   """A code is honoured only while the session is open, for its current epoch and window."""
   return self.state==AttendanceSessionState.OPEN and epoch==self.qr_epoch and self.opens_at<=clock()<=self.closes_at

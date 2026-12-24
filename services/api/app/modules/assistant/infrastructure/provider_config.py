@@ -59,8 +59,7 @@ def load_external_ai_providers(env: Mapping[str, str] | None = None):
                 cost = int(model_spec.get("cost_units", 1))
                 context = int(model_spec.get("max_context_tokens", 8000))
                 capabilities = frozenset(str(x) for x in (model_spec.get("capabilities") or ["chat"]))
-                if quality < 1 or cost < 1 or context < 2000:
-                    raise RuntimeError("invalid_ai_model_limits")
+                ModelProfile.ensure_usable_limits(quality, cost, context)
                 key = (name, model)
                 if key in providers:
                     raise RuntimeError("duplicate_ai_provider_model")

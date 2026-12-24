@@ -39,6 +39,11 @@ class SourceChunk:
         if not self.text.strip():
             raise ValueError("empty_source_chunk")
 
+    def ensure_shareable(self) -> None:
+        """Shared knowledge is always scoped to one course."""
+        if not self.course_id:
+            raise ValueError("shared_knowledge_requires_course_id")
+
 
 @dataclass(frozen=True, slots=True)
 class Citation:
@@ -61,6 +66,11 @@ class ModelProfile:
 
     def supports(self, capability: str) -> bool:
         return capability in self.capabilities
+
+    @staticmethod
+    def ensure_usable_limits(quality_tier: int, cost_units: int, max_context_tokens: int) -> None:
+        if quality_tier < 1 or cost_units < 1 or max_context_tokens < 2000:
+            raise RuntimeError("invalid_ai_model_limits")
 
 
 @dataclass(frozen=True, slots=True)

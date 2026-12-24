@@ -11,6 +11,11 @@ class OfficialDocument:
 class OfficialDocumentEvent:
  id:str; institution_id:str; document_id:str; actor_id:str; event_type:str; reason:str|None; created_at:datetime
 
+ @staticmethod
+ def superseded(id,institution_id,document_id,actor_id,reason,now):
+  """Trace left on the original when a corrected document replaces it."""
+  return OfficialDocumentEvent(id,institution_id,document_id,actor_id,'superseded',reason,now)
+
 class TemplateState(StrEnum): DRAFT='draft'; PUBLISHED='published'; RETIRED='retired'
 @dataclass(frozen=True)
 class OfficialDocumentTemplate:

@@ -19,6 +19,7 @@ from app.modules.commerce.domain.model import (
     Receipt,
     SubscriptionGrant,
     WebhookEvent,
+    reversal_already_settled,
 )
 
 
@@ -164,20 +165,12 @@ class InMemoryCommerceSettlement:
     def _recalculate_entitlement(self, account_id: str, now) -> None:
         ent = self.entitlements.get(account_id)
         active = [g for g in self.grants.list_for_account(account_id) if g.reversed_at is None]
-        if not active:
-            ent.premium_until = None
-            ent.source_payment_id = None
-            ent.state = EntitlementState.FREE
-            ent.updated_at = now
-            self.entitlements.save(ent)
-            return
         # Grants are created sequentially. Reversal removes only the reversed grant;
         # the entitlement falls back to the latest remaining grant end.
-        latest = max(active, key=lambda g: g.ends_at)
-        ent.premium_until = latest.ends_at
-        ent.source_payment_id = latest.payment_id
-        ent.state = EntitlementState.PREMIUM if latest.ends_at > now else EntitlementState.EXPIRED
-        ent.updated_at = now
+        latest = max(active, key=lambda g: g.ends_at, default=None)
+        ent.follow_latest_grant(
+            payment_id=latest.payment_id if latest else None,
+            ends_at=latest.ends_at if latest else None, now=now)
         self.entitlements.save(ent)
 
     def apply_success(self, *, payment, plan, receipt, event, now) -> bool:
@@ -192,17 +185,9 @@ class InMemoryCommerceSettlement:
             existing = self.grants.get_by_payment(payment.id)
             if existing is None:
                 ent = self.entitlements.get(payment.account_id)
-                anchor = ent.premium_until if ent.premium_until and ent.premium_until > now else now
-                from datetime import timedelta
-                grant = SubscriptionGrant(
-                    id=f"grant-{payment.id}",
-                    payment_id=payment.id,
-                    account_id=payment.account_id,
-                    duration_days=plan.duration_days,
-                    granted_at=now,
-                    starts_at=anchor,
-                    ends_at=anchor + timedelta(days=plan.duration_days),
-                )
+                grant = SubscriptionGrant.for_payment(
+                    payment_id=payment.id, account_id=payment.account_id,
+                    duration_days=plan.duration_days, current_until=ent.premium_until, now=now)
                 self.grants.save(grant)
             wallet.set_cycle_allowance(plan.included_ai_credits, now)
             self._recalculate_entitlement(payment.account_id, now)
@@ -216,11 +201,9 @@ class InMemoryCommerceSettlement:
 
     def apply_reversal(self, *, payment, event, now) -> bool:
         current = self.payments.get(payment.id)
-        if current and current.state == PaymentState.REVERSED:
+        if current and reversal_already_settled(current.state):
             self.inbox.mark_seen(event)
             return False
-        if current and current.state != PaymentState.SUCCEEDED:
-            raise ValueError("only succeeded payment can be reversed")
         payment.state = PaymentState.REVERSED
         payment.updated_at = now
         grant = self.grants.get_by_payment(payment.id)
@@ -243,39 +226,28 @@ class InMemoryCommerceSettlement:
         return wallet.balance
 
     def reserve_ai_credits(self, *, account_id: str, credits: int, now, ttl_seconds: int = 120):
-        from datetime import timedelta
-        from uuid import uuid4
         wallet = self.wallets.get(account_id)
-        if wallet.balance < credits:
-            raise ValueError("insufficient_ai_credits")
-        included = min(wallet.included_balance, credits)
-        purchased = credits - included
-        wallet.included_balance -= included
-        wallet.purchased_balance -= purchased
-        wallet.updated_at = now
+        AiWallet.ensure_can_spend(wallet, credits)
+        split = wallet.reserve(credits, now)
         self.wallets.save(wallet)
-        r = AiCreditReservation(id=str(uuid4()),account_id=account_id,credits=credits,included_credits=included,purchased_credits=purchased,state=AiReservationState.RESERVED,created_at=now,expires_at=now+timedelta(seconds=ttl_seconds),updated_at=now)
+        r = AiCreditReservation.hold(id=str(uuid4()), account_id=account_id, credits=credits, split=split, now=now, ttl_seconds=ttl_seconds)
         self.ai_reservations[r.id] = r
         return r
 
     def commit_ai_reservation(self, *, reservation_id: str, now) -> int:
         r = self.ai_reservations.get(reservation_id)
-        if not r or r.state != AiReservationState.RESERVED:
-            raise ValueError("invalid_ai_reservation")
+        AiCreditReservation.ensure_open(r)
         r.state = AiReservationState.COMMITTED; r.updated_at = now
         wallet = self.wallets.get(r.account_id)
-        wallet.lifetime_spent += r.credits; wallet.updated_at = now
+        wallet.record_spent(r.credits, now)
         self.wallets.save(wallet)
         return wallet.balance
 
     def release_ai_reservation(self, *, reservation_id: str, now) -> int:
         r = self.ai_reservations.get(reservation_id)
-        if not r or r.state != AiReservationState.RESERVED:
-            raise ValueError("invalid_ai_reservation")
+        AiCreditReservation.ensure_open(r)
         r.state = AiReservationState.RELEASED; r.updated_at = now
         wallet = self.wallets.get(r.account_id)
-        wallet.included_balance += r.included_credits
-        wallet.purchased_balance += r.purchased_credits
-        wallet.updated_at = now
+        wallet.release(r.included_credits, r.purchased_credits, now)
         self.wallets.save(wallet)
         return wallet.balance

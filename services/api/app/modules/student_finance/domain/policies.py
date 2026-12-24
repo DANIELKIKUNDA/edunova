@@ -16,22 +16,45 @@ def totals_by_currency(ledger):
     return debits, credits, balances
 
 
-def allocate_oldest_first(charges, amount_minor, currency):
-    """Spreads a credit over the unpaid charges, earliest due date first."""
-    unpaid = sorted(
+def _unpaid_by_due_date(charges, currency):
+    """Financial due date decides which installment is settled first, never the identifier."""
+    return sorted(
         (c for c in charges if c.currency == currency
          and c.state in {ChargeState.OPEN, ChargeState.PARTIAL} and c.amount_minor > c.paid_minor),
         key=lambda c: (c.due_on is None, c.due_on or date.max, c.created_at, c.id),
     )
-    if amount_minor > sum(c.amount_minor - c.paid_minor for c in unpaid):
-        raise ValueError("finance_credit_exceeds_balance")
+
+
+def _spread(charges, amount_minor):
+    """(allocations, what could not be placed)."""
     allocations, remaining = [], amount_minor
-    for charge in unpaid:
+    for charge in charges:
         if remaining <= 0:
             break
         part = min(remaining, charge.amount_minor - charge.paid_minor)
         allocations.append((charge, part))
         remaining -= part
+    return allocations, remaining
+
+
+def allocate_oldest_first(charges, amount_minor, currency):
+    """Spreads a credit over the unpaid charges, earliest due date first."""
+    unpaid = _unpaid_by_due_date(charges, currency)
+    if amount_minor > sum(c.amount_minor - c.paid_minor for c in unpaid):
+        raise ValueError("finance_credit_exceeds_balance")
+    return _spread(unpaid, amount_minor)[0]
+
+
+def allocate_payment_by_due_date(charges, amount_minor, currency):
+    """Spreads a posted payment, earliest due date first; every unit must find a charge."""
+    unpaid = _unpaid_by_due_date(charges, currency)
+    if not unpaid:
+        raise ValueError("finance_no_open_charges")
+    if amount_minor > sum(c.amount_minor - c.paid_minor for c in unpaid):
+        raise ValueError("finance_overpayment_requires_explicit_credit_policy")
+    allocations, remaining = _spread(unpaid, amount_minor)
+    if remaining:
+        raise ValueError("finance_allocation_incomplete")
     return allocations
 
 
@@ -78,14 +101,7 @@ def allocate_payment(charges, amount_minor, currency):
     outstanding = sum(c.amount_minor - c.paid_minor for c in open_charges)
     if amount_minor > outstanding:
         raise ValueError("finance_overpayment_requires_explicit_credit_policy")
-    allocations, remaining = [], amount_minor
-    for charge in open_charges:
-        if remaining <= 0:
-            break
-        part = min(remaining, charge.amount_minor - charge.paid_minor)
-        allocations.append((charge, part))
-        remaining -= part
-    return allocations
+    return _spread(open_charges, amount_minor)[0]
 
 
 def ensure_credit_request(kind, amount_minor, note):

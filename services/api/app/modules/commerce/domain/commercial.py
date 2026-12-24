@@ -1,12 +1,18 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 class LicenseState(StrEnum): ACTIVE='active'; GRACE='grace'; SUSPENDED='suspended'; EXPIRED='expired'; CANCELED='canceled'
 class LedgerKind(StrEnum): PAYMENT='payment'; REFUND='refund'; LICENSE='license'; PARTNER_SHARE='partner_share'; SETTLEMENT='settlement'; ADJUSTMENT='adjustment'
 class PartnerState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'
 class SettlementState(StrEnum): CALCULATED='calculated'; CLOSED='closed'; PAID='paid'; VOID='void'
+
+def renewal_period(*, now:datetime, previous_ends_at:datetime|None, duration_days:int, grace_days:int):
+    """(start, end, grace_until). The paid period is extended, never the grace window."""
+    start = max(now, previous_ends_at) if previous_ends_at is not None else now
+    end = start + timedelta(days=duration_days)
+    return start, end, end + timedelta(days=grace_days)
 
 @dataclass(frozen=True, slots=True)
 class CampusLicense:
@@ -38,6 +44,22 @@ class CampusLicense:
             or plan_code != plan_code.strip() or len(plan_code) > 128
             or any(ord(c) < 32 or ord(c) == 127 for c in plan_code)):
             raise ValueError('invalid_plan_code')
+    @staticmethod
+    def ensure_renewable_terms(seats, price_cdf) -> None:
+        if seats < 1 or price_cdf < 0: raise ValueError('invalid_campus_license')
+    @staticmethod
+    def ensure_same_renewal(existing, *, institution_id, plan_code, seats, price_cdf, duration_days, grace_days) -> None:
+        """A renewal reference never stands for different terms."""
+        if (existing.institution_id != institution_id or existing.plan_code != plan_code
+            or existing.seats != seats or existing.price_cdf != price_cdf
+            or existing.ends_at - existing.starts_at != timedelta(days=duration_days)
+            or existing.grace_until - existing.ends_at != timedelta(days=grace_days)):
+            raise ValueError('renewal_reference_conflict')
+    @staticmethod
+    def ensure_extendable(previous) -> None:
+        """Suspended or canceled rights are never extended without a separate governance decision."""
+        if previous and previous.state in {LicenseState.SUSPENDED, LicenseState.CANCELED}:
+            raise ValueError('license_suspended_or_canceled')
     def effective_state(self, now:datetime) -> LicenseState:
         if self.state in {LicenseState.SUSPENDED,LicenseState.CANCELED}: return self.state
         if now < self.starts_at:return LicenseState.EXPIRED
@@ -70,6 +92,12 @@ class PartnerSettlement:
     id:str; partner_id:str; period_start:datetime; period_end:datetime; gross_cdf:int; partner_cdf:int; platform_cdf:int; status:str; created_at:datetime
     def __post_init__(self):
         self.ensure_period(self.period_start, self.period_end)
+    @staticmethod
+    def transition_needed(current_status, from_states, to_state) -> bool:
+        """False when already there; any other origin than the allowed ones is refused."""
+        if current_status == to_state: return False
+        if current_status not in from_states: raise ValueError('invalid_settlement_transition')
+        return True
     @staticmethod
     def ensure_period(period_start, period_end) -> None:
         if period_end <= period_start: raise ValueError('invalid_settlement_period')

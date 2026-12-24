@@ -101,6 +101,12 @@ class UploadSession:
                    total_chunks, expected_sha256.lower() if expected_sha256 else None, now,
                    now + timedelta(hours=24))
 
+    @staticmethod
+    def ensure_same_chunk(recorded_digest, digest):
+        """A chunk index is replayed only with the same content."""
+        if recorded_digest != digest:
+            raise ValueError('application_upload_chunk_conflict')
+
     def ensure_not_completed(self):
         if self.completed_at:
             raise ValueError('application_upload_completed')

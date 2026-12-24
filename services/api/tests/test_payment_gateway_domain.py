@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.modules.payment_gateway.domain.model import PaymentIntent, PaymentStatus
-from app.modules.payment_gateway.domain.policies import callback_already_settled
+from app.modules.payment_gateway.domain.policies import callback_already_settled, ensure_same_event
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -25,3 +25,18 @@ def test_a_cancelled_intent_stays_final():
     assert not cancelled.is_due_for_expiry(NOW + timedelta(hours=1))
     assert intent().is_due_for_expiry(NOW + timedelta(minutes=30))
     assert cancelled.status == PaymentStatus.CANCELLED
+
+
+def test_a_final_status_is_not_overwritten():
+    cancelled = intent().cancelled('erreur', NOW)
+    cancelled.ensure_can_become(PaymentStatus.CANCELLED)
+    with pytest.raises(ValueError, match='payment_terminal_status_conflict'):
+        cancelled.ensure_can_become(PaymentStatus.EXPIRED)
+
+
+def test_a_provider_event_is_replayed_only_identically():
+    from types import SimpleNamespace
+    recorded = SimpleNamespace(payment_intent_id='a', payload_sha256='d')
+    ensure_same_event(recorded, 'a', 'd')
+    with pytest.raises(PermissionError, match='payment_provider_event_replay_conflict'):
+        ensure_same_event(recorded, 'a', 'other')

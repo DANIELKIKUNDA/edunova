@@ -2,6 +2,7 @@ from sqlalchemy import String,Integer,DateTime,Boolean,UniqueConstraint,select,f
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.payment_gateway.domain.model import *
+from app.modules.payment_gateway.domain.policies import callback_already_settled,ensure_event_processed,ensure_same_event
 class PaymentIntentRow(Base):
  __tablename__='payment_gateway_intents';__table_args__=(UniqueConstraint('institution_id','idempotency_key',name='uq_gateway_idempotency'),UniqueConstraint('merchant_reference',name='uq_gateway_merchant_ref'),UniqueConstraint('provider','provider_reference',name='uq_gateway_provider_ref'))
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);student_id:Mapped[str]=mapped_column(String(64),index=True);amount_minor:Mapped[int]=mapped_column(Integer);currency:Mapped[str]=mapped_column(String(8));provider:Mapped[str]=mapped_column(String(32),index=True);payer_msisdn:Mapped[str]=mapped_column(String(32));idempotency_key:Mapped[str]=mapped_column(String(160));merchant_reference:Mapped[str]=mapped_column(String(120));provider_reference:Mapped[str|None]=mapped_column(String(160),nullable=True);status:Mapped[str]=mapped_column(String(20),index=True);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True));updated_at:Mapped[object]=mapped_column(DateTime(timezone=True));expires_at:Mapped[object]=mapped_column(DateTime(timezone=True));failure_code:Mapped[str|None]=mapped_column(String(100),nullable=True);receipt_id:Mapped[str|None]=mapped_column(String(64),nullable=True)
@@ -28,8 +29,7 @@ class SqlPaymentGatewayRepository:
    r=s.scalar(select(PaymentIntentRow).where(PaymentIntentRow.id==x.id).with_for_update());d=x.__dict__.copy();d['status']=x.status.value
    # Cancellation/expiry may have read PENDING before a callback settled. Check
    # again while holding the same row lock used by atomic callback settlement.
-   if r and r.status!=PaymentStatus.PENDING.value and r.status!=d['status']:
-    raise ValueError('payment_terminal_status_conflict')
+   if r:self._i(r).ensure_can_become(x.status)
    if not r:s.add(PaymentIntentRow(**d))
    else:
     for k,v in d.items():setattr(r,k,v)
@@ -47,7 +47,7 @@ class SqlPaymentGatewayRepository:
   with self.sf() as s:
    rs=s.scalars(select(PaymentAttemptRow).where(PaymentAttemptRow.payment_intent_id==intent_id).order_by(PaymentAttemptRow.attempt_no)).all();return tuple(PaymentAttempt(r.id,r.payment_intent_id,r.provider,r.kind,r.attempt_no,r.outcome,r.detail,r.created_at) for r in rs)
  def next_attempt_no(self,intent_id):
-  with self.sf() as s:return int(s.scalar(select(func.count()).select_from(PaymentAttemptRow).where(PaymentAttemptRow.payment_intent_id==intent_id)) or 0)+1
+  with self.sf() as s:return PaymentAttempt.number_after(s.scalar(select(func.count()).select_from(PaymentAttemptRow).where(PaymentAttemptRow.payment_intent_id==intent_id)))
  def add_reconciliation(self,x):
   with self.sf() as s:s.add(ReconciliationRecordRow(**x.__dict__));s.commit()
  def reconciliations(self,intent_id):
@@ -86,18 +86,11 @@ def _settle_callback_atomic(self, provider, event_id, intent_id, status,
                 )
             )
             if previous:
-                if (previous.payment_intent_id != intent_id
-                        or previous.payload_sha256 != payload_digest):
-                    raise PermissionError("payment_provider_event_replay_conflict")
-                if not previous.processed:
-                    raise ValueError("payment_provider_event_unprocessed")
+                ensure_same_event(previous, intent_id, payload_digest)
+                ensure_event_processed(previous)
                 return self._i(intent)
-            if intent.status == PaymentStatus.SUCCEEDED.value:
-                if status != "succeeded":
-                    raise ValueError("payment_terminal_status_conflict")
+            if callback_already_settled(intent, status):
                 return self._i(intent)
-            if intent.status != PaymentStatus.PENDING.value:
-                raise ValueError("payment_terminal_status_conflict")
 
             s.add(ProviderEventRow(
                 id=uuid4().hex, provider=provider,
@@ -107,11 +100,11 @@ def _settle_callback_atomic(self, provider, event_id, intent_id, status,
                 status=status, payload_sha256=payload_digest,
                 received_at=now, processed=True,
             ))
-            attempt_no = int(s.scalar(
+            attempt_no = PaymentAttempt.number_after(s.scalar(
                 select(func.count()).select_from(PaymentAttemptRow).where(
                     PaymentAttemptRow.payment_intent_id == intent_id
                 )
-            ) or 0) + 1
+            ))
             s.add(PaymentAttemptRow(
                 id=uuid4().hex, payment_intent_id=intent_id,
                 provider=provider, kind="callback",
@@ -120,23 +113,23 @@ def _settle_callback_atomic(self, provider, event_id, intent_id, status,
             ))
             if status == "succeeded":
                 receipt_id = uuid4().hex
-                reference = provider_reference or intent.merchant_reference
-                receipt = FinanceReceipt(
+                receipt = FinanceReceipt.issue(
                     receipt_id, intent.institution_id, intent.student_id,
-                    "RCT-" + receipt_id[:12].upper(),
                     intent.amount_minor, intent.currency, "mobile_money",
-                    reference, "provider:" + provider, now, False,
+                    self._i(intent).finance_reference(provider_reference),
+                    "provider:" + provider, now,
                 )
                 posted = finance_repo.post_payment_atomic(
                     receipt, "provider:" + provider, session=s
                 )
-                intent.status = PaymentStatus.SUCCEEDED.value
-                intent.receipt_id = posted.id
+                settled = self._i(intent).succeeded(provider_reference, posted.id, now)
             else:
-                intent.status = PaymentStatus.FAILED.value
-                intent.failure_code = failure_code or "provider_failed"
-            intent.provider_reference = provider_reference
-            intent.updated_at = now
+                settled = self._i(intent).failed(provider_reference, failure_code, now)
+            intent.status = settled.status.value
+            intent.receipt_id = settled.receipt_id
+            intent.failure_code = settled.failure_code
+            intent.provider_reference = settled.provider_reference
+            intent.updated_at = settled.updated_at
             s.flush()
             result = self._i(intent)
     return result

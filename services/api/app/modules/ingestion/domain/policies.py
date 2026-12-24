@@ -1,7 +1,7 @@
 """Ingestion rules that span several objects, or an object that may be missing."""
 from __future__ import annotations
 
-from .model import DocumentState, IngestionDocument, IngestionJob, JobState
+from .model import BatchDefaults, DocumentState, IngestionDocument, IngestionJob, JobState
 
 MAX_BUNDLE_PAGES = 100
 
@@ -30,3 +30,19 @@ def ensure_leased_by(job: IngestionJob | None, worker_id: str) -> None:
 def ensure_dead_letter(job: IngestionJob | None) -> None:
     if not job or job.state != JobState.DEAD_LETTER:
         raise ValueError("dead_letter_job_required")
+
+
+def ensure_same_source_context(defaults: BatchDefaults, existing: tuple) -> None:
+    """A source already in the Studio cannot be re-ingested under another academic or rights context.
+
+    `existing` lists the same fields as they are recorded on the editorial item.
+    """
+    expected = (defaults.content_kind, defaults.faculty_domain, defaults.program, defaults.level,
+                defaults.semester, defaults.risk, defaults.rights_status)
+    if existing != expected:
+        raise ValueError("duplicate_source_context_mismatch")
+
+
+def source_ocr_confidence(quality) -> float | None:
+    """An OCR confidence is only recorded for a source that actually went through OCR."""
+    return quality.mean_ocr_confidence if (quality.pages_ocr or quality.pages_hybrid) else None

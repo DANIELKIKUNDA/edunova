@@ -21,7 +21,13 @@ class PaymentIntent:
  def succeeded(self,provider_reference,receipt_id,now):
   return replace(self,status=PaymentStatus.SUCCEEDED,provider_reference=provider_reference,receipt_id=receipt_id,updated_at=now)
  def failed(self,provider_reference,failure_code,now):
-  return replace(self,status=PaymentStatus.FAILED,provider_reference=provider_reference,failure_code=failure_code,updated_at=now)
+  return replace(self,status=PaymentStatus.FAILED,provider_reference=provider_reference,failure_code=failure_code or 'provider_failed',updated_at=now)
+ def ensure_can_become(self,status):
+  """A final state is never overwritten by a different one."""
+  if self.status!=PaymentStatus.PENDING and self.status!=status:raise ValueError('payment_terminal_status_conflict')
+ def finance_reference(self,provider_reference):
+  """The finance receipt is keyed on the provider reference, else on ours."""
+  return provider_reference or self.merchant_reference
  def is_due_for_expiry(self,now):
   expires=self.expires_at if self.expires_at.tzinfo else self.expires_at.replace(tzinfo=UTC)
   return self.status==PaymentStatus.PENDING and now>=expires
@@ -41,6 +47,10 @@ class ProviderEvent:
 @dataclass(frozen=True)
 class PaymentAttempt:
  id:str;payment_intent_id:str;provider:str;kind:str;attempt_no:int;outcome:str;detail:str|None;created_at:datetime
+
+ @staticmethod
+ def number_after(recorded):
+  return int(recorded or 0)+1
 @dataclass(frozen=True)
 class ReconciliationRecord:
  id:str;payment_intent_id:str;provider:str;provider_reference:str|None;provider_status:str;local_status:str;matched:bool;note:str|None;checked_by:str;checked_at:datetime

@@ -3,6 +3,8 @@ from datetime import UTC
 from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, String, UniqueConstraint, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
+from app.modules.campus_services.domain.policies import (alumni_submission_state,
+    alumni_visibility_after_decision, ensure_not_self_verification)
 
 
 def iso(value):
@@ -98,17 +100,14 @@ class SqlCampusAlumniRepository:
                 if expected_version != 0:
                     raise ValueError('alumni_profile_concurrent_conflict')
                 row = AlumniProfileRow(id='alm_'+uuid4().hex, institution_id=institution,
-                    account_id=account, status='pending', verification_reference='',
-                    reviewed_by=None, row_version=1, created_at=now, updated_at=now, **data)
+                    account_id=account, row_version=1, created_at=now, updated_at=now,
+                    **alumni_submission_state(), **data)
                 session.add(row)
             else:
                 if row.row_version != expected_version:
                     raise ValueError('alumni_profile_concurrent_conflict')
-                for key, value in data.items():
+                for key, value in {**data, **alumni_submission_state()}.items():
                     setattr(row, key, value)
-                row.status = 'pending'
-                row.verification_reference = ''
-                row.reviewed_by = None
                 row.row_version += 1
                 row.updated_at = now
             session.flush()
@@ -121,14 +120,13 @@ class SqlCampusAlumniRepository:
                 AlumniProfileRow.institution_id == institution).with_for_update())
             if row is None:
                 raise ValueError('alumni_profile_not_found')
-            if row.account_id == actor:
-                raise PermissionError('alumni_self_verification_forbidden')
+            ensure_not_self_verification(row.account_id, actor)
             if row.status != 'pending' or row.row_version != version:
                 raise ValueError('alumni_profile_concurrent_conflict')
             row.status = status
             row.verification_reference = reference
             row.reviewed_by = actor
-            row.visible = row.visible and status == 'verified'
+            row.visible = alumni_visibility_after_decision(row.visible, status)
             row.row_version += 1
             row.updated_at = now
             session.flush()

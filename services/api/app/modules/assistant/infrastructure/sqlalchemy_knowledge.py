@@ -4,6 +4,7 @@ from sqlalchemy import Integer, String, Text, func, literal_column, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.assistant.domain.model import SourceChunk
+from app.modules.assistant.domain.policies import relevance_score
 from app.modules.document_engine.application.search import search_chunks
 from app.modules.document_engine.application.contracts import DocumentChunk
 from app.shared.infrastructure.database import Base
@@ -36,8 +37,7 @@ class SqlAlchemyKnowledgeRepository:
     def index_chunks(self, chunks: tuple[SourceChunk, ...]) -> None:
         with self.session_factory() as session:
             for c in chunks:
-                if not c.course_id:
-                    raise ValueError("shared_knowledge_requires_course_id")
+                c.ensure_shareable()
                 session.merge(
                     KnowledgeChunkRow(
                         chunk_id=c.chunk_id,
@@ -96,7 +96,7 @@ class SqlAlchemyKnowledgeRepository:
                 start_page=row.start_page,
                 end_page=row.end_page,
                 text=row.text_content,
-                score=min(1.0, max(0.01, float(rank or 0.0) / raw_max)),
+                score=relevance_score(float(rank or 0.0), raw_max),
                 source_fingerprint=row.source_fingerprint,
             )
             for row, rank in result
@@ -135,7 +135,7 @@ class SqlAlchemyKnowledgeRepository:
                     start_page=r.start_page,
                     end_page=r.end_page,
                     text=r.text_content,
-                    score=min(1.0, max(0.01, h.score / raw_max)),
+                    score=relevance_score(h.score, raw_max),
                     source_fingerprint=r.source_fingerprint,
                 )
             )

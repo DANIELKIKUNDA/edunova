@@ -186,10 +186,11 @@ class SqlAlchemyIngestionRepository:
                     IngestionJobRow.next_run_at<=now,
                 ).order_by(IngestionJobRow.priority.desc(),IngestionJobRow.created_at).limit(1))
                 if row is None:return None
+                claimed=self._job(row).claimed(worker_id,now,lease_seconds)
                 result=s.execute(update(IngestionJobRow).where(
                     IngestionJobRow.id==row.id,
                     IngestionJobRow.state.in_([JobState.PENDING.value,JobState.RETRY.value]),
-                ).values(state=JobState.LEASED.value,lease_owner=worker_id,lease_expires_at=now+timedelta(seconds=lease_seconds),heartbeat_at=now,started_at=row.started_at or now,attempt=row.attempt+1,updated_at=now))
+                ).values(state=claimed.state.value,lease_owner=claimed.lease_owner,lease_expires_at=claimed.lease_expires_at,heartbeat_at=claimed.heartbeat_at,started_at=claimed.started_at,attempt=claimed.attempt,updated_at=claimed.updated_at))
                 if result.rowcount==1:
                     s.commit(); fresh=s.get(IngestionJobRow,row.id); return self._job(fresh)
                 s.rollback()
@@ -204,8 +205,9 @@ class SqlAlchemyIngestionRepository:
             rows=s.scalars(select(IngestionJobRow).where(IngestionJobRow.state==JobState.LEASED.value,IngestionJobRow.lease_expires_at<now)).all()
             count=0
             for row in rows:
-                row.state=JobState.RETRY.value if row.attempt < row.max_attempts else JobState.DEAD_LETTER.value
-                row.lease_owner=None; row.lease_expires_at=None; row.heartbeat_at=None; row.next_run_at=now; row.updated_at=now; row.last_error="worker_lease_expired"; count+=1
+                lost=self._job(row).lease_expired(now)
+                row.state=lost.state.value
+                row.lease_owner=lost.lease_owner; row.lease_expires_at=lost.lease_expires_at; row.heartbeat_at=lost.heartbeat_at; row.next_run_at=lost.next_run_at; row.updated_at=lost.updated_at; row.last_error=lost.last_error; count+=1
             s.commit(); return count
 
     def save_result(self,r:IngestionResult):

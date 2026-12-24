@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.modules.student_finance.domain.model import ChargeState, SponsorAgreement
-from app.modules.student_finance.domain.policies import allocate_payment, schedule_installments
+from app.modules.student_finance.domain.policies import allocate_payment, allocate_payment_by_due_date, schedule_installments
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -31,3 +31,15 @@ def test_a_sponsor_never_exceeds_its_ceiling():
                                      date(2026, 12, 31), "actor", NOW)
     with pytest.raises(ValueError, match="finance_sponsor_ceiling_exceeded"):
         sponsor.consume(80).ensure_can_cover(21, "note")
+
+
+def test_a_posted_payment_settles_the_earliest_due_date_first():
+    def dated(identifier, due):
+        return SimpleNamespace(currency="CDF", state=ChargeState.OPEN, amount_minor=100, paid_minor=0,
+                               due_on=due, created_at=NOW, id=identifier)
+    late, early = dated("a", date(2026, 3, 1)), dated("b", date(2026, 2, 1))
+    assert allocate_payment_by_due_date([late, early], 150, "CDF") == [(early, 100), (late, 50)]
+    with pytest.raises(ValueError, match="finance_no_open_charges"):
+        allocate_payment_by_due_date([], 1, "CDF")
+    with pytest.raises(ValueError, match="finance_allocation_incomplete"):
+        allocate_payment_by_due_date([late], -1, "CDF")

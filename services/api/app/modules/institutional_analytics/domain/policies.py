@@ -59,3 +59,9 @@ def ensure_comparable_periods(previous_period, current_period):
             or previous_period.kind != current_period.kind
             or previous_period.ends_on >= current_period.starts_on):
         raise ValueError('institutional_intelligence_incomparable_periods')
+
+
+def ensure_archive_proof(metric_contract_version, private_proof):
+    """From contract v4 an archive must carry the proof of the population it covers."""
+    if metric_contract_version >= 4 and not private_proof:
+        raise ValueError('institutional_analytics_v4_proof_required')
