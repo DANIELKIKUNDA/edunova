@@ -1,0 +1,104 @@
+name: EduNova Student Robot
+
+# A robot student uses the real Flutter Web app against the real API and
+# PostgreSQL: first launch, sign-up, onboarding, every main tab, sandbox
+# Mobile Money Premium and reopening the app. Screenshots and a step journal
+# are kept as evidence.
+
+on:
+  pull_request:
+    branches: [import/edunova-v0.57.12, main]
+    paths:
+      - "apps/mobile/**"
+      - "services/api/**"
+      - "tests/e2e/**"
+      - ".github/workflows/student-robot.yml"
+  push:
+    branches: [import/edunova-v0.57.12, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: student-robot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  student-robot:
+    name: Student robot on Flutter Web, API and PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16.10-alpine
+        env:
+          POSTGRES_USER: edunova
+          POSTGRES_PASSWORD: edunova_robot_ci
+          POSTGRES_DB: edunova_robot
+          TZ: UTC
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U edunova -d edunova_robot"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://edunova:edunova_robot_ci@127.0.0.1:5432/edunova_robot
+      EDUNOVA_ENV: test
+      JWT_SECRET: student-robot-ci-only-not-a-production-secret-xxxxxxxxxxxxxxxx
+      EDUNOVA_API_URL: http://127.0.0.1:8000
+      CORS_ORIGINS: http://127.0.0.1:8080
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: services/api/requirements.txt
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install and start the real backend
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
+          python -m pip install -r services/api/requirements.txt
+          (cd services/api && python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../../robot-api.log 2>&1 &)
+          for attempt in {1..60}; do
+            curl --fail --silent http://127.0.0.1:8000/health && break
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8000/health
+      - name: Build the student app for the web
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter build web --release --no-wasm-dry-run \
+            --dart-define=EDUNOVA_API_BASE_URL=http://127.0.0.1:8000
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --save-dev @playwright/test@1.56.1 http-server@14.1.1
+          google-chrome --version
+      - name: Run the student robot
+        run: |
+          mkdir -p robot-results
+          npx playwright test --config=tests/e2e/playwright.robot.config.js --reporter=line
+      - name: Show the end of the API log
+        if: failure()
+        run: tail -n 80 robot-api.log || true
+      - name: Upload screenshots, journal and API log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-robot-evidence
+          path: |
+            robot-results/
+            robot-api.log
+          if-no-files-found: warn
+          retention-days: 30

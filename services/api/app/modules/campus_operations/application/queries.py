@@ -1,0 +1,76 @@
+"""Read side of campus_operations: never writes."""
+from __future__ import annotations
+import base64,hashlib,hmac,json,math,os,time,uuid
+from dataclasses import replace
+from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
+from app.modules.campus_operations.application.ports import CampusAccess
+from app.modules.campus_operations.domain.model import *
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,teaches_course
+
+
+class CampusOperationsQueries:
+ def __init__(self,repo,campus:CampusAccess,teaching,now,audit=None,secret=None,proximity_secret=None,engagement=None,delivery=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.now=now;self.audit=audit;self.engagement=engagement;self.delivery=delivery;self.secret=(secret or os.getenv('ATTENDANCE_QR_SECRET') or 'development-attendance-secret-change-me').encode();self.proximity_secret=(proximity_secret or os.getenv('ATTENDANCE_PROXIMITY_SECRET') or 'development-proximity-secret-change-me').encode()
+ def notify(self,account,title,body,key,link='/campus'):
+  if not self.engagement:return False
+  now=self.now();return self.engagement.schedule(NotificationIntent(id=f'cn_{uuid.uuid4().hex}',account_id=account,dedupe_key=key,category=EngagementCategory.SYSTEM,channel=DeliveryChannel.PUSH,title=title,body=body,deep_link=link,fire_at=now,expires_at=now+CAMPUS_NOTICE_LIFETIME,priority=CAMPUS_NOTICE_PRIORITY))
+ def announcement_targets(self,i,x):
+  if x.offering_id:
+   off=self.teaching.offering(i,x.offering_id)
+   if not off:return ()
+   students=list(self.campus.cohort_student_ids(off.cohort_id))
+   teachers=[t.teacher_account_id for t in self.teaching.list_assignments(x.offering_id) if t.active]
+   return tuple(students if x.audience in {'students','offering'} else teachers if x.audience=='teachers' else students+teachers)
+  members=self.campus.active_members(i);return tuple(m.account_id for m in members if institution_audience_includes(x.audience,m.role))
+ def member(self,a,i):
+  m=self.campus.active_member(i,a)
+  if not m:raise PermissionError('campus_active_membership_required')
+  return m
+ def staff(self,a,i,offering):
+  m=self.member(a,i)
+  if can_administer(m.role):return m
+  ta=self.teaching.assignment(offering,a)
+  if not teaches_course(m.role,ta):raise PermissionError('attendance_teacher_required')
+  return m
+ def policy(self,i):return self.repo.policy(i) or AttendancePolicy.default(i,self.now())
+ def session(self,i,sid):
+  x=self.repo.attendance_session(i,sid)
+  if not x:raise ValueError('attendance_session_not_found')
+  return x
+ def qr_token(self,a,i,sid):
+  x=self.session(i,sid);self.staff(a,i,x.offering_id)
+  x.ensure_open()
+  p=self.policy(i);slot=int(self.now().timestamp())//p.qr_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'t':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
+ def verify(self,token,i,sid):
+  try:
+   data=base64.urlsafe_b64decode(token+'='*(-len(token)%4));raw,sig=data[:-32],data[-32:]
+   if not hmac.compare_digest(sig,hmac.new(self.secret,raw,hashlib.sha256).digest()):raise ValueError
+   p=json.loads(raw);pol=self.policy(i);slot=int(self.now().timestamp())//pol.qr_ttl_seconds
+   if p['i']!=i or p['s']!=sid or p['t'] not in {slot,slot-1}:raise ValueError
+   x=self.repo.attendance_session(i,sid)
+   if not x or not x.accepts_qr(p['e'],self.now):raise ValueError
+   return x,pol
+  except Exception:raise ValueError('attendance_qr_invalid_or_expired')
+ def proximity_token(self,a,i,sid):
+  x=self.session(i,sid);self.staff(a,i,x.offering_id)
+  x.ensure_open()
+  p=self.policy(i)
+  p.ensure_proximity_enabled()
+  slot=int(self.now().timestamp())//p.proximity_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'p':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.proximity_secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
+ def verify_proximity(self,token,i,sid,x,p):
+  if p.proximity_mode==ProximityMode.NONE:return True
+  if not token:return False
+  try:
+   data=base64.urlsafe_b64decode(token+'='*(-len(token)%4));raw,sig=data[:-32],data[-32:]
+   if not hmac.compare_digest(sig,hmac.new(self.proximity_secret,raw,hashlib.sha256).digest()):return False
+   q=json.loads(raw);slot=int(self.now().timestamp())//p.proximity_ttl_seconds
+   return q.get('i')==i and q.get('s')==sid and q.get('e')==x.qr_epoch and q.get('p') in {slot,slot-1}
+  except Exception:return False
+ def roster(self,a,i,sid):
+  x=self.session(i,sid);self.staff(a,i,x.offering_id);return self.repo.records(sid)
+ def absence_requests(self,a,i):
+  m=self.member(a,i);xs=self.repo.absences(i)
+  return tuple(x for x in xs if not is_student(m.role) or x.student_account_id==a)
+ def calendar(self,a,i):
+  m=self.member(a,i);xs=self.repo.events(i)
+  if not is_student(m.role):return xs
+  cohorts=self.campus.enrolled_cohort_ids(i,a);return tuple(x for x in xs if x.cohort_id is None or x.cohort_id in cohorts)

@@ -1,0 +1,23 @@
+"""Admission rules that involve more than one object."""
+from collections.abc import Callable
+
+
+def ensure_application_can_be_taken_in(application) -> None:
+    if application.state != "submitted":
+        raise ValueError("admission_application_not_submitted")
+
+
+def ensure_document_is_under_review(document) -> None:
+    """Only a document that belongs to the file and is still active can be judged."""
+    if document is None or document.state != "uploaded":
+        raise ValueError("admission_document_not_active")
+
+
+def ensure_campaign_has_room(campaign, admitted_count: Callable[[], int]) -> None:
+    if campaign and campaign.capacity is not None and admitted_count() >= campaign.capacity:
+        raise ValueError("admission_campaign_capacity_reached")
+
+
+# Who handles application files, and who may convene a committee to decide them.
+FILE_HANDLER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+DECIDER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
