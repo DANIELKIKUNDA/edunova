@@ -18,7 +18,7 @@ class ContentFactoryCommands:
     PIPELINE='content-factory-v1.1'; PROMPT='factory-governance-v2'
     AUTHORED_PIPELINE='content-factory-ai-v1'; AUTHORED_PROMPT='course-authoring-v1'
     DEFAULT_ASSETS=DEFAULT_ASSETS
-    def __init__(self,queries,unit_of_work,repo,ingestion_repo,ingestion_storage,now=lambda:datetime.now(UTC),audit=None,lease_seconds=DEFAULT_LEASE_SECONDS,max_attempts=DEFAULT_MAX_ATTEMPTS,writer=None): self.writer=writer; self.queries=queries; self.unit_of_work=unit_of_work; self.repo=repo; self.ingestion_repo=ingestion_repo; self.storage=ingestion_storage; self.now=now; self.audit=audit; self.lease_seconds=lease_seconds; self.max_attempts=max_attempts
+    def __init__(self,queries,unit_of_work,repo,ingestion_repo,ingestion_storage,now=lambda:datetime.now(UTC),audit=None,lease_seconds=DEFAULT_LEASE_SECONDS,max_attempts=DEFAULT_MAX_ATTEMPTS,writer=None,shelf=None): self.shelf=shelf; self.writer=writer; self.queries=queries; self.unit_of_work=unit_of_work; self.repo=repo; self.ingestion_repo=ingestion_repo; self.storage=ingestion_storage; self.now=now; self.audit=audit; self.lease_seconds=lease_seconds; self.max_attempts=max_attempts
     @transactional
     def create_run(self,actor_id,document_id,requested_assets=None):
         self.queries.member(actor_id,EditorialRole.EDITOR); result=self.ingestion_repo.get_result_for_document(document_id); doc=self.ingestion_repo.get_document(document_id)
@@ -61,6 +61,12 @@ class ContentFactoryCommands:
         self.queries.member(actor_id,EditorialRole.EDITOR); run=self.queries.run(run_id)
         if run.is_past_cancelling: return run
         before=run; run=run.cancelled(self.now()); self.repo.replace_run(run,expected=before); self._audit(actor_id,'content_factory.run.cancelled',run.id,{}); return run
+    @transactional
+    def release_to_students(self,actor_id,run_id):
+        """The publisher's explicit decision: nothing reaches students on its own."""
+        self.queries.member(actor_id,EditorialRole.PUBLISHER); run=self.queries.run(run_id); run.ensure_releasable()
+        out=self.shelf.publish(editorial_item_id=run.editorial_item_id,assets=self.repo.assets(run.id),published_by=actor_id,published_at=self.now())
+        self._audit(actor_id,'content_factory.run.released',run.id,out); return out
     def _quality(self,run,pages,assets):
         now=self.now(); ev=self.repo.evidence(run.id); kinds={a.kind.value for a in assets}; requested=set(json.loads(run.requested_assets_json)); coverage=has_complete_provenance(ev,assets)
         gates=[QualityGate(str(uuid4()),run.id,'source_text_present',GateSeverity.BLOCKING,bool(pages),'Source OCR/extracted text must exist.',now),QualityGate(str(uuid4()),run.id,'provenance_complete',GateSeverity.BLOCKING,coverage,'Every generated asset must have page-level evidence.',now),QualityGate(str(uuid4()),run.id,'requested_assets_covered',GateSeverity.WARNING,requested.issubset(kinds),'Requested pedagogical families should be generated when source permits.',now),QualityGate(str(uuid4()),run.id,'human_review_required',GateSeverity.INFO,True,'Output ends READY_FOR_REVIEW; publication is never automatic.',now)]

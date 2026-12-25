@@ -17,9 +17,11 @@ class PedagogyHubPage extends ConsumerWidget {
     final cards = ref.watch(dueFlashcardsProvider(courseId));
     final questions = ref.watch(courseQuestionsProvider(courseId));
     final errors = ref.watch(courseErrorsProvider(courseId));
+    final written = ref.watch(writtenQuestionsProvider(courseId));
+    final sync = ref.watch(studyPackSyncProvider(courseId));
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -39,6 +41,7 @@ class PedagogyHubPage extends ConsumerWidget {
               Tab(text: 'Résumé'),
               Tab(text: 'Flashcards'),
               Tab(text: 'Quiz'),
+              Tab(text: 'Questions écrites'),
               Tab(text: 'Mes erreurs'),
             ],
           ),
@@ -48,7 +51,14 @@ class PedagogyHubPage extends ConsumerWidget {
           icon: const Icon(Icons.psychology_alt_rounded),
           label: const Text('Assistant'),
         ),
-        body: TabBarView(children: [
+        body: Column(children: [
+          if (sync.isLoading) const LinearProgressIndicator(),
+          if (sync.hasError)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Mise à jour impossible : voici ce qui est déjà sur ton téléphone.'),
+            ),
+          Expanded(child: TabBarView(children: [
           _SummaryView(value: summaries, courseId: courseId),
           _CountView(
             icon: Icons.style_rounded,
@@ -66,7 +76,9 @@ class PedagogyHubPage extends ConsumerWidget {
             label: 'questions disponibles',
             onStart: () => context.push('/study/$courseId/quiz?title=${Uri.encodeComponent(title)}'),
           ),
+          _WrittenView(value: written),
           _ErrorsView(value: errors),
+          ])),
         ]),
       ),
     );
@@ -108,7 +120,7 @@ class _SummaryView extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(item.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
                 const SizedBox(height: 10),
-                Text(item.bodyMarkdown, maxLines: 8, overflow: TextOverflow.ellipsis),
+                Text(item.bodyMarkdown),
                 const SizedBox(height: 16),
                 Row(children: [
                   const Icon(Icons.verified_rounded, size: 18),
@@ -170,6 +182,34 @@ class _CountView<T> extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+class _WrittenView extends StatelessWidget {
+  const _WrittenView({required this.value});
+  final AsyncValue<List<StudyQuizQuestion>> value;
+
+  @override
+  Widget build(BuildContext context) => value.when(
+    loading: () => const Center(child: CircularProgressIndicator()),
+    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Questions indisponibles', body: e.toString()),
+    data: (items) {
+      if (items.isEmpty) {
+        return const _StateCard(icon: Icons.edit_note_rounded, title: 'Pas encore de questions écrites', body: 'Elles arriveront comme aux interrogations et aux examens.');
+      }
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: items.map((item) => Card(
+          child: ExpansionTile(
+            title: Text(item.prompt, style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${item.answerPayload['points']} points · touche pour voir la réponse'),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [Text(item.explanation)],
+          ),
+        )).toList(growable: false),
+      );
+    },
   );
 }
 

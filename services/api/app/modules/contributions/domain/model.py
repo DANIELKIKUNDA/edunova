@@ -4,7 +4,6 @@ It stays invisible to other students until the EduNova team has approved it.
 """
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -36,12 +35,6 @@ class PaperFile:
     def __post_init__(self) -> None:
         if self.size_bytes > MAX_PAPER_BYTES:
             raise ValueError("paper_too_large")
-
-
-def promotion_key(label: str) -> str:
-    """Students type their promotion by hand: "Médecine / Bac 1" is "medecine / bac1"."""
-    plain = unicodedata.normalize("NFKD", label)
-    return "".join(c for c in plain.casefold() if c.isalnum())
 
 
 def already_offered(existing: SharedPaper, account_id: str) -> SharedPaper:

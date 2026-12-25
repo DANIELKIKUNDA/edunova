@@ -4,9 +4,14 @@ import 'package:edunova/src/features/pedagogy/application/pedagogy_repository.da
 import 'package:edunova/src/features/pedagogy/domain/pedagogy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:edunova/src/features/pedagogy/domain/study_pack.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _RecordingRepository implements PedagogyRepository {
+  @override
+  Stream<List<StudyQuizQuestion>> watchWrittenQuestions(String courseId) => Stream.value(const []);
+  @override
+  Future<void> replaceStudyPack(String courseId, StudyPack pack) async {}
   final results = <bool>[];
   final answers = <String>[];
   final attempts = <int>[];

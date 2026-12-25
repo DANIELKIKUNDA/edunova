@@ -138,6 +138,7 @@ extension ContentFactoryStudioApi on EditorialApi{
   Future<List<dynamic>> factoryRuns()async=>(await _request('GET','/v1/content-factory/runs?limit=100')) as List<dynamic>;
   Future<Map<String,dynamic>> factoryRun(String id)async=>(await _request('GET','/v1/content-factory/runs/$id')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> createFactoryRun(String documentId,{List<String>? assets})async=>(await _request('POST','/v1/content-factory/runs',body:{'document_id':documentId,if(assets!=null)'requested_assets':assets})) as Map<String,dynamic>;
+  Future<Map<String,dynamic>> releaseFactoryRun(String id)async=>(await _request('POST','/v1/content-factory/runs/$id/release')) as Map<String,dynamic>;
   Future<Map<String,dynamic>> processFactoryRun(String id)async=>(await _request('POST','/v1/content-factory/runs/$id/process')) as Map<String,dynamic>;
 }
 

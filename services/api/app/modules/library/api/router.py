@@ -53,6 +53,15 @@ def course(course_id: str) -> dict:
     return _course(c)
 
 
+@router.get("/courses/{course_id}/study-pack")
+def study_pack(course_id: str, auth: AuthContext = Depends(current_auth)) -> dict:
+    """Summaries, cards and questions: open to every signed-in student."""
+    try:
+        return runtime.library_queries.study_pack(course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/courses/{course_id}/manifest")
 def manifest(course_id: str, authorization: str | None = Header(default=None)) -> dict:
     try:

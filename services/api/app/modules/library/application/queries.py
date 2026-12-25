@@ -30,6 +30,12 @@ class LibraryQueries:
         material = {"filters":[faculty_domain, program, level, semester, query], "count":count, "latest":latest}
         etag = '"' + hashlib.sha256(json.dumps(material, ensure_ascii=False, separators=(",",":"), sort_keys=True).encode()).hexdigest()[:32] + '"'
         return CatalogPage(courses=page_rows, next_cursor=next_cursor, etag=etag)
+    def study_pack(self, course_id: str) -> dict:
+        self.get_course(course_id)
+        pack = self.repository.get_study_pack(course_id)
+        if pack is None:
+            raise ValueError("library_study_pack_not_found")
+        return pack
     def get_course(self, course_id: str) -> LibraryCourse:
         course = self.repository.get_course(course_id)
         if course is None or not course.is_published:
