@@ -5,7 +5,8 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, Index, Integer, String, Text, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.modules.contributions.domain.model import PaperFile, PaperKind, PaperState, SharedPaper, promotion_key
+from app.shared.domain.labels import label_key
+from app.modules.contributions.domain.model import PaperFile, PaperKind, PaperState, SharedPaper
 from app.shared.infrastructure.database import Base
 
 LIVE = text("state <> 'rejected'")
@@ -45,7 +46,7 @@ def _utc(value: datetime | None) -> datetime | None:
 def _values(p: SharedPaper) -> dict:
     return dict(contributor_id=p.contributor_id, kind=p.kind.value, title=p.title, course_label=p.course_label,
                 program=p.program, level=p.level,
-                program_key=promotion_key(p.program), level_key=promotion_key(p.level), academic_year=p.academic_year, checksum=p.file.checksum,
+                program_key=label_key(p.program), level_key=label_key(p.level), academic_year=p.academic_year, checksum=p.file.checksum,
                 mime_type=p.file.mime_type, size_bytes=p.file.size_bytes, submitted_at=p.submitted_at,
                 state=p.state.value, reviewer_id=p.reviewer_id, review_note=p.review_note,
                 reviewed_at=p.reviewed_at, row_version=p.row_version)
@@ -88,8 +89,8 @@ class SqlAlchemyPaperRepository:
 
     def list(self, *, state=None, contributor_id=None, program=None, level=None, limit=50, offset=0):
         wanted = {SharedPaperRow.state: state.value if state else None, SharedPaperRow.contributor_id: contributor_id,
-                  SharedPaperRow.program_key: None if program is None else promotion_key(program),
-                  SharedPaperRow.level_key: None if level is None else promotion_key(level)}
+                  SharedPaperRow.program_key: None if program is None else label_key(program),
+                  SharedPaperRow.level_key: None if level is None else label_key(level)}
         statement = select(SharedPaperRow).where(*(column == value for column, value in wanted.items() if value is not None))
         with self.sessions() as s:
             rows = s.scalars(statement.order_by(SharedPaperRow.submitted_at.desc()).offset(offset).limit(limit))

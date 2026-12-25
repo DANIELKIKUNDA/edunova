@@ -52,6 +52,7 @@ from app.modules.ingestion.infrastructure.security import DisabledMalwareScanner
 from app.modules.ingestion.infrastructure.editorial_bridge import EditorialIngestionBridge
 from app.modules.content_factory.application.commands import ContentFactoryCommands
 from app.modules.content_factory.infrastructure.study_writer import ProviderStudyWriter
+from app.modules.content_factory.infrastructure.study_shelf import LibraryStudyShelf
 from app.modules.content_factory.application.queries import ContentFactoryQueries
 from app.modules.content_factory.infrastructure.sqlalchemy_repo import SqlAlchemyContentFactoryRepository
 from app.modules.publication.application.commands import PublicationCommands
@@ -577,6 +578,7 @@ class Runtime:
             now=_now, audit=self.audit,
             lease_seconds=int(os.getenv("CONTENT_FACTORY_LEASE_SECONDS", "3600" if study_writer else "300")),
             writer=study_writer,
+            shelf=LibraryStudyShelf(self.library_repository),
             max_attempts=int(os.getenv("CONTENT_FACTORY_MAX_ATTEMPTS", "3")),
         )
 

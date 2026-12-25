@@ -20,6 +20,8 @@ def wrap(fn):
 def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.create_run(auth.account_id,req.document_id,req.requested_assets)))
 @router.post('/runs/{run_id}/process')
 def process(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.process(auth.account_id,run_id)))
+@router.post('/runs/{run_id}/release')
+def release(run_id:str,auth:AuthContext=Depends(current_auth)):return wrap(lambda:runtime.content_factory_commands.release_to_students(auth.account_id,run_id))
 @router.post('/runs/{run_id}/cancel')
 def cancel(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.cancel(auth.account_id,run_id)))
 @router.get('/runs')

@@ -68,6 +68,8 @@ import '../../features/document_engine/infrastructure/drift_document_workspace_r
 import '../../features/pedagogy/application/local_flashcard_scheduler.dart';
 import '../../features/pedagogy/application/local_quiz_evaluator.dart';
 import '../../features/pedagogy/application/pedagogy_repository.dart';
+import '../../features/pedagogy/application/study_pack_gateway.dart';
+import '../../features/pedagogy/infrastructure/api_study_pack_gateway.dart';
 import '../../features/pedagogy/domain/pedagogy.dart';
 import '../../features/pedagogy/infrastructure/drift_pedagogy_repository.dart';
 import '../../features/sync/application/outbox_repository.dart';
@@ -147,6 +149,15 @@ final pedagogyRepositoryProvider = Provider<PedagogyRepository>((ref) {
   return DriftPedagogyRepository(ref.watch(appDatabaseProvider));
 });
 
+final studyPackGatewayProvider = Provider<StudyPackGateway>((ref) => ApiStudyPackGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
+/// Refreshes a course's material when it is opened; offline, what is stored stays.
+final studyPackSyncProvider = FutureProvider.autoDispose.family<void, String>((ref, courseId) async {
+  final pack = await ref.watch(studyPackGatewayProvider).fetch(courseId);
+  if (pack != null) await ref.watch(pedagogyRepositoryProvider).replaceStudyPack(courseId, pack);
+});
+final writtenQuestionsProvider = StreamProvider.family<List<StudyQuizQuestion>, String>((ref, courseId) {
+  return ref.watch(pedagogyRepositoryProvider).watchWrittenQuestions(courseId);
+});
 final flashcardSchedulerProvider = Provider<LocalFlashcardScheduler>((ref) => LocalFlashcardScheduler());
 final localQuizEvaluatorProvider = Provider<LocalQuizEvaluator>((ref) => const LocalQuizEvaluator());
 

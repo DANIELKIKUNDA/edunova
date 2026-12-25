@@ -50,6 +50,11 @@ class FactoryRun:
     def is_ready_for_review(self):
         return self.state==FactoryState.READY_FOR_REVIEW
 
+    def ensure_releasable(self):
+        """Students only ever receive material that finished its checks."""
+        if not self.is_ready_for_review: raise ValueError('factory_run_not_releasable')
+        if not self.editorial_item_id: raise ValueError('factory_run_without_course')
+
     @property
     def is_past_cancelling(self):
         return self.state in SETTLED_STATES

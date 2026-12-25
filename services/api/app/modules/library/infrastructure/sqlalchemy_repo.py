@@ -1,12 +1,29 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, Integer, String, Text, select, or_, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.library.domain.model import CourseVersion, LibraryCourse, LibraryResource, PublicationState, ResourceKind
+from app.shared.domain.labels import label_key
 from app.shared.infrastructure.database import Base
+
+# Catalog filters come from what a student typed during onboarding.
+_KEYS = ("faculty_domain", "program", "level", "semester")
+
+
+def _filtered(stmt, **filters):
+    for name in _KEYS:
+        value = filters.get(name)
+        if not value:
+            continue
+        column = getattr(LibraryCourseRow, f"{name}_key")
+        key = label_key(value)
+        # A course without a semester belongs to both.
+        stmt = stmt.where(column.in_((key, "")) if name == "semester" else column == key)
+    return stmt
 
 
 class LibraryCourseRow(Base):
@@ -23,6 +40,18 @@ class LibraryCourseRow(Base):
     premium_required: Mapped[bool] = mapped_column(Boolean, default=False)
     active_version_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    faculty_domain_key: Mapped[str] = mapped_column(String(120), default="", index=True)
+    program_key: Mapped[str] = mapped_column(String(160), default="", index=True)
+    level_key: Mapped[str] = mapped_column(String(80), default="", index=True)
+    semester_key: Mapped[str] = mapped_column(String(80), default="", index=True)
+
+
+class StudyPackRow(Base):
+    __tablename__ = "library_study_packs"
+    course_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload_json: Mapped[str] = mapped_column(Text)
+    published_by: Mapped[str] = mapped_column(String(64))
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CourseVersionRow(Base):
@@ -58,20 +87,14 @@ class SqlAlchemyLibraryRepository:
     def list_courses(self, *, faculty_domain=None, program=None, level=None, semester=None, limit=100):
         with self.session_factory() as session:
             stmt = select(LibraryCourseRow).order_by(LibraryCourseRow.faculty_domain, LibraryCourseRow.program, LibraryCourseRow.level, LibraryCourseRow.title).limit(max(1, min(limit, 500)))
-            if faculty_domain: stmt = stmt.where(LibraryCourseRow.faculty_domain == faculty_domain)
-            if program: stmt = stmt.where(LibraryCourseRow.program == program)
-            if level: stmt = stmt.where(LibraryCourseRow.level == level)
-            if semester: stmt = stmt.where(LibraryCourseRow.semester == semester)
+            stmt = _filtered(stmt, faculty_domain=faculty_domain, program=program, level=level, semester=semester)
             rows = session.scalars(stmt).all()
             return tuple(_course(r) for r in rows)
 
     def list_courses_page(self, *, faculty_domain=None, program=None, level=None, semester=None, query=None, offset=0, limit=100):
         with self.session_factory() as session:
             stmt = select(LibraryCourseRow).where(LibraryCourseRow.publication_state == PublicationState.PUBLISHED.value)
-            if faculty_domain: stmt = stmt.where(LibraryCourseRow.faculty_domain == faculty_domain)
-            if program: stmt = stmt.where(LibraryCourseRow.program == program)
-            if level: stmt = stmt.where(LibraryCourseRow.level == level)
-            if semester: stmt = stmt.where(LibraryCourseRow.semester == semester)
+            stmt = _filtered(stmt, faculty_domain=faculty_domain, program=program, level=level, semester=semester)
             if query and query.strip():
                 pattern = f"%{query.strip()}%"
                 stmt = stmt.where(or_(
@@ -87,10 +110,7 @@ class SqlAlchemyLibraryRepository:
     def catalog_revision(self, *, faculty_domain=None, program=None, level=None, semester=None, query=None):
         with self.session_factory() as session:
             stmt = select(func.count(LibraryCourseRow.id), func.max(LibraryCourseRow.updated_at)).where(LibraryCourseRow.publication_state == PublicationState.PUBLISHED.value)
-            if faculty_domain: stmt = stmt.where(LibraryCourseRow.faculty_domain == faculty_domain)
-            if program: stmt = stmt.where(LibraryCourseRow.program == program)
-            if level: stmt = stmt.where(LibraryCourseRow.level == level)
-            if semester: stmt = stmt.where(LibraryCourseRow.semester == semester)
+            stmt = _filtered(stmt, faculty_domain=faculty_domain, program=program, level=level, semester=semester)
             if query and query.strip():
                 pattern=f"%{query.strip()}%"
                 stmt=stmt.where(or_(LibraryCourseRow.title.ilike(pattern),LibraryCourseRow.description.ilike(pattern),LibraryCourseRow.program.ilike(pattern),LibraryCourseRow.faculty_domain.ilike(pattern)))
@@ -129,7 +149,17 @@ class SqlAlchemyLibraryRepository:
 
     def save_course(self, c: LibraryCourse) -> None:
         with self.session_factory() as session:
-            session.merge(LibraryCourseRow(id=c.id, faculty_domain=c.faculty_domain, program=c.program, level=c.level, semester=c.semester, title=c.title, slug=c.slug, description=c.description, publication_state=c.publication_state.value, premium_required=c.premium_required, active_version_id=c.active_version_id, updated_at=c.updated_at))
+            session.merge(LibraryCourseRow(id=c.id, faculty_domain=c.faculty_domain, program=c.program, level=c.level, semester=c.semester, title=c.title, slug=c.slug, description=c.description, publication_state=c.publication_state.value, premium_required=c.premium_required, active_version_id=c.active_version_id, updated_at=c.updated_at, faculty_domain_key=label_key(c.faculty_domain), program_key=label_key(c.program), level_key=label_key(c.level), semester_key=label_key(c.semester)))
+            session.commit()
+
+    def get_study_pack(self, course_id: str) -> dict | None:
+        with self.session_factory() as session:
+            row = session.get(StudyPackRow, course_id)
+            return json.loads(row.payload_json) if row else None
+
+    def save_study_pack(self, *, course_id: str, pack: dict, published_by: str, published_at: datetime) -> None:
+        with self.session_factory() as session:
+            session.merge(StudyPackRow(course_id=course_id, payload_json=json.dumps(pack, ensure_ascii=False), published_by=published_by, published_at=published_at))
             session.commit()
 
     def save_version(self, v: CourseVersion) -> None:

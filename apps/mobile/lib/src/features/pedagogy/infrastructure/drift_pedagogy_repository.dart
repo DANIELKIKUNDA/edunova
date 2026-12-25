@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../application/pedagogy_repository.dart';
 import '../domain/pedagogy.dart';
+import '../domain/study_pack.dart';
 
 class DriftPedagogyRepository implements PedagogyRepository {
   final LocalAccountAccess _access = LocalAccountAccess();
@@ -71,9 +72,15 @@ class DriftPedagogyRepository implements PedagogyRepository {
   }
 
   @override
-  Stream<List<StudyQuizQuestion>> watchQuestions(String courseId) {
+  Stream<List<StudyQuizQuestion>> watchQuestions(String courseId) => _watchQuestions(courseId, written: false);
+
+  @override
+  Stream<List<StudyQuizQuestion>> watchWrittenQuestions(String courseId) => _watchQuestions(courseId, written: true);
+
+  Stream<List<StudyQuizQuestion>> _watchQuestions(String courseId, {required bool written}) {
+    final freeText = QuizQuestionKind.freeText.name;
     final query = _db.select(_db.localQuizQuestions)
-      ..where((t) => t.courseId.equals(courseId));
+      ..where((t) => t.courseId.equals(courseId) & (written ? t.kind.equals(freeText) : t.kind.equals(freeText).not()));
     return _access.protect(query.watch().map((rows) => rows.map((row) {
       final optionRows = (jsonDecode(row.optionsJson) as List).cast<Map<String, dynamic>>();
       return StudyQuizQuestion(
@@ -105,6 +112,40 @@ class DriftPedagogyRepository implements PedagogyRepository {
       lastFailedAt: row.lastFailedAt,
       recoveredAt: row.recoveredAt,
     )).toList(growable: false)));
+  }
+
+  @override
+  Future<void> replaceStudyPack(String courseId, StudyPack pack) async {
+    await _access.assertOwned();
+    final now = DateTime.now().toUtc();
+    String refs(List<SourceReference> sources) => jsonEncode(sources.map((source) => source.toJson()).toList());
+    await _db.transaction(() async {
+      await (_db.delete(_db.localSummaries)..where((t) => t.courseId.equals(courseId))).go();
+      await (_db.delete(_db.localFlashcards)..where((t) => t.courseId.equals(courseId))).go();
+      await (_db.delete(_db.localQuizQuestions)..where((t) => t.courseId.equals(courseId))).go();
+      for (final item in pack.summaries) {
+        await _db.into(_db.localSummaries).insert(LocalSummariesCompanion.insert(
+              id: item.id, courseId: courseId, kind: item.kind.name, title: item.title, bodyMarkdown: item.bodyMarkdown,
+              estimatedMinutes: Value(item.estimatedMinutes), status: Value(item.status.name),
+              sourceRefsJson: refs(item.sources), createdAt: now,
+            ));
+      }
+      // Review history is stored apart, keyed by card id: republishing keeps it.
+      for (final card in pack.flashcards) {
+        await _db.into(_db.localFlashcards).insert(LocalFlashcardsCompanion.insert(
+              id: card.id, courseId: courseId, front: card.front, back: card.back,
+              sourceRefsJson: refs(card.sources), createdAt: now,
+            ));
+      }
+      for (final question in pack.questions) {
+        await _db.into(_db.localQuizQuestions).insert(LocalQuizQuestionsCompanion.insert(
+              id: question.id, courseId: courseId, kind: question.kind.name, prompt: question.prompt,
+              optionsJson: Value(jsonEncode(question.options.map((option) => option.toJson()).toList())),
+              answerJson: question.answerJson, explanation: Value(question.explanation),
+              sourceRefsJson: refs(question.sources), createdAt: now,
+            ));
+      }
+    });
   }
 
   @override
