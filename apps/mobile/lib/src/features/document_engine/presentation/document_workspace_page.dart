@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/di/providers.dart';
 import '../../content/domain/personal_document.dart';
+import '../application/detect_sections.dart';
 import '../domain/document_workspace.dart';
 import 'widgets/local_document_surface.dart';
 
@@ -21,6 +22,27 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
   int _currentPage = 1;
   int _totalPages = 0;
   bool _toolsVisible = true;
+  bool _sectionsSearched = false;
+  final _jumpToPage = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _jumpToPage.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveSections(String documentId, List<SectionSpan> spans) async {
+    if (spans.isNotEmpty) {
+      await ref.read(documentWorkspaceRepositoryProvider).replaceSections(documentId, [
+        for (var i = 0; i < spans.length; i++)
+          DocumentSection(
+            id: '$documentId-$i', documentId: documentId, title: spans[i].title, level: spans[i].level,
+            startPage: spans[i].startPage, endPage: spans[i].endPage, ordinal: i,
+          ),
+      ]);
+    }
+    if (mounted) setState(() => _sectionsSearched = true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +82,8 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
             child: LocalDocumentSurface(
               document: document,
               initialPage: widget.initialPage ?? progress?.pageNumber ?? 1,
+              jumpToPage: _jumpToPage,
+              onSections: (spans) => _saveSections(document.id, spans),
               onPageChanged: (page, total) {
                 setState(() { _currentPage = page; _totalPages = total; });
                 _saveProgress(document.id, page, total);
@@ -146,10 +170,17 @@ class _DocumentWorkspacePageState extends ConsumerState<DocumentWorkspacePage> {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => FractionallySizedBox(
       heightFactor: .82,
       child: sections.isEmpty
-          ? const _EmptyPanel(icon: Icons.account_tree_outlined, title: 'Sommaire en préparation', body: 'Le moteur documentaire construira ici les chapitres et sous-chapitres détectés.')
+          ? _EmptyPanel(
+              icon: Icons.account_tree_outlined,
+              title: _sectionsSearched ? 'Aucun chapitre trouvé' : 'Sommaire indisponible pour l’instant',
+              body: 'Les chapitres sont repérés dans les PDF qui contiennent du texte et des titres. Une photo ou un scan n’en a pas.',
+            )
           : ListView.builder(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), itemCount: sections.length, itemBuilder: (_, index) {
               final item = sections[index];
-              return ListTile(contentPadding: EdgeInsets.only(left: (item.level - 1) * 16.0), title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('Pages ${item.startPage}–${item.endPage}'), trailing: const Icon(Icons.chevron_right_rounded));
+              return ListTile(contentPadding: EdgeInsets.only(left: (item.level - 1) * 16.0), title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('Pages ${item.startPage}–${item.endPage}'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () {
+                Navigator.pop(context);
+                _jumpToPage.value = item.startPage;
+              });
             }),
     ));
   }

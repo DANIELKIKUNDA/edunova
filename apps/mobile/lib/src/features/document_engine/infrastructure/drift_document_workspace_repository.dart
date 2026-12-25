@@ -121,6 +121,20 @@ class DriftDocumentWorkspaceRepository implements DocumentWorkspaceRepository {
 
 
   @override
+  Future<void> replaceSections(String documentId, List<DocumentSection> sections) async {
+    await _access.assertOwned();
+    await _db.transaction(() async {
+      await (_db.delete(_db.localDocumentSections)..where((t) => t.documentId.equals(documentId))).go();
+      for (final section in sections) {
+        await _db.into(_db.localDocumentSections).insert(LocalDocumentSectionsCompanion.insert(
+              id: section.id, documentId: documentId, title: section.title, level: Value(section.level),
+              startPage: section.startPage, endPage: section.endPage, ordinal: section.ordinal,
+            ));
+      }
+    });
+  }
+
+  @override
   Future<List<Map<String, Object?>>> loadTextChunks(String documentId, {int limit = 8}) async {
     final query = _db.select(_db.localDocumentTextChunks)
       ..where((t) => t.documentId.equals(documentId))
