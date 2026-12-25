@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../application/local_document_store.dart';
 
 /// LOT 1 pose explicitement le port Web. Le stockage binaire PWA sera branché
@@ -8,6 +10,9 @@ class WebPrivateDocumentStore implements LocalDocumentStore {
   Future<StoredLocalDocument> persist(String documentId, LocalDocumentCandidate candidate) {
     throw UnsupportedError('Stockage OPFS PWA à brancher dans le lot Web/offline.');
   }
+
+  @override
+  Future<Uint8List> read(String uri) => throw UnsupportedError('Aucun document personnel sur le Web.');
 
   @override
   Future<void> delete(String uri) async {}

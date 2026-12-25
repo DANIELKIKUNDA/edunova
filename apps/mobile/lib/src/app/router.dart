@@ -1,3 +1,4 @@
+import '../features/contributions/presentation/shared_papers_page.dart';
 import '../features/commerce/presentation/platform_campus_offers_page.dart';
 import '../features/campus_services/presentation/campus_alumni_page.dart';
 import '../features/campus_services/presentation/campus_academic_resources_page.dart';
@@ -73,6 +74,7 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/security', builder: (_, __) => const SecurityPage()),
     GoRoute(path: '/recovery', builder: (_, __) => const RecoveryPage()),
     GoRoute(path: '/platform/campus-offers', builder: (_, __) => const PlatformCampusOffersPage()),
+    GoRoute(path: '/shared-papers', builder: (_, __) => const SharedPapersPage()),
     GoRoute(path: '/premium', builder: (_, __) => const PremiumPage()),
     GoRoute(path: '/sync', builder: (_, __) => const SyncStatusPage()),
     GoRoute(path: '/offline-storage', builder: (_, __) => const OfflineStoragePage()),

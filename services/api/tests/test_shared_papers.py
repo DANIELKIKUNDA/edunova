@@ -58,7 +58,8 @@ def test_paper_is_private_until_the_team_approves_it():
     assert share(student, payload, level).json()["id"] == paper["id"]
     assert share(other, payload, level).status_code == 409
 
-    listing = {"program": "Médecine", "level": level}
+    # Typed differently by another student of the same promotion.
+    listing = {"program": "medecine ", "level": level.upper().replace("-", " ")}
     url = f"/v1/contributions/papers/{paper['id']}/file"
     assert client.get("/v1/contributions/papers", params=listing, headers=other).json() == []
     assert client.get(url, headers=other).status_code == 404
