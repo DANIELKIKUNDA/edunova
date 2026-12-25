@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'studio_session.dart';
 
@@ -150,6 +151,33 @@ extension PublicationStudioApi on EditorialApi{
   Future<Map<String,dynamic>> verifyPublicationSnapshot(String id)async=>(await _request('GET','/v1/publication/releases/$id/verify')) as Map<String,dynamic>;
 }
 
+
+extension SharedPaperStudioApi on EditorialApi{
+  Future<List<dynamic>> papersToReview()async=>(await _request('GET','/v1/contributions/review?limit=200')) as List<dynamic>;
+  Future<Map<String,dynamic>> approvePaper(String id,int version)async=>(await _request('POST','/v1/contributions/review/$id/approve',body:{'personal_data_removed':true,'expected_version':version,'note':''})) as Map<String,dynamic>;
+  Future<Map<String,dynamic>> rejectPaper(String id,String note,int version)async=>(await _request('POST','/v1/contributions/review/$id/reject',body:{'note':note,'expected_version':version})) as Map<String,dynamic>;
+  Future<Uint8List> paperFile(String id,{bool retry=true})async{
+    final r=await http.get(Uri.parse('$baseUrl/v1/contributions/papers/$id/file'),headers:{if(_accessToken!=null)'Authorization':'Bearer $_accessToken'});
+    if(r.statusCode==401&&retry&&await _refresh())return paperFile(id,retry:false);
+    if(r.statusCode!=200)throw StudioApiException(r.statusCode,_detail(_decode(r)));
+    return r.bodyBytes;
+  }
+  Future<Map<String,dynamic>> replacePaperFile(String id,String fileName,List<int> bytes)async{
+    final key='paper-${EditorialApi._newKey()}';
+    Future<http.Response> send()async{
+      final req=http.MultipartRequest('PUT',Uri.parse('$baseUrl/v1/contributions/review/$id/file'));
+      if(_accessToken!=null)req.headers['Authorization']='Bearer $_accessToken';
+      req.headers['Idempotency-Key']=key;
+      req.files.add(http.MultipartFile.fromBytes('file',bytes,filename:fileName));
+      return http.Response.fromStream(await req.send());
+    }
+    var r=await send();
+    if(r.statusCode==401&&await _refresh())r=await send();
+    final j=_decode(r);
+    if(r.statusCode<200||r.statusCode>=300)throw StudioApiException(r.statusCode,_detail(j));
+    return j as Map<String,dynamic>;
+  }
+}
 
 extension QuestionFactoryStudioApi on EditorialApi{
  Future<Map<String,dynamic>> importQuestionPaper({required String format,required String content,required String bankId,required String courseId,required String sourceDocumentId})async=>(await _request('POST','/v1/assessment/question-factory/import',body:{'format':format,'content':content,'bank_id':bankId,'course_id':courseId,'source_document_id':sourceDocumentId})) as Map<String,dynamic>;
