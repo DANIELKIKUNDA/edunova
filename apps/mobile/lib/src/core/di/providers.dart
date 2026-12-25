@@ -31,6 +31,8 @@ import '../../features/sync/domain/cloud_sync.dart';
 import '../../features/sync/infrastructure/api_sync_gateway.dart';
 import '../../features/sync/infrastructure/drift_cloud_sync_repository.dart';
 import '../../features/library/application/library_repository.dart';
+import '../../features/contributions/application/shared_paper_gateway.dart';
+import '../../features/contributions/infrastructure/api_shared_paper_gateway.dart';
 import '../../features/library/domain/library.dart';
 import '../../features/library/infrastructure/api_library_gateway.dart';
 import '../../features/library/infrastructure/drift_library_repository.dart';
@@ -252,6 +254,8 @@ final libraryLocalRepositoryProvider = Provider<LibraryLocalRepository>((ref) =>
   accountIdProvider: () async => (await ref.read(identityRepositoryProvider).currentSession())?.accountId,
 ));
 final libraryRemoteGatewayProvider = Provider<LibraryRemoteGateway>((ref) => ApiLibraryGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
+final sharedPaperGatewayProvider = Provider<SharedPaperGateway>((ref) => ApiSharedPaperGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
+final activeAcademicProfileProvider = FutureProvider.autoDispose((ref) => ref.watch(academicProfileRepositoryProvider).getActive());
 final libraryCoursesProvider = StreamProvider<List<LibraryCourseView>>((ref) => ref.watch(libraryLocalRepositoryProvider).watchCourses());
 final refreshLibraryCatalogProvider = Provider<RefreshLibraryCatalog>((ref) => RefreshLibraryCatalog(ref.watch(libraryLocalRepositoryProvider), ref.watch(libraryRemoteGatewayProvider)));
 final libraryResourcesProvider = StreamProvider.family<List<LibraryResourceView>, String>((ref, versionId) => ref.watch(libraryLocalRepositoryProvider).watchResources(versionId));

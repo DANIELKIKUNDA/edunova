@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../content/domain/personal_document.dart';
+import '../../contributions/domain/shared_paper.dart';
+import '../../contributions/presentation/share_paper_sheet.dart';
 import '../../library/domain/library.dart';
 import 'import_document_sheet.dart';
 
@@ -101,7 +103,18 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (_segment == 0) _edunovaCourses(context) else _personalDocuments(),
+          if (_segment == 0) _edunovaCourses(context) else ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.groups_rounded),
+                title: const Text('Anciennes épreuves de ma promotion', style: TextStyle(fontWeight: FontWeight.w800)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/shared-papers'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _personalDocuments(),
+          ],
         ],
       ),
     );
@@ -230,7 +243,13 @@ class _CoursesPageState extends ConsumerState<CoursesPage> {
             padding: const EdgeInsets.only(top: 5),
             child: Text('${_label(document.type)} · ${(document.sizeBytes / 1024 / 1024).toStringAsFixed(1)} Mo${document.courseName == null ? '' : ' · ${document.courseName}'}'),
           ),
-          trailing: const Icon(Icons.lock_rounded, size: 18),
+          trailing: PaperKind.suggestedFor(document.type) == null
+              ? const Icon(Icons.lock_rounded, size: 18)
+              : IconButton(
+                  tooltip: 'Partager avec ma promotion',
+                  onPressed: () => showSharePaperSheet(context, document),
+                  icon: const Icon(Icons.ios_share_rounded),
+                ),
         ),
       ),
     );

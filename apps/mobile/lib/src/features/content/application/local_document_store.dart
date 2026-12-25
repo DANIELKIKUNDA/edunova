@@ -24,5 +24,6 @@ class StoredLocalDocument {
 
 abstract interface class LocalDocumentStore {
   Future<StoredLocalDocument> persist(String documentId, LocalDocumentCandidate candidate);
+  Future<Uint8List> read(String uri);
   Future<void> delete(String uri);
 }

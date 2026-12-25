@@ -45,6 +45,7 @@ class _Store implements LocalDocumentStore {
   @override
   Future<StoredLocalDocument> persist(String documentId, LocalDocumentCandidate candidate) async =>
       StoredLocalDocument(uri: '/private/$documentId/${candidate.fileName}', sizeBytes: candidate.sizeBytes);
+  @override Future<Uint8List> read(String uri) async => Uint8List(0);
   @override Future<void> delete(String uri) async {}
 }
 

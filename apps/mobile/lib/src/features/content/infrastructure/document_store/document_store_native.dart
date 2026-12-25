@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +26,9 @@ class NativePrivateDocumentStore implements LocalDocumentStore {
     final length = await destination.length();
     return StoredLocalDocument(uri: destination.path, sizeBytes: length);
   }
+
+  @override
+  Future<Uint8List> read(String uri) => File(uri).readAsBytes();
 
   @override
   Future<void> delete(String uri) async {
