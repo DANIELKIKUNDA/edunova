@@ -7,6 +7,7 @@ import 'editorial_api.dart';
 import 'ingestion_page.dart';
 import 'publication_center_page.dart';
 import 'question_factory_page.dart';
+import 'shared_papers_page.dart';
 import 'team_page.dart';
 
 class EditorialShell extends StatefulWidget {
@@ -19,7 +20,7 @@ class EditorialShell extends StatefulWidget {
 class _EditorialShellState extends State<EditorialShell> {
   int index = 0;
   String? presetState;
-  static const labels = ['Vue d’ensemble','Ingestion','Content Factory','Contenus','À relire','Prêts à publier','Publication Center','Question Factory','Équipe'];
+  static const labels = ['Vue d’ensemble','Ingestion','Content Factory','Contenus','À relire','Prêts à publier','Publication Center','Question Factory','Équipe','Épreuves des étudiants'];
 
   void openSection(int i) {
     setState(() {
@@ -41,7 +42,8 @@ class _EditorialShellState extends State<EditorialShell> {
     5 => ContentListPage(api: widget.api, presetState: 'approved'),
     6 => PublicationCenterPage(api: widget.api),
     7 => QuestionFactoryPage(api: widget.api),
-    _ => TeamPage(api: widget.api),
+    8 => TeamPage(api: widget.api),
+    _ => SharedPapersReviewPage(api: widget.api),
   };
 
   Future<void> _openMore() async {
@@ -49,6 +51,7 @@ class _EditorialShellState extends State<EditorialShell> {
       ListTile(leading: const Icon(Icons.fact_check_outlined), title: const Text('À relire'), onTap: () => Navigator.pop(c, 4)),
       ListTile(leading: const Icon(Icons.publish_outlined), title: const Text('Prêts à publier'), onTap: () => Navigator.pop(c, 5)),
       ListTile(leading: const Icon(Icons.group_outlined), title: const Text('Équipe'), onTap: () => Navigator.pop(c, 8)),
+      ListTile(leading: const Icon(Icons.history_edu_outlined), title: const Text('Épreuves des étudiants'), onTap: () => Navigator.pop(c, 9)),
     ])));
     if (selected != null) openSection(selected);
   }
@@ -88,6 +91,7 @@ class _EditorialShellState extends State<EditorialShell> {
             NavigationRailDestination(icon: Icon(Icons.rocket_launch_outlined), selectedIcon: Icon(Icons.rocket_launch_rounded), label: Text('Publication Center')),
             NavigationRailDestination(icon: Icon(Icons.psychology_alt_outlined), selectedIcon: Icon(Icons.psychology_alt_rounded), label: Text('Question Factory')),
             NavigationRailDestination(icon: Icon(Icons.group_outlined), selectedIcon: Icon(Icons.group_rounded), label: Text('Équipe')),
+            NavigationRailDestination(icon: Icon(Icons.history_edu_outlined), selectedIcon: Icon(Icons.history_edu_rounded), label: Text('Épreuves')),
           ],
         ),
         if (wide) const VerticalDivider(width: 1),
