@@ -75,7 +75,11 @@ StudyPack studyPackFromJson(String courseId, Map<String, dynamic> json) {
         StudySummary(
           id: row['id'] as String,
           courseId: courseId,
-          kind: row['kind'] == 'express' ? SummaryKind.express : SummaryKind.complete,
+          kind: switch (row['kind']) {
+            'express' => SummaryKind.express,
+            'complement' => SummaryKind.complement,
+            _ => SummaryKind.complete,
+          },
           title: row['title'] as String,
           bodyMarkdown: row['body'] as String,
           estimatedMinutes: row['minutes'] as int,

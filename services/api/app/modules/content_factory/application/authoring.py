@@ -5,7 +5,7 @@ import json
 
 from ..domain.authoring import (
     AUTHORED_CONFIDENCE, CHOICE_LETTERS, EXPRESS_POINTS, confirmed_questions, grounded_exercise,
-    grounded_question, grounded_statement, split_sections, supported_exercises,
+    grounded_question, grounded_statement, prepared_material, split_sections, supported_exercises,
 )
 from ..domain.generation import generate_baseline_assets
 
@@ -59,6 +59,37 @@ def _items(value):
     return value if isinstance(value, list) else []
 
 
+def laid_out(points, cards, questions, exercises, requested):
+    """Accepted items as assets: (kind, title, payload, first page, last page, quote, confidence)."""
+    if points:
+        for kind, title, chosen in (('summary_express', 'Résumé express', points[:EXPRESS_POINTS]),
+                                    ('summary_detailed', 'Résumé détaillé', points)):
+            if kind in requested:
+                payload = {'text': ' '.join(p['text'] for p in chosen), 'points': chosen}
+                yield kind, title, payload, chosen[0]['page'], chosen[-1]['page'], chosen[0]['quote'], AUTHORED_CONFIDENCE
+    if 'flashcard' in requested:
+        for n, card in enumerate(cards, start=1):
+            yield 'flashcard', f'Carte {n}', card, card['page'], card['page'], card['quote'], AUTHORED_CONFIDENCE
+    for n, question in enumerate(questions, start=1):
+        yield 'quiz', f'Question {n}', {**question, 'type': 'mcq'}, question['page'], question['page'], question['quote'], AUTHORED_CONFIDENCE
+    for n, exercise in enumerate(exercises, start=1):
+        yield 'exercise', f'Exercice {n}', exercise, exercise['page'], exercise['page'], exercise['quote'], AUTHORED_CONFIDENCE
+
+
+def prepared_assets(pages, material):
+    kept = prepared_material(pages, material)
+    points = kept['points']
+    # The express summary holds the points marked for it, or else the first ones.
+    marked = [p for p, raw in zip(points, material.get('points') or []) if raw.get('express')]
+    assets = [*laid_out(marked or points, [], [], [], {'summary_express'}),
+              *laid_out(points, kept['flashcards'], kept['questions'], kept['exercises'], AUTHORED_KINDS - {'summary_express'})]
+    notes = kept['complements']
+    if notes:
+        assets.append(('complement', 'Complément : en plus du cours', {'notes': notes},
+                       min(n['page'] for n in notes), max(n['page'] for n in notes), notes[0]['quote'], AUTHORED_CONFIDENCE))
+    return assets
+
+
 class AuthoredStudyMaterial:
     def __init__(self, writer):
         self.writer = writer
@@ -110,16 +141,4 @@ class AuthoredStudyMaterial:
             cards += found[1]
             questions += found[2]
             exercises += found[3]
-        if points:
-            for kind, title, chosen in (('summary_express', 'Résumé express', points[:EXPRESS_POINTS]),
-                                        ('summary_detailed', 'Résumé détaillé', points)):
-                if kind in requested:
-                    payload = {'text': ' '.join(p['text'] for p in chosen), 'points': chosen}
-                    yield kind, title, payload, chosen[0]['page'], chosen[-1]['page'], chosen[0]['quote'], AUTHORED_CONFIDENCE
-        if 'flashcard' in requested:
-            for n, card in enumerate(cards, start=1):
-                yield 'flashcard', f'Carte {n}', card, card['page'], card['page'], card['quote'], AUTHORED_CONFIDENCE
-        for n, question in enumerate(questions, start=1):
-            yield 'quiz', f'Question {n}', {**question, 'type': 'mcq'}, question['page'], question['page'], question['quote'], AUTHORED_CONFIDENCE
-        for n, exercise in enumerate(exercises, start=1):
-            yield 'exercise', f'Exercice {n}', exercise, exercise['page'], exercise['page'], exercise['quote'], AUTHORED_CONFIDENCE
+        yield from laid_out(points, cards, questions, exercises, requested)

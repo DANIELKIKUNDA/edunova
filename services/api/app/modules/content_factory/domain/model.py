@@ -6,7 +6,7 @@ from enum import StrEnum
 class FactoryState(StrEnum):
     QUEUED='queued'; PROCESSING='processing'; READY_FOR_REVIEW='ready_for_review'; FAILED='failed'; CANCELLED='cancelled'
 class AssetKind(StrEnum):
-    OUTLINE='outline'; SUMMARY_EXPRESS='summary_express'; SUMMARY_DETAILED='summary_detailed'; FLASHCARD='flashcard'; QUIZ='quiz'; EXERCISE='exercise'; RAG_CHUNK='rag_chunk'; CONCEPT='concept'
+    OUTLINE='outline'; SUMMARY_EXPRESS='summary_express'; SUMMARY_DETAILED='summary_detailed'; FLASHCARD='flashcard'; QUIZ='quiz'; EXERCISE='exercise'; RAG_CHUNK='rag_chunk'; CONCEPT='concept'; COMPLEMENT='complement'
 class GateSeverity(StrEnum):
     BLOCKING='blocking'; WARNING='warning'; INFO='info'
 

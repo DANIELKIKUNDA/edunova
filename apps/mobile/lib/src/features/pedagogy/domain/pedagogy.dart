@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-enum SummaryKind { express, complete, keyPoints }
+/// [complement] is what EduNova adds: it is never mixed with the course itself.
+enum SummaryKind { express, complete, keyPoints, complement }
 enum ContentReviewStatus { draftAi, reviewRequired, approved, published, rejected }
 enum ReviewRating { again, hard, good, easy }
 enum QuizQuestionKind { singleChoice, multipleChoice, trueFalse, numeric, freeText }

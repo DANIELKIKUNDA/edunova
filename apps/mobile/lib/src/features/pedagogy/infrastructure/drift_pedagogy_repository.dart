@@ -32,8 +32,7 @@ class DriftPedagogyRepository implements PedagogyRepository {
   @override
   Stream<List<StudySummary>> watchSummaries(String courseId) {
     final query = _db.select(_db.localSummaries)
-      ..where((t) => t.courseId.equals(courseId))
-      ..orderBy([(t) => OrderingTerm.asc(t.kind)]);
+      ..where((t) => t.courseId.equals(courseId));
     return _access.protect(query.watch().map((rows) => rows.map((row) => StudySummary(
       id: row.id,
       courseId: row.courseId,
@@ -44,7 +43,9 @@ class DriftPedagogyRepository implements PedagogyRepository {
       estimatedMinutes: row.estimatedMinutes,
       status: ContentReviewStatus.values.byName(row.status),
       sources: _decodeSources(row.sourceRefsJson),
-    )).toList(growable: false)));
+    )).toList(growable: false)
+      // Reading order: the course first, what EduNova adds last.
+      ..sort((a, b) => a.kind.index.compareTo(b.kind.index))));
   }
 
   @override
