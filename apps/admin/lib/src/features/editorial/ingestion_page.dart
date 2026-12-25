@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -260,6 +261,7 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
             trailing:Wrap(spacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
               if(result?['needs_human_verification']==true)const Tooltip(message:'Vérification humaine requise',child:Icon(Icons.verified_user_outlined,color:Colors.orange)),
               if(d['editorial_item_id']!=null)const Tooltip(message:'Brouillon Studio créé',child:Icon(Icons.fact_check_outlined)),
+              if(d['state']=='succeeded'&&widget.canEdit)IconButton(tooltip:'Ajouter les résumés et questions préparés',icon:const Icon(Icons.library_add_rounded),onPressed:busy?null:()=>_importPrepared(d['id'] as String)),
               if(job?['state']=='dead_letter')IconButton(tooltip:'Réessayer',icon:const Icon(Icons.replay_rounded),onPressed:()async{try{await widget.api.retryIngestionJob(job!['id'] as String);await _load();}catch(e){if(mounted && context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Retry impossible : $e')));}}),
             ]),
             onTap:d['state']=='succeeded'?()=>_showPreview(d):null,
@@ -267,6 +269,25 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
         }),
       ]),
     );
+  }
+
+  Future<void> _importPrepared(String documentId)async{
+    final selection=await FilePicker.platform.pickFiles(withData:true,type:FileType.custom,allowedExtensions:const ['json']);
+    final bytes=selection?.files.firstOrNull?.bytes;
+    if(bytes==null||!mounted)return;
+    setState(()=>busy=true);
+    String message;
+    try{
+      final material=jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
+      final run=await widget.api.importPreparedMaterial(documentId,material);
+      message=run['state']=='ready_for_review'?'Contenu ajouté. Relisez-le dans « Content Factory », puis publiez-le aux étudiants.':'Contenu ajouté mais bloqué par les contrôles : ouvrez-le dans « Content Factory ».';
+    }on StudioApiException catch(e){
+      message=e.code.startsWith('prepared_material_refused')?'Ces éléments ne correspondent pas au document : ${e.code.split(':').last.trim()}.':'Ajout impossible (${e.code}).';
+    }on FormatException{message='Ce fichier n’est pas un contenu préparé.';
+    }catch(_){message='Ajout impossible. Vérifiez le fichier et la connexion.';}
+    if(!mounted)return;
+    setState(()=>busy=false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
   }
 
   String _documentSubtitle(Map<String,dynamic>d,Map<String,dynamic>?j,Map<String,dynamic>?r){

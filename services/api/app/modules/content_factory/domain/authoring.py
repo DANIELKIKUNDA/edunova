@@ -94,6 +94,38 @@ def grounded_exercise(section, item):
     return {**base, 'format': form, 'points': points}
 
 
+def tied_note(section, item):
+    """An addition to the course: free in what it says, tied to the passage it completes or corrects."""
+    if not isinstance(item, dict):
+        return None
+    title, text, page = _clean(item.get('title')), _clean(item.get('text')), cited_page(section, item.get('quote'))
+    return {'title': title, 'text': text, 'quote': item['quote'], 'page': page} if title and text and page else None
+
+
+def prepared_material(pages, material):
+    """Material prepared outside the application, held to the same rules as a model's.
+
+    All of it is accepted or none: whoever prepared it must know what to correct.
+    """
+    rules = {
+        'points': lambda item: grounded_statement(pages, item, ('text',)),
+        'flashcards': lambda item: grounded_statement(pages, item, ('front', 'back')),
+        'questions': lambda item: grounded_question(pages, item),
+        'exercises': lambda item: grounded_exercise(pages, item),
+        'complements': lambda item: tied_note(pages, item),
+    }
+    kept, refused = {}, []
+    for family, rule in rules.items():
+        items = material.get(family) or []
+        kept[family] = [rule(item) for item in items]
+        refused += [f'{family} {n}' for n, item in enumerate(kept[family], start=1) if item is None]
+    if refused:
+        raise ValueError('prepared_material_refused: ' + ', '.join(refused))
+    if not any(kept.values()):
+        raise ValueError('prepared_material_empty')
+    return kept
+
+
 def supported_exercises(exercises, verdicts):
     """Only the exercises a second reading finds entirely backed by the excerpt."""
     return [e for n, e in enumerate(exercises, start=1) if verdicts.get(str(n)) is True]

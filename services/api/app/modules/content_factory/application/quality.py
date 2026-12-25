@@ -30,7 +30,8 @@ def audit_assets(assets,evidence,pages)->tuple[QualityFinding,...]:
     for a in assets:
         try: payload=json.loads(a.payload_json)
         except Exception: unsupported=True; continue
-        cited=[str(p.get('quote','')) for p in payload.get('points',[]) if isinstance(p,dict)]
+        points=payload.get('points')  # a summary lists its points; an exercise gives its marks
+        cited=[str(p.get('quote','')) for p in points if isinstance(p,dict)] if isinstance(points,list) else []
         if any(normalized_text(q) not in source_n for q in cited): grounded_ok=False
         text=' '.join(str(payload.get(k,'')) for k in ('answer','back','text','definition_context','explanation') if isinstance(payload.get(k,''),str))
         # Numeric assertions are high-risk: every number emitted must occur in its cited evidence.

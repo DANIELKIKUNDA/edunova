@@ -1,12 +1,19 @@
 from __future__ import annotations
 from dataclasses import asdict
 from fastapi import APIRouter,Depends,HTTPException,Query
-from pydantic import BaseModel
+from pydantic import BaseModel,Field
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
 from app.runtime import runtime
 router=APIRouter()
 class CreateRunBody(BaseModel): document_id:str; requested_assets:list[str]|None=None
+class PreparedBody(BaseModel):
+ document_id:str
+ points:list[dict]=Field(default_factory=list,max_length=400)
+ flashcards:list[dict]=Field(default_factory=list,max_length=400)
+ questions:list[dict]=Field(default_factory=list,max_length=400)
+ exercises:list[dict]=Field(default_factory=list,max_length=200)
+ complements:list[dict]=Field(default_factory=list,max_length=200)
 def dt(v):return v.isoformat() if v else None
 def runj(r):
  d=asdict(r); d['state']=r.state.value
@@ -18,6 +25,8 @@ def wrap(fn):
  except ValueError as e:raise HTTPException(422,detail=str(e)) from e
 @router.post('/runs')
 def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.create_run(auth.account_id,req.document_id,req.requested_assets)))
+@router.post('/prepared')
+def import_prepared(req:PreparedBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.import_prepared(auth.account_id,req.document_id,req.model_dump(exclude={'document_id'}))))
 @router.post('/runs/{run_id}/process')
 def process(run_id:str,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.process(auth.account_id,run_id)))
 @router.post('/runs/{run_id}/release')

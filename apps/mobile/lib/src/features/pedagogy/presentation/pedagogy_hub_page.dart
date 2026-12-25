@@ -140,6 +140,7 @@ class _SummaryView extends StatelessWidget {
     SummaryKind.express => 'EXPRESS',
     SummaryKind.complete => 'COMPLET',
     SummaryKind.keyPoints => 'À RETENIR',
+    SummaryKind.complement => 'COMPLÉMENT · hors du cours',
   };
 }
 

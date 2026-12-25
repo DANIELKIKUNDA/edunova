@@ -1,7 +1,7 @@
 """What a student receives to study a course, built from reviewed factory assets."""
 from __future__ import annotations
 
-SUMMARY_KINDS = {"summary_express": "express", "summary_detailed": "complete"}
+SUMMARY_KINDS = {"summary_express": "express", "summary_detailed": "complete", "complement": "complement"}
 CHOICES = 5
 WORDS_PER_MINUTE = 180
 
@@ -18,6 +18,8 @@ def course_id_for(editorial_item_id: str) -> str:
 
 
 def _summary_body(payload: dict) -> str:
+    if payload.get("notes"):
+        return "\n\n".join(f"{note['title']} (page {note['page']})\n{note['text']}" for note in payload["notes"])
     points = payload.get("points")
     if points:
         return "\n".join(f"• {point['text']}" for point in points)
