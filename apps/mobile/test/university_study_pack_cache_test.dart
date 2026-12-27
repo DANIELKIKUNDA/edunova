@@ -22,7 +22,7 @@ class _Repo implements PedagogyRepository {
   @override Future<void> replaceStudyPack(String id,StudyPack pack) async { cached=pack; writes++; }
   @override dynamic noSuchMethod(Invocation i)=>super.noSuchMethod(i);
 }
-ProviderContainer make(_Gateway gateway,_Repo repo) {
+ProviderContainer _make(_Gateway gateway,_Repo repo) {
   final container=ProviderContainer(overrides:[
     networkAvailableProvider.overrideWith((_)=>Stream.value(false)),
     studyPackGatewayProvider.overrideWithValue(gateway),pedagogyRepositoryProvider.overrideWithValue(repo),
@@ -39,26 +39,26 @@ void main(){
       accessToken:'test',refreshToken:'test',expiresAt:DateTime.utc(2030)));
   });
   test('valid pack gets cached',() async {
-    final gateway=_Gateway(); final repo=_Repo(); final c=make(gateway,repo);
+    final gateway=_Gateway(); final repo=_Repo(); final c=_make(gateway,repo);
     final future=c.read(studyPackSyncProvider('course').future);
     await gateway.started.future; gateway.response.complete(_pack);
     expect(await future,isTrue); expect(repo.cached,_pack); expect(repo.writes,1);
   });
   test('network failure retains cached content',() async {
-    final gateway=_Gateway(); final repo=_Repo()..cached=_pack; final c=make(gateway,repo);
+    final gateway=_Gateway(); final repo=_Repo()..cached=_pack; final c=_make(gateway,repo);
     final future=c.read(studyPackSyncProvider('course').future);
     final failure=expectLater(future,throwsStateError);
     await gateway.started.future; gateway.response.completeError(StateError('network unavailable'));
     await failure; expect(repo.cached,_pack); expect(repo.writes,0);
   });
   test('authoritative empty response withdraws previous material',() async {
-    final gateway=_Gateway(); final repo=_Repo()..cached=_pack; final c=make(gateway,repo);
+    final gateway=_Gateway(); final repo=_Repo()..cached=_pack; final c=_make(gateway,repo);
     final future=c.read(studyPackSyncProvider('course').future);
     await gateway.started.future; gateway.response.complete(const StudyPack(summaries:[],flashcards:[],questions:[]));
     expect(await future,isFalse); expect(repo.cached?.summaries,isEmpty); expect(repo.writes,1);
   });
   test('logout before response prevents cached write',() async {
-    final gateway=_Gateway(); final repo=_Repo(); final c=make(gateway,repo);
+    final gateway=_Gateway(); final repo=_Repo(); final c=_make(gateway,repo);
     final future=c.read(studyPackSyncProvider('course').future);
     final failure=expectLater(future,throwsStateError);
     await gateway.started.future; await SecureSessionStore().clear();

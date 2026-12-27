@@ -37,11 +37,15 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
       final refreshed=values[0] as List<dynamic>;
       final id=selectedId;
       final detail=id!=null&&refreshed.any((r)=>r['id']==id)?await _getDetail(id):null;
-      if(mounted)setState((){
-        runs=refreshed;selected=detail;
-        if(detail==null)selectedId=null;
-        role = member['active'] == true ? (member['role'] as String?) : null; loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          runs = refreshed;
+          selected = detail;
+          if (detail == null) selectedId = null;
+          role = member['active'] == true ? (member['role'] as String?) : null;
+          loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = factoryErrorMessage(e); role = null; loading = false; });
     }

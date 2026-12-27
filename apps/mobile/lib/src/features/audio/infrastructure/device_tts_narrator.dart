@@ -15,7 +15,9 @@ Map<String, String>? installedFrenchAndroidVoice(Object? voices) {
     if (locale is! String || name is! String ||
         !(locale.toLowerCase() == 'fr' || locale.toLowerCase().startsWith('fr-')) ||
         voice['network_required'] != '0' ||
-        (voice['features']?.toString().contains('notInstalled') ?? true)) continue;
+        (voice['features']?.toString().contains('notInstalled') ?? true)) {
+      continue;
+    }
     candidates.add({'name': name, 'locale': locale});
   }
   candidates.sort((a, b) {
