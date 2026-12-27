@@ -14,36 +14,40 @@ class FlashcardSessionPage extends ConsumerStatefulWidget {
 }
 
 class _FlashcardSessionPageState extends ConsumerState<FlashcardSessionPage> {
-  int _index = 0;
+  final Set<String> _reviewed = {};
   bool _revealed = false;
   bool _saving = false;
   String? _saveError;
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(studyPackSyncProvider(widget.courseId));
     final asyncCards = ref.watch(dueFlashcardsProvider(widget.courseId));
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: asyncCards.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(e.toString()))),
-        data: (cards) {
+        error: (e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: const Text('Les cartes ne peuvent pas être chargées. Réessaie depuis le cours.'))),
+        data: (allCards) {
+          // The due list shrinks after a rating. Advancing an index too skips a card.
+          final cards = allCards.where((card) => !_reviewed.contains(card.id)).toList(growable: false);
           if (cards.isEmpty) {
             return const _DoneState(
               title: 'Révision terminée',
               body: 'Aucune carte n’est due maintenant. EduNova te les représentera au bon moment.',
             );
           }
-          final safeIndex = _index.clamp(0, cards.length - 1);
-          final card = cards[safeIndex];
+          final card = cards.first;
+          final reviewed = _reviewed.length;
+          final total = reviewed + cards.length;
           return SafeArea(
             child: Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
                 child: Row(children: [
-                  Expanded(child: LinearProgressIndicator(value: (safeIndex + 1) / cards.length, minHeight: 8, borderRadius: BorderRadius.circular(99))),
+                  Expanded(child: LinearProgressIndicator(value: (reviewed + 1) / total, minHeight: 8, borderRadius: BorderRadius.circular(99))),
                   const SizedBox(width: 12),
-                  Text('${safeIndex + 1}/${cards.length}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text('${reviewed + 1}/$total', style: const TextStyle(fontWeight: FontWeight.w800)),
                 ]),
               ),
               Expanded(
@@ -71,7 +75,7 @@ class _FlashcardSessionPageState extends ConsumerState<FlashcardSessionPage> {
                                 Row(children: [
                                   const Icon(Icons.source_rounded, size: 18),
                                   const SizedBox(width: 7),
-                                  Expanded(child: Text('${card.sources.length} source(s) reliée(s)', style: Theme.of(context).textTheme.labelLarge)),
+                                  Expanded(child: Text(card.sources.isEmpty ? 'Page source non précisée' : 'Page(s) indiquée(s) : ${card.sources.map((s) => s.startPage).toSet().join(', ')}', style: Theme.of(context).textTheme.labelLarge)),
                                 ]),
                               ],
                             ],
@@ -114,10 +118,10 @@ class _FlashcardSessionPageState extends ConsumerState<FlashcardSessionPage> {
     if (!mounted) return;
     setState(() {
       _revealed = false;
-      _index += 1;
+      _reviewed.add(card.id);
     });
     } catch (error) {
-      if (mounted) setState(() => _saveError = "Révision non enregistrée : $error");
+      if (mounted) setState(() => _saveError = "Révision non enregistrée. Réessaie.");
     } finally {
       if (mounted) setState(() => _saving = false);
     }

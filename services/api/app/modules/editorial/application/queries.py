@@ -2,6 +2,7 @@
 from __future__ import annotations
 from datetime import UTC, datetime
 from app.modules.editorial.domain.model import *
+from app.modules.editorial.domain.medical_source import approved_medical_review
 
 def _now(): return datetime.now(UTC)
 
@@ -20,6 +21,15 @@ class EditorialQueries:
         item=self.repo.get_item(item_id)
         if not item: raise ValueError('editorial_item_not_found')
         return item
+    def approved_medical_source(self,item_id,*,document_id,artifact_key,source_checksum,requested_by):
+        # Read only the metadata needed for proof, not editorial comments or audit history.
+        item=self.item(item_id)
+        revision=self.repo.get_revision(item.current_revision_id) if item.current_revision_id else None
+        reviews=self.repo.list_reviews(item_id)
+        relevant=[r for r in reviews if revision and r.revision_id==revision.id]
+        reviewer=self.repo.get_member(relevant[-1].reviewer_id) if relevant else None
+        return approved_medical_review(item,revision,reviews,reviewer,document_id=document_id,
+            artifact_key=artifact_key,source_checksum=source_checksum,requested_by=requested_by)
     def members(self, actor_id:str): self.require(actor_id, EditorialRole.OWNER); return self.repo.list_members()
     def quality_gates(self, actor_id:str,item_id:str,phase:str='review'):
         self.member(actor_id); item=self.item(item_id); rev=self.repo.get_revision(item.current_revision_id) if item.current_revision_id else None; sources=self.repo.list_sources(item.id)

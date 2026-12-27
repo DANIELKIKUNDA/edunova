@@ -1,12 +1,23 @@
 from __future__ import annotations
 from dataclasses import asdict
 from fastapi import APIRouter,Depends,HTTPException,Query
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,Field,StrictBool,ConfigDict
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.api.router import current_auth
 from app.runtime import runtime
 router=APIRouter()
-class CreateRunBody(BaseModel): document_id:str; requested_assets:list[str]|None=None
+class RemoteMedicalConsent(BaseModel):
+ model_config=ConfigDict(extra='forbid')
+ academic_only:StrictBool
+ no_patient_or_personal_data:StrictBool
+ no_individual_clinical_advice:StrictBool
+ rights_and_transfer_authorized:StrictBool
+ qualified_review_confirmed:StrictBool
+
+class CreateRunBody(BaseModel):
+ document_id:str
+ requested_assets:list[str]|None=None
+ remote_medical_consent:RemoteMedicalConsent|None=None
 class PreparedBody(BaseModel):
  document_id:str
  points:list[dict]=Field(default_factory=list,max_length=400)
@@ -24,7 +35,7 @@ def wrap(fn):
  except PermissionError as e:raise HTTPException(403,detail=str(e)) from e
  except ValueError as e:raise HTTPException(422,detail=str(e)) from e
 @router.post('/runs')
-def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.create_run(auth.account_id,req.document_id,req.requested_assets)))
+def create(req:CreateRunBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.create_run(auth.account_id,req.document_id,req.requested_assets,remote_medical_consent=req.remote_medical_consent.model_dump() if req.remote_medical_consent else None)))
 @router.post('/prepared')
 def import_prepared(req:PreparedBody,auth:AuthContext=Depends(current_auth)):return runj(wrap(lambda:runtime.content_factory_commands.import_prepared(auth.account_id,req.document_id,req.model_dump(exclude={'document_id'}))))
 @router.post('/runs/{run_id}/process')

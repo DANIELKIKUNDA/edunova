@@ -3,10 +3,50 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
+from urllib.parse import urlsplit
 
 from app.modules.assistant.domain.model import ModelProfile
 from app.modules.assistant.infrastructure.http_provider import OpenAICompatibleProvider
 from app.modules.assistant.infrastructure.resilience import CircuitBreakerProvider
+
+
+# These presets expose the same chat-completions API as the generic adapter,
+# but bind their secrets to the provider's own HTTPS endpoint.
+PROVIDER_ENDPOINTS = {
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "deepseek": "https://api.deepseek.com",
+    "openai": "https://api.openai.com/v1",
+}
+
+
+class ProviderConfigError(RuntimeError):
+    """A configuration failure, never including the value or API key."""
+
+
+def resolve_provider_base_url(base_url: str = "", *, preset: str = "") -> str:
+    endpoint = str(base_url).strip().rstrip("/")
+    preset = str(preset).strip().lower()
+    if preset and preset != "compatible":
+        configured = PROVIDER_ENDPOINTS.get(preset)
+        if not configured:
+            raise ProviderConfigError("unknown_ai_provider_preset")
+        if endpoint and endpoint != configured:
+            raise ProviderConfigError("ai_provider_preset_endpoint_mismatch")
+        endpoint = configured
+    try:
+        parts = urlsplit(endpoint)
+        valid = (parts.scheme == "https" and bool(parts.hostname)
+                 and parts.username is None and parts.password is None
+                 and not parts.query and not parts.fragment
+                 and not any(c.isspace() or c == "\\" or ord(c) < 32 for c in endpoint)
+                 and not endpoint.endswith("/chat/completions"))
+        # Access port to reject malformed authority syntax.
+        _ = parts.port
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ProviderConfigError("invalid_ai_provider_base_url")
+    return endpoint
 
 
 def load_external_ai_providers(env: Mapping[str, str] | None = None):
@@ -41,10 +81,12 @@ def load_external_ai_providers(env: Mapping[str, str] | None = None):
                 raise RuntimeError("invalid_ai_provider_spec")
             name = str(provider_spec.get("name", "")).strip()
             base_url = str(provider_spec.get("base_url", "")).strip()
+            preset = str(provider_spec.get("preset", "")).strip()
             api_key_env = str(provider_spec.get("api_key_env", "")).strip()
             api_key = str(source.get(api_key_env, "")).strip() if api_key_env else ""
-            if not (name and base_url and api_key_env and api_key):
+            if not (name and (base_url or preset) and api_key_env and api_key):
                 continue
+            base_url = resolve_provider_base_url(base_url, preset=preset)
             timeout = float(provider_spec.get("timeout_seconds", 45.0))
             failure_threshold = int(provider_spec.get("failure_threshold", 3))
             cooldown = float(provider_spec.get("cooldown_seconds", 60.0))
@@ -71,10 +113,13 @@ def load_external_ai_providers(env: Mapping[str, str] | None = None):
 
     # Backward-compatible single-provider configuration.
     base_url = str(source.get("AI_PROVIDER_BASE_URL", "")).strip()
+    preset = str(source.get("AI_PROVIDER_PRESET", "")).strip()
     api_key = str(source.get("AI_PROVIDER_API_KEY", "")).strip()
     provider_name = str(source.get("AI_PROVIDER_NAME", "external")).strip() or "external"
     flash_model = str(source.get("AI_FLASH_MODEL", "")).strip()
     reasoning_model = str(source.get("AI_REASONING_MODEL", "")).strip()
+    if (base_url or preset) and api_key and (flash_model or reasoning_model):
+        base_url = resolve_provider_base_url(base_url, preset=preset)
     if base_url and api_key and flash_model:
         cost = int(source.get("AI_FLASH_CREDITS", "1"))
         context = int(source.get("AI_FLASH_CONTEXT", "8000"))

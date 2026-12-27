@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'editorial_api.dart';
+import 'factory_messages.dart';
 
 class ContentFactoryPage extends StatefulWidget {
   final EditorialApi api;
@@ -20,6 +21,9 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
   String? selectedId;
   Map<String, dynamic>? selected;
   bool detailLoading = false;
+  String? role;
+  bool get canEdit => role == 'owner' || role == 'editor';
+  bool get canPublish => role == 'owner' || role == 'publisher';
   Timer? _debounce;
 
   @override void initState() { super.initState(); _load(); }
@@ -28,10 +32,18 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
     try {
-      final v = await widget.api.factoryRuns();
-      if (mounted) setState(() { runs = v; loading = false; });
+      final values = await Future.wait([widget.api.factoryRuns(),widget.api.me()]);
+      final member=values[1] as Map<String,dynamic>;
+      final refreshed=values[0] as List<dynamic>;
+      final id=selectedId;
+      final detail=id!=null&&refreshed.any((r)=>r['id']==id)?await _getDetail(id):null;
+      if(mounted)setState((){
+        runs=refreshed;selected=detail;
+        if(detail==null)selectedId=null;
+        role = member['active'] == true ? (member['role'] as String?) : null; loading = false;
+      });
     } catch (e) {
-      if (mounted) setState(() { error = '$e'; loading = false; });
+      if (mounted) setState(() { error = factoryErrorMessage(e); role = null; loading = false; });
     }
   }
 
@@ -49,18 +61,26 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
     return out;
   }
 
+  Future<Map<String,dynamic>> _getDetail(String id) async {
+    final response=await widget.api.factoryRun(id);
+    // Real API contract separates metadata from evidence, assets and gates.
+    final metadata=response['run'];
+    if(metadata is! Map<String,dynamic>||metadata['id']!=id)throw const FormatException('Invalid factory detail');
+    return {...metadata,'assets':response['assets'],'evidence':response['evidence'],'quality_gates':response['quality_gates']};
+  }
+
   Future<void> _openRun(String id, {required bool inline}) async {
-    setState(() { selectedId = id; detailLoading = true; });
+    setState(() { selectedId = id; detailLoading = true; selected = null; error = null; });
     try {
-      final d = await widget.api.factoryRun(id);
-      if (!mounted) return;
+      final d = await _getDetail(id);
+      if (!mounted || selectedId != id) return;
       setState(() { selected = d; detailLoading = false; });
       if (!inline) {
         await showModalBottomSheet(context: context, isScrollControlled: true, useSafeArea: true,
-          builder: (_) => _RunReviewWorkspace(data: d, api: widget.api));
+          builder: (_) => _RunReviewWorkspace(key: ValueKey(id),data:d,api:widget.api,canEdit:canEdit,canPublish:canPublish,onChanged:_load));
       }
     } catch (e) {
-      if (mounted) setState(() { detailLoading = false; error = '$e'; });
+      if (mounted && selectedId == id) setState(() { detailLoading = false; error = factoryErrorMessage(e); });
     }
   }
 
@@ -84,7 +104,7 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
           onQuery: (v) { _debounce?.cancel(); _debounce = Timer(const Duration(milliseconds: 180), () { if (mounted) setState(() => query = v); }); },
           onState: (v) => setState(() => stateFilter = v), onSort: (v) => setState(() => sort = v), onRefresh: _load,
         ))),
-        if (error != null) SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6), sliver: SliverToBoxAdapter(child: _Notice(icon: Icons.cloud_off_rounded, title: 'Connexion interrompue', text: 'Impossible de synchroniser la Content Factory. $error', action: _load))),
+        if (error != null) SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6), sliver: SliverToBoxAdapter(child: _Notice(icon: Icons.cloud_off_rounded, title: 'Actualisation nécessaire', text:error!, action: _load))),
         if (loading) const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
         else if (runs.isEmpty) SliverFillRemaining(hasScrollBody: false, child: _EmptyFactory(onRefresh: _load))
         else if (visibleRuns.isEmpty) const SliverFillRemaining(hasScrollBody: false, child: _NoResults())
@@ -92,7 +112,7 @@ class _ContentFactoryPageState extends State<ContentFactoryPage> {
           ? SizedBox(height: 680, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(flex: 5, child: _RunList(runs: visibleRuns, selectedId: selectedId, onOpen: (id) => _openRun(id, inline: true))),
               const SizedBox(width: 16),
-              Expanded(flex: 7, child: _DesktopDetail(data: selected, loading: detailLoading, api: widget.api)),
+              Expanded(flex: 7, child: _DesktopDetail(data:selected,loading:detailLoading,api:widget.api,canEdit:canEdit,canPublish:canPublish,onChanged:_load)),
             ]))
           : _RunList(runs: visibleRuns, selectedId: selectedId, onOpen: (id) => _openRun(id, inline: false)))),
       ]),
@@ -108,7 +128,7 @@ class _HeroHeader extends StatelessWidget {
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Content Factory', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
       const SizedBox(height: 5),
-      Text('Poste de contrôle éditorial · source → artefacts pédagogiques → preuves → revue humaine', style: Theme.of(context).textTheme.bodyMedium),
+      Text('Transformez un document traité dans Ingestion, ou importez des supports JSON préparés sans appel IA. Relisez chaque réponse et sa preuve avant publication.', style: Theme.of(context).textTheme.bodyMedium),
       const SizedBox(height: 10),
       Wrap(spacing: 8, runSpacing: 8, children: [
         const _Pill(icon: Icons.lock_outline_rounded, text: 'Aucune publication automatique'),
@@ -155,13 +175,18 @@ class _RunCard extends StatelessWidget {final Map<String,dynamic> data;final boo
   ]))))); }
 }
 
-class _DesktopDetail extends StatelessWidget {final Map<String,dynamic>? data;final bool loading;final EditorialApi api;const _DesktopDetail({required this.data,required this.loading,required this.api});@override Widget build(BuildContext c)=>Card(clipBehavior:Clip.antiAlias,child:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Padding(padding:EdgeInsets.all(30),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.touch_app_outlined,size:42),SizedBox(height:12),Text('Sélectionnez un run',style:TextStyle(fontWeight:FontWeight.w800)),SizedBox(height:5),Text('La revue source ↔ production s’ouvrira ici.')]))):_RunReviewWorkspace(data:data!,api:api,embedded:true));}
+class _DesktopDetail extends StatelessWidget {final Map<String,dynamic>? data;final bool loading,canEdit,canPublish;final EditorialApi api;final Future<void> Function() onChanged;const _DesktopDetail({required this.data,required this.loading,required this.api,required this.canEdit,required this.canPublish,required this.onChanged});@override Widget build(BuildContext c)=>Card(clipBehavior:Clip.antiAlias,child:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Padding(padding:EdgeInsets.all(30),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.touch_app_outlined,size:42),SizedBox(height:12),Text('Sélectionnez un run',style:TextStyle(fontWeight:FontWeight.w800)),SizedBox(height:5),Text('La revue source ↔ production s’ouvrira ici.')]))):_RunReviewWorkspace(key:ValueKey(data!['id']),data:data!,api:api,embedded:true,canEdit:canEdit,canPublish:canPublish,onChanged:onChanged));}
 
-class _RunReviewWorkspace extends StatefulWidget {final Map<String,dynamic> data;final bool embedded;final EditorialApi api;const _RunReviewWorkspace({required this.data,required this.api,this.embedded=false});@override State<_RunReviewWorkspace> createState()=>_RunReviewWorkspaceState();}
+class _RunReviewWorkspace extends StatefulWidget {final Map<String,dynamic> data;final bool embedded,canEdit,canPublish;final EditorialApi api;final Future<void> Function() onChanged;const _RunReviewWorkspace({super.key,required this.data,required this.api,this.embedded=false,required this.canEdit,required this.canPublish,required this.onChanged});@override State<_RunReviewWorkspace> createState()=>_RunReviewWorkspaceState();}
 class _RunReviewWorkspaceState extends State<_RunReviewWorkspace>{int tab=0;String assetFilter='all';
   @override Widget build(BuildContext c){final assets=(widget.data['assets'] as List<dynamic>? ?? const []);final gates=(widget.data['quality_gates'] as List<dynamic>? ?? const []);final evidence=(widget.data['evidence'] as List<dynamic>? ?? const []);final evByAsset={for(final e in evidence)e['asset_id']:e};final kinds=assets.map((a)=>'${a['kind']}').toSet().toList();final filtered=assetFilter=='all'?assets:assets.where((a)=>a['kind']==assetFilter).toList();final body=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     _ReviewHeader(data:widget.data,assets:assets.length,evidence:evidence.length),
-    if(widget.data['state']=='ready_for_review')_ReleaseButton(api:widget.api,runId:'${widget.data['id']}'),
+    if(widget.data['state']=='failed')Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:_NoticeCompact(factoryCodeMessage('${widget.data['last_error']??''}'))),
+    if(widget.canEdit&&canRetryFactoryRun(widget.data))_ProcessButton(api:widget.api,run:widget.data,onChanged:widget.onChanged),
+    if(widget.data['state']=='ready_for_review')Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:const _NoticeCompact('Vérifiez le fond du cours, les réponses, les calculs et les citations. Un bon score technique ne garantit pas leur exactitude.')),
+    if(widget.data['state']=='ready_for_review'&&isMedicalRemoteDraft(widget.data))Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:const _NoticeCompact('Brouillon médical IA : relecture qualifiée obligatoire ; publication directe indisponible.')),
+    if(widget.data['state']=='ready_for_review'&&!isMedicalRemoteDraft(widget.data)&&factoryAcademicContext(widget.data)['risk']=='medical')Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:const _NoticeCompact('Cours médical : faites vérifier le contenu et les réponses par une personne qualifiée avant toute publication.')),
+    if(widget.data['state']=='ready_for_review'&&widget.canPublish&&!isMedicalRemoteDraft(widget.data))_ReleaseButton(api:widget.api,runId:'${widget.data['id']}'),
     Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:SegmentedButton<int>(segments:const [ButtonSegment(value:0,icon:Icon(Icons.compare_arrows_rounded),label:Text('Artefacts')),ButtonSegment(value:1,icon:Icon(Icons.fact_check_outlined),label:Text('Qualité')),ButtonSegment(value:2,icon:Icon(Icons.info_outline_rounded),label:Text('Traçabilité'))],selected:{tab},onSelectionChanged:(v)=>setState(()=>tab=v.first),showSelectedIcon:false)),
     const SizedBox(height:8),Expanded(child:tab==0?_ArtifactsView(assets:filtered,evidence:evByAsset,kinds:kinds,filter:assetFilter,onFilter:(v)=>setState(()=>assetFilter=v)):tab==1?_GatesView(gates:gates):_TraceView(data:widget.data,evidence:evidence)),
   ]);return widget.embedded?body:DraggableScrollableSheet(expand:false,initialChildSize:.92,maxChildSize:.98,minChildSize:.6,builder:(_,__)=>body);}}
@@ -178,7 +203,7 @@ class _Status extends StatelessWidget{final String label;const _Status({required
 class _Notice extends StatelessWidget{final IconData icon;final String title,text;final Future<void> Function() action;const _Notice({required this.icon,required this.title,required this.text,required this.action});@override Widget build(BuildContext c)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Row(children:[Icon(icon),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontWeight:FontWeight.w800)),Text(text)])),TextButton(onPressed:action,child:const Text('Réessayer'))])));}
 class _NoticeCompact extends StatelessWidget{final String text;const _NoticeCompact(this.text);@override Widget build(BuildContext c)=>Container(width:double.infinity,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Theme.of(c).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(12)),child:Text(text));}
 class _InlineEmpty extends StatelessWidget{final String text;const _InlineEmpty(this.text);@override Widget build(BuildContext c)=>Padding(padding:const EdgeInsets.all(24),child:Center(child:Text(text)));}
-class _EmptyFactory extends StatelessWidget{final Future<void> Function() onRefresh;const _EmptyFactory({required this.onRefresh});@override Widget build(BuildContext c)=>Center(child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.precision_manufacturing_outlined,size:54),const SizedBox(height:14),Text('La chaîne est prête',style:Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900)),const SizedBox(height:7),const Text('Aucun run pour le moment. Lancez une transformation depuis un document dont l’ingestion est terminée.',textAlign:TextAlign.center),const SizedBox(height:14),FilledButton.tonalIcon(onPressed:onRefresh,icon:const Icon(Icons.refresh_rounded),label:const Text('Actualiser'))])));}
+class _EmptyFactory extends StatelessWidget{final Future<void> Function() onRefresh;const _EmptyFactory({required this.onRefresh});@override Widget build(BuildContext c)=>Center(child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.precision_manufacturing_outlined,size:54),const SizedBox(height:14),Text('La chaîne est prête',style:Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900)),const SizedBox(height:7),const Text('Aucun dossier pour le moment. Dans Ingestion, ouvrez un document traité, puis lancez une transformation ou ajoutez des supports préparés.',textAlign:TextAlign.center),const SizedBox(height:14),FilledButton.tonalIcon(onPressed:onRefresh,icon:const Icon(Icons.refresh_rounded),label:const Text('Actualiser'))])));}
 class _NoResults extends StatelessWidget{const _NoResults();@override Widget build(BuildContext c)=>const Center(child:Padding(padding:EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.search_off_rounded,size:44),SizedBox(height:10),Text('Aucun run ne correspond aux filtres.',style:TextStyle(fontWeight:FontWeight.w800))])));}
 
 /// The text a reviewer must read before students do.
@@ -187,30 +212,65 @@ String _readable(String payload){
   try{return show(jsonDecode(payload));}catch(_){return payload;}
 }
 
+class _ProcessButton extends StatefulWidget {
+  final EditorialApi api;
+  final Map<String,dynamic> run;
+  final Future<void> Function() onChanged;
+  const _ProcessButton({required this.api,required this.run,required this.onChanged});
+  @override State<_ProcessButton> createState()=>_ProcessButtonState();
+}
+class _ProcessButtonState extends State<_ProcessButton>{
+  bool busy=false,finished=false;
+  String? message;
+  Future<void> _process()async{
+    final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Confirmer le traitement'),
+      content:const Text('Ce traitement peut utiliser des crédits IA si un fournisseur est configuré sur le serveur. Vérifiez la cause d’un échec avant toute relance. Rien ne sera publié automatiquement.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Annuler')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Confirmer le traitement'))],
+    ));
+    if(confirmed!=true||!mounted)return;
+    setState((){busy=true;message=null;});
+    try{
+      final result=await widget.api.processFactoryRun(widget.run['id'] as String);
+      if(!mounted)return;
+      setState((){finished=true;message=result['state']=='ready_for_review'?'Supports prêts à relire. Actualisez le dossier pour vérifier le contenu.':factoryCodeMessage('${result['last_error']??''}');});
+      await widget.onChanged();
+    }catch(e){
+      if(mounted)setState((){finished=true;message=factoryErrorMessage(e);});
+    }finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext c)=>Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    OutlinedButton.icon(onPressed:busy||finished?null:_process,icon:const Icon(Icons.play_arrow),label:Text(widget.run['state']=='failed'?'Relancer manuellement':'Démarrer manuellement')),
+    if(message!=null)Text(message!),
+  ]));
+}
+
 class _ReleaseButton extends StatefulWidget{
   final EditorialApi api;final String runId;
   const _ReleaseButton({required this.api,required this.runId});
   @override State<_ReleaseButton> createState()=>_ReleaseButtonState();
 }
 class _ReleaseButtonState extends State<_ReleaseButton>{
-  bool busy=false;String? message;
+  bool busy=false,published=false;String? message;
   Future<void> _release()async{
+    final approved=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Confirmer la publication'),
+      content:const Text('Avez-vous relu les supports, vérifié les réponses et les preuves, et obtenu la validation éditoriale du cours ?'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Annuler')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Confirmer la publication'))],
+    ));
+    if(approved!=true||!mounted||published)return;
     setState((){busy=true;message=null;});
     try{
       final out=await widget.api.releaseFactoryRun(widget.runId);
+      published=true;
       message='Publié : ${out['summaries']} résumé(s), ${out['flashcards']} carte(s), ${out['questions']} QCM, ${out['exercises']} question(s) écrite(s).';
     }on StudioApiException catch(e){
-      message=switch(e.code){
-        'study_pack_course_not_published'=>'Publiez d’abord le cours dans « Prêts à publier ».',
-        'study_pack_empty'=>'Rien à publier dans ce dossier.',
-        _ when e.statusCode==403=>'Réservé à la personne qui publie.',
-        _=>'Publication impossible (${e.code}).',
-      };
+      message=factoryErrorMessage(e);
     }catch(_){message='Connexion impossible. Réessayez.';}
     if(mounted)setState(()=>busy=false);
   }
   @override Widget build(BuildContext c)=>Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    FilledButton.icon(onPressed:busy?null:_release,icon:const Icon(Icons.school_rounded),label:const Text('Publier aux étudiants')),
+    FilledButton.icon(onPressed:busy||published?null:_release,icon:const Icon(Icons.school_rounded),label:const Text('Publier aux étudiants')),
     if(message!=null)Padding(padding:const EdgeInsets.only(top:6),child:Text(message!)),
   ]));
 }

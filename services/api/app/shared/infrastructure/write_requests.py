@@ -19,6 +19,9 @@ MAX_KEY = 128
 # These must keep what they wrote even when they refuse (failed attempts,
 # rejected provider events), or manage long-running job state themselves.
 SELF_MANAGED_PREFIXES = ("/v1/identity", "/v1/ingestion", "/v1/payments")
+# Only processing is self-managed; the factory commits its CAS claim before
+# calling a remote provider, then records completion/failure independently.
+SELF_MANAGED_PATHS = (compile_path("/v1/content-factory/runs/{run_id}/process")[0],)
 
 
 class _Rollback(Exception):
@@ -104,7 +107,8 @@ class WriteRequestMiddleware:
     def _endpoint(self, scope):
         """The handler of a write this middleware looks after, else None."""
         method, path = scope["method"], scope["path"]
-        if method not in WRITE_METHODS or path.startswith(SELF_MANAGED_PREFIXES):
+        if (method not in WRITE_METHODS or path.startswith(SELF_MANAGED_PREFIXES)
+                or any(pattern.match(path) for pattern in SELF_MANAGED_PATHS)):
             return None
         if self._routes is None:
             self._routes = write_routes(scope["app"])

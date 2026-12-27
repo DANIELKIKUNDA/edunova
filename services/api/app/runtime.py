@@ -20,7 +20,6 @@ from app.modules.assistant.infrastructure.scientific import SympyScientificSolve
 from app.modules.assistant.infrastructure.budget import InMemoryDailyAiBudgetGate, RedisDailyAiBudgetGate
 from app.modules.assistant.infrastructure.sqlalchemy_knowledge import SqlAlchemyKnowledgeRepository
 from app.modules.assistant.infrastructure.provider_config import load_external_ai_providers
-from app.modules.assistant.infrastructure.http_provider import OpenAICompatibleProvider
 
 from app.modules.sync.application.commands import SyncCommands
 from app.modules.sync.application.queries import SyncQueries
@@ -51,7 +50,7 @@ from app.modules.ingestion.infrastructure.storage import LocalStagingStorage, S3
 from app.modules.ingestion.infrastructure.security import DisabledMalwareScanner, ClamAvTcpScanner
 from app.modules.ingestion.infrastructure.editorial_bridge import EditorialIngestionBridge
 from app.modules.content_factory.application.commands import ContentFactoryCommands
-from app.modules.content_factory.infrastructure.study_writer import ProviderStudyWriter
+from app.factory_provider_config import load_content_factory_writer
 from app.modules.content_factory.infrastructure.study_shelf import LibraryStudyShelf
 from app.modules.content_factory.application.queries import ContentFactoryQueries
 from app.modules.content_factory.infrastructure.sqlalchemy_repo import SqlAlchemyContentFactoryRepository
@@ -569,9 +568,10 @@ class Runtime:
         if factory_actor and self.editorial_repository.get_member(factory_actor) is None:
             self.editorial_repository.save_member(EditorialMember(account_id=factory_actor, role=EditorialRole.EDITOR, active=True))
         self.content_factory_queries = ContentFactoryQueries(self.content_factory_repository, self.editorial_queries)
-        # Course authoring by a model is on only when its three settings are present.
-        ai_url, ai_model, ai_key = (os.getenv(f"CONTENT_FACTORY_AI_{name}", "").strip() for name in ("BASE_URL", "MODEL", "API_KEY"))
-        study_writer = ProviderStudyWriter(OpenAICompatibleProvider(name="content-factory", model=ai_model, base_url=ai_url, api_key=ai_key, timeout_seconds=180.0)) if ai_url and ai_model and ai_key else None
+        # A remote writer is optional; both factory and global gates must reserve
+        # its bounded call before any course text can leave the service.
+        study_writer = load_content_factory_writer(global_budget=self.assistant_global_budget,
+            redis_client=self.redis, production_like=self.production_like)
         self.content_factory_commands = ContentFactoryCommands(
             self.content_factory_queries, self.sessions,
             self.content_factory_repository, self.ingestion_repository, self.ingestion_storage,

@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'editorial_api.dart';
+import 'factory_messages.dart';
 
 class IngestionPage extends StatefulWidget {
   final EditorialApi api;
@@ -40,7 +41,8 @@ class _IngestionPageState extends State<IngestionPage> {
       setState(() {
         dashboard = values[0] as Map<String, dynamic>;
         batches = values[1] as List<dynamic>;
-        role = (values[2] as Map<String,dynamic>)['role']?.toString() ?? 'reviewer';
+        final member=values[2] as Map<String,dynamic>;
+        role=member['active']==true?(member['role']?.toString()??'reviewer'):'reviewer';
         loading = false;
       });
     } catch (e) {
@@ -251,6 +253,7 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
         const SizedBox(height:22),
         Text('Documents',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800)),
         const SizedBox(height:8),
+        if(docs.any((d)=>d['state']=='succeeded')&&widget.canEdit)const Text('Après ingestion : lancez une transformation ou importez les supports préparés au format JSON (sans appel IA). Les deux restent à relire dans Content Factory.'),
         if(docs.isEmpty)const _EmptyPanel(message:'Ajoutez des PDF ou scans pour commencer.') else ...docs.map((d){
           final job=jobs.cast<Map<String,dynamic>?>().firstWhere((j)=>j?['document_id']==d['id'],orElse:()=>null);
           final result=results.cast<Map<String,dynamic>?>().firstWhere((r)=>r?['document_id']==d['id'],orElse:()=>null);
@@ -261,6 +264,7 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
             trailing:Wrap(spacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
               if(result?['needs_human_verification']==true)const Tooltip(message:'Vérification humaine requise',child:Icon(Icons.verified_user_outlined,color:Colors.orange)),
               if(d['editorial_item_id']!=null)const Tooltip(message:'Brouillon Studio créé',child:Icon(Icons.fact_check_outlined)),
+              if(d['state']=='succeeded'&&widget.canEdit)IconButton(tooltip:'Préparer les supports du cours',icon:const Icon(Icons.auto_awesome_outlined),onPressed:busy?null:()=>_createFactory(d['id'] as String)),
               if(d['state']=='succeeded'&&widget.canEdit)IconButton(tooltip:'Ajouter les résumés et questions préparés',icon:const Icon(Icons.library_add_rounded),onPressed:busy?null:()=>_importPrepared(d['id'] as String)),
               if(job?['state']=='dead_letter')IconButton(tooltip:'Réessayer',icon:const Icon(Icons.replay_rounded),onPressed:()async{try{await widget.api.retryIngestionJob(job!['id'] as String);await _load();}catch(e){if(mounted && context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Retry impossible : $e')));}}),
             ]),
@@ -271,6 +275,39 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
     );
   }
 
+  Future<void> _createFactory(String documentId)async{
+    final medical=data?['batch']?['defaults']?['risk']=='medical';
+    bool declared=false;
+    final confirmed=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(
+      builder:(c,setDialogState)=>AlertDialog(
+        title:const Text('Préparer les supports du cours'),
+        content:SizedBox(width:500,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Si une IA distante est configurée, les extraits autorisés peuvent lui être transmis et des crédits utilisés. Le dossier sera créé pour traitement, jamais publié automatiquement. Pour éviter tout appel IA, annulez et importez des supports JSON préparés.'),
+          if(medical)...[
+            const SizedBox(height:12),
+            const Text('Cours médical : le transfert distant est désactivé par défaut. Même s’il est autorisé sur le serveur, le résultat reste un brouillon à faire relire par une personne qualifiée, sans publication directe.'),
+            CheckboxListTile(contentPadding:EdgeInsets.zero,value:declared,
+              title:const Text('Je confirme que le cours est exclusivement académique, sans donnée personnelle ou de patient, sans conseil clinique individuel ; les droits et le transfert sont autorisés, et la relecture par une personne qualifiée est confirmée.'),
+              onChanged:(value)=>setDialogState(()=>declared=value==true)),
+          ],
+        ]))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Annuler')),FilledButton(onPressed:medical&&!declared?null:()=>Navigator.pop(c,true),child:const Text('Créer le dossier'))],
+      ),
+    ));
+    if(confirmed!=true||!mounted||!widget.canEdit||busy)return;
+    setState(()=>busy=true);
+    String message;
+    try{
+      final run=await widget.api.createFactoryRun(documentId,remoteMedicalConsent:medical&&declared?const {
+        'academic_only':true,'no_patient_or_personal_data':true,'no_individual_clinical_advice':true,'rights_and_transfer_authorized':true,'qualified_review_confirmed':true,
+      }:null);
+      message=run['state']=='ready_for_review'?'Dossier existant prêt à relire dans Content Factory.':'Dossier enregistré. Ouvrez Content Factory pour suivre ou démarrer le traitement.';
+    }catch(e){message=factoryErrorMessage(e);}
+    if(!mounted)return;
+    setState(()=>busy=false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
+  }
+
   Future<void> _importPrepared(String documentId)async{
     final selection=await FilePicker.platform.pickFiles(withData:true,type:FileType.custom,allowedExtensions:const ['json']);
     final bytes=selection?.files.firstOrNull?.bytes;
@@ -278,11 +315,13 @@ class _IngestionBatchPageState extends State<IngestionBatchPage> {
     setState(()=>busy=true);
     String message;
     try{
-      final material=jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
+      final decoded=jsonDecode(utf8.decode(bytes));
+      if(decoded is! Map<String,dynamic>)throw const FormatException('Invalid prepared material');
+      final material=decoded;
       final run=await widget.api.importPreparedMaterial(documentId,material);
-      message=run['state']=='ready_for_review'?'Contenu ajouté. Relisez-le dans « Content Factory », puis publiez-le aux étudiants.':'Contenu ajouté mais bloqué par les contrôles : ouvrez-le dans « Content Factory ».';
+      message=run['state']=='ready_for_review'?'Contenu ajouté, sans appel IA. Relisez-le dans « Content Factory » ; publication réservée au responsable autorisé.':'Contenu ajouté mais bloqué par les contrôles : ouvrez-le dans « Content Factory ».';
     }on StudioApiException catch(e){
-      message=e.code.startsWith('prepared_material_refused')?'Ces éléments ne correspondent pas au document : ${e.code.split(':').last.trim()}.':'Ajout impossible (${e.code}).';
+      message=factoryErrorMessage(e);
     }on FormatException{message='Ce fichier n’est pas un contenu préparé.';
     }catch(_){message='Ajout impossible. Vérifiez le fichier et la connexion.';}
     if(!mounted)return;

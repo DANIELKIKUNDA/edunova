@@ -5,6 +5,8 @@ abstract interface class LibraryLocalRepository {
   Future<String?> catalogEtag(String cacheKey);
   Future<void> replaceCatalogScope(List<LibraryCourseView> courses,{required String cacheKey,String? facultyDomain,String? program,String? level,String? semester,required String etag});
   Future<void> saveManifest(LibraryManifest manifest);
+  Future<LibraryVersionView?> loadCachedVersion(String courseId);
+  Future<void> withdrawCachedManifest(String courseId);
   Stream<List<LibraryResourceView>> watchResources(String versionId);
   Future<void> setCourseFollowed(String courseId, bool followed);
 }

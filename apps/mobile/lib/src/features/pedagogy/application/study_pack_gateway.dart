@@ -1,6 +1,7 @@
 import '../domain/study_pack.dart';
 
 abstract interface class StudyPackGateway {
-  /// Null when the student is signed out or the team has published nothing yet.
+  /// Null if no authenticated request can be made. An authoritative empty
+  /// pack withdraws previously cached material. Temporary errors throw.
   Future<StudyPack?> fetch(String courseId);
 }

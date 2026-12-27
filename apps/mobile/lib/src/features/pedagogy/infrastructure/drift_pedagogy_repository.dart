@@ -58,7 +58,7 @@ class DriftPedagogyRepository implements PedagogyRepository {
     ])
       ..where(cards.courseId.equals(courseId))
       ..where(states.dueAt.isNull() | states.dueAt.isSmallerOrEqualValue(anchor));
-    return query.watch().map((rows) => rows.map((joined) {
+    return _access.protect(query.watch().map((rows) => rows.map((joined) {
       final row = joined.readTable(cards);
       return StudyFlashcard(
         id: row.id,
@@ -69,7 +69,7 @@ class DriftPedagogyRepository implements PedagogyRepository {
         difficulty: row.difficulty,
         sources: _decodeSources(row.sourceRefsJson),
       );
-    }).toList(growable: false));
+    }).toList(growable: false)));
   }
 
   @override
@@ -117,7 +117,8 @@ class DriftPedagogyRepository implements PedagogyRepository {
 
   @override
   Future<void> replaceStudyPack(String courseId, StudyPack pack) async {
-    await _access.assertOwned();
+    final revision = _access.captureRevision();
+    await _access.assertUnchanged(revision, owned: true);
     final now = DateTime.now().toUtc();
     String refs(List<SourceReference> sources) => jsonEncode(sources.map((source) => source.toJson()).toList());
     await _db.transaction(() async {
@@ -146,6 +147,7 @@ class DriftPedagogyRepository implements PedagogyRepository {
               sourceRefsJson: refs(question.sources), createdAt: now,
             ));
       }
+      await _access.assertUnchanged(revision, owned: true);
     });
   }
 

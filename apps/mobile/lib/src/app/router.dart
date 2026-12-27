@@ -107,7 +107,7 @@ final edunovaRouter = GoRouter(
         assignmentId: state.pathParameters['assignmentId']!,
         offeringId: state.uri.queryParameters['offering'])),
     GoRoute(path: '/pilot', builder: (_, __) => const PilotCenterPage()),
-    GoRoute(path: '/audio/:courseId', builder: (_, state) => AudioSummaryPage(courseId: state.pathParameters['courseId']!)),
+    GoRoute(path: '/audio/:courseId', builder: (_, state) => AudioSummaryPage(courseId: state.pathParameters['courseId']!, summaryId: state.uri.queryParameters['summaryId'])),
     GoRoute(path: '/library/:courseId', builder: (_, state) => LibraryCoursePage(courseId: state.pathParameters['courseId']!, title: state.uri.queryParameters['title'] ?? 'Cours EduNova')),
     GoRoute(path: '/assistant', builder: (_, state) => AssistantPage(courseId: state.uri.queryParameters['courseId'], documentId: state.uri.queryParameters['documentId'], subjectDomain: state.uri.queryParameters['subjectDomain'] ?? 'general', existingConversationId: state.uri.queryParameters['conversationId'])),
     GoRoute(path: '/assistant/history', builder: (_, __) => const AssistantHistoryPage()),
