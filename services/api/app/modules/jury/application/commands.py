@@ -6,7 +6,7 @@ from app.modules.jury.domain.model import JurySession,JuryOutcome,JuryState,Jury
 from app.modules.jury.domain.policies import (
     deliberate, ensure_academic_registration, ensure_course_results, ensure_curriculum_governs_cohort,
     ensure_evidence_current, ensure_quorum, ensure_student_in_scope, evidence_hash, registered_courses,
-    session_registrations)
+    session_registrations, eligible_jury_member, ensure_eligible_jury_member)
 from app.modules.jury.application.ports import CampusAccess
 from app.modules.jury.application.access import require_officer, require_session
 from app.shared.application.ports.unit_of_work import transactional
@@ -54,7 +54,9 @@ class JuryCommands:
     def add_member(self,actor,institution,session_id,account_id,role='member',voting=True):
         self._staff(actor,institution); x=self._get(institution,session_id)
         x.ensure_open()
-        m=JuryMember.appoint(uuid4().hex,session_id,account_id,role=role,voting=voting,member=self.campus.active_member(institution,account_id),existing=lambda:self.repo.members(session_id),now=self.now()); self.repo.add_member(m); self._audit(actor,'jury.member.added',m.id,{'session_id':session_id,'account_id':account_id,'role':role}); return m
+        member=self.campus.active_member(institution,account_id)
+        ensure_eligible_jury_member(member)
+        m=JuryMember.appoint(uuid4().hex,session_id,account_id,role=role,voting=voting,member=member,existing=lambda:self.repo.members(session_id),now=self.now()); self.repo.add_member(m); self._audit(actor,'jury.member.added',m.id,{'session_id':session_id,'account_id':account_id,'role':role}); return m
     @transactional
     def vote(self,actor,institution,session_id,student_id,choice,rationale):
         self._staff(actor,institution); x=self._get(institution,session_id)
@@ -75,7 +77,8 @@ class JuryCommands:
     def lock(self,actor,institution,session_id,expected_version):
         self._staff(actor,institution);x=self._get(institution,session_id)
         x.ensure_version(expected_version);x.ensure_lockable(self.repo.outcomes(x.id))
-        ensure_quorum(x,self.repo.members(x.id),lambda:self.repo.outcomes(x.id),lambda student_id:self.repo.votes(x.id,student_id))
+        active=[m for m in self.repo.members(x.id) if eligible_jury_member(self.campus.active_member(institution,m.account_id))]
+        ensure_quorum(x,active,lambda:self.repo.outcomes(x.id),lambda student_id:self.repo.votes(x.id,student_id))
         ensure_evidence_current(self.repo.outcomes(x.id),lambda student_id:self._evidence_hash(x,student_id))
         y=x.locked(self.now());self.repo.transition(y,x.row_version);self._audit(actor,'jury.session.locked',x.id);return y
     @transactional

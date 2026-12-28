@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.campus.domain.model import CampusRole, UnitKind
+from app.modules.campus.domain.model import CampusRole, UnitKind, MembershipState
 from app.runtime import runtime
 from test_student_records_phase5 import admitted_student
 from test_university_lot2_security import member
@@ -246,3 +246,85 @@ def test_attendance_board_has_named_roster_and_only_own_student_record(teaching_
     assert board['roster'][0]['record'].status.value=='absent'
     own=q.attendance_board(applicant.account_id,inst.id,lesson.id)
     assert own['roster']==[] and own['record'].status.value=='absent'
+
+
+def test_student_assessment_board_shows_schedule_not_unpublished_marks(teaching_fixture):
+    owner, inst, applicant, _, course, off, teacher, other_teacher, _, _, _ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner,inst.id,off.id,course.id)
+    runtime.teaching_commands.publish_offering(teacher,inst.id,off.id,off.row_version)
+    g=runtime.gradebook_commands
+    book=g.create(teacher,inst.id,off.id)
+    part=g.add_component(teacher,inst.id,book.id,title='Examen',kind='exam',weight_percent=100,max_score=20)
+    now=datetime.now(UTC)
+    exam=g.create_exam_session(teacher,inst.id,book.id,part.id,kind='regular',starts_at=now,ends_at=now+timedelta(hours=1),room='Salle A')
+    book=g.open(teacher,inst.id,book.id,book.row_version)
+    g.set_mark(teacher,inst.id,book.id,part.id,applicant.account_id,score=12)
+    q=runtime.gradebook_queries
+    board=q.student_assessment_board(applicant.account_id,inst.id,off.id)
+    assert board['result'] is None
+    assert board['sessions'][0]['session'].id==exam.id
+    assert board['sessions'][0]['title']=='Examen'
+    assert not {'marks','students'} & board.keys()
+    with pytest.raises(PermissionError):
+        q.student_assessment_board(other_teacher,inst.id,off.id)
+    book=g.lock(teacher,inst.id,book.id,book.row_version)
+    g.publish(teacher,inst.id,book.id,book.row_version)
+    assert q.student_assessment_board(applicant.account_id,inst.id,off.id)['result'].percent==60
+
+
+def test_cancelled_teaching_session_cannot_create_attendance(teaching_fixture):
+    owner, inst, applicant, _, course, off, teacher, _, _, _, _ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner,inst.id,off.id,course.id)
+    runtime.teaching_commands.publish_offering(teacher,inst.id,off.id,off.row_version)
+    now=datetime.now(UTC)
+    lesson=runtime.teaching_commands.add_session(teacher,inst.id,off.id,title='Cours annulé',starts_at=now,ends_at=now+timedelta(hours=1))
+    runtime.teaching_commands.cancel_session(teacher,inst.id,lesson.id,lesson.row_version)
+    with pytest.raises(ValueError,match='attendance_teaching_session_cancelled'):
+        runtime.campus_operations_commands.create_attendance(teacher,inst.id,lesson.id)
+
+
+def test_suspended_jury_member_vote_does_not_attain_quorum(teaching_fixture):
+    owner,inst,applicant,cohort,course,off,teacher,*_=teaching_fixture
+    student=runtime.student_record_repo.by_account(inst.id,applicant.account_id)
+    second=member(owner,inst,CampusRole.ACADEMIC_ADMIN)
+    jury=runtime.jury_commands
+    session=jury.create(owner,inst.id,cohort.id,cohort.academic_period_id,student.curriculum_id,'Délibération',0,quorum=2)
+    with pytest.raises(ValueError,match='jury_member_not_eligible'):
+        jury.add_member(owner,inst.id,session.id,applicant.account_id)
+    jury.add_member(owner,inst.id,session.id,owner,'president')
+    jury.add_member(owner,inst.id,session.id,second)
+    jury.evaluate(owner,inst.id,session.id,student.id,'Résultats vérifiés')
+    jury.vote(owner,inst.id,session.id,student.id,'approve','Conforme')
+    jury.vote(second,inst.id,session.id,student.id,'approve','Conforme')
+    membership=runtime.campus_repo.membership(inst.id,second)
+    runtime.campus_commands.set_member_state(owner,inst.id,second,MembershipState.SUSPENDED,membership.row_version)
+    with pytest.raises(ValueError,match='jury_quorum_not_reached'):
+        jury.lock(owner,inst.id,session.id,session.row_version)
+    assert runtime.jury_repo.get(inst.id,session.id).state.value=='draft'
+
+
+def test_jury_named_board_and_private_published_student_decision(teaching_fixture):
+    owner,inst,applicant,cohort,course,off,teacher,*_=teaching_fixture
+    student=runtime.student_record_repo.by_account(inst.id,applicant.account_id)
+    j=runtime.jury_commands
+    q=runtime.jury_queries
+    options=q.options(owner,inst.id)
+    assert any(x['cohort_id']==cohort.id and x['curriculum_id']==student.curriculum_id for x in options)
+    assert not q.student_decisions(applicant.account_id,inst.id)
+    s=j.create(owner,inst.id,cohort.id,cohort.academic_period_id,student.curriculum_id,'Délibération test',0)
+    assert [x.id for x in q.sessions(owner,inst.id)]==[s.id]
+    board=q.board(owner,inst.id,s.id)
+    assert board['students'][0]['student_id']==student.id and board['students'][0]['matricule']==student.matricule
+    with pytest.raises(PermissionError):
+        q.board(applicant.account_id,inst.id,s.id)
+    j.add_member(owner,inst.id,s.id,owner,'president')
+    j.evaluate(owner,inst.id,s.id,student.id,'Résultats vérifiés')
+    j.vote(owner,inst.id,s.id,student.id,'approve','Conforme')
+    s=j.lock(owner,inst.id,s.id,s.row_version)
+    j.generate_minutes(owner,inst.id,s.id)
+    assert not q.student_decisions(applicant.account_id,inst.id)
+    s=j.publish(owner,inst.id,s.id,s.row_version)
+    result=q.student_decisions(applicant.account_id,inst.id)
+    assert result[0]['session'].id==s.id and result[0]['outcome'].student_id==student.id
+    with pytest.raises(PermissionError):
+        q.student_decisions(teacher,inst.id)

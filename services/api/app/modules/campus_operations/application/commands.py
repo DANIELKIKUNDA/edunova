@@ -29,6 +29,7 @@ class CampusOperationsCommands:
   x=self.repo.attendance_session(i,sid)
   if not x:raise ValueError('attendance_session_not_found')
   self.queries.staff(a,i,x.offering_id)
+  AttendanceSession.ensure_teaching_session_available(self.teaching.session(i,x.teaching_session_id))
   y=x.open(expected_version,self.now());self.repo.save_session(y,x.row_version);self._audit(a,'attendance.opened','attendance_session',sid);return y
  @transactional
  def close(self,a,i,sid,expected_version):

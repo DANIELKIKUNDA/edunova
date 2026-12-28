@@ -75,9 +75,13 @@ class AttendanceSession:
  @staticmethod
  def plan(id,institution_id,teaching_session_id,teaching_session,*,opens_at,closes_at,created_by,now):
   """By default the roll call opens with the class and lasts at most 30 minutes."""
+  AttendanceSession.ensure_teaching_session_available(teaching_session)
   opens=opens_at or teaching_session.starts_at;closes=closes_at or min(teaching_session.ends_at,opens+timedelta(minutes=30))
   if closes<=opens:raise ValueError('attendance_window_invalid')
   return AttendanceSession(id,institution_id,teaching_session_id,teaching_session.offering_id,AttendanceSessionState.DRAFT,opens,closes,0,1,created_by,now,now)
+ @staticmethod
+ def ensure_teaching_session_available(lesson):
+  if not lesson or getattr(lesson,'state',None)=='cancelled':raise ValueError('attendance_teaching_session_cancelled')
  def _ensure_transition(self,expected_version,from_state):
   if self.row_version!=expected_version or self.state!=from_state:raise ValueError('attendance_invalid_transition')
  def open(self,expected_version,now):
@@ -88,6 +92,9 @@ class AttendanceSession:
   return replace(self,state=AttendanceSessionState.CLOSED,row_version=self.row_version+1,updated_at=now)
  def ensure_open(self):
   if self.state!=AttendanceSessionState.OPEN:raise ValueError('attendance_not_open')
+ def ensure_code_window(self,now):
+  self.ensure_open()
+  if not self.opens_at<=now<=self.closes_at:raise ValueError('attendance_code_outside_window')
  def arrival_status(self,now):
   """Late from ten minutes after the roll call opened."""
   return AttendanceStatus.LATE if now>self.opens_at+LATE_AFTER else AttendanceStatus.PRESENT

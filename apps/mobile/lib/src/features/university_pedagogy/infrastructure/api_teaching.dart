@@ -1,4 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uuid/uuid.dart';
+import '../application/assessment_ports.dart';
+import '../domain/assessment_models.dart';
 import '../../../core/network/api_client.dart';
 import '../../identity/application/identity_repository.dart';
 import '../../identity/infrastructure/secure_session_store.dart';
@@ -15,7 +19,14 @@ String _id(String value) {
   return Uri.encodeComponent(value);
 }
 
-class ApiTeaching implements TeachingReadPort, TeachingCommandPort {
+class ApiTeaching
+    implements
+        TeachingReadPort,
+        TeachingCommandPort,
+        AttendanceReadPort,
+        AttendanceCommandPort,
+        AssessmentReadPort,
+        AssessmentCommandPort {
   const ApiTeaching(this.api, this.identity);
   final ApiClient api;
   final IdentityRepository identity;
@@ -220,4 +231,253 @@ class ApiTeaching implements TeachingReadPort, TeachingCommandPort {
   Future<void> progress(String i, TeachingTopic topic, String state) => _post(
       '${_base(i)}/topics/${_id(topic.id)}/progress',
       {'state': state, 'expected_version': topic.version});
+
+  String _att(String i) => _base(i, 'campus-operations');
+  String _grade(String i) => _base(i, 'gradebook');
+  RosterStudent _student(_Json x) => RosterStudent(
+      x['account_id'] as String,
+      x['display_name'] as String? ?? 'Nom non renseigné',
+      x['matricule'] as String? ?? '');
+  AttendanceRecordView? _record(dynamic raw) {
+    if (raw == null) return null;
+    final x = _map(raw);
+    return AttendanceRecordView(
+        x['status'] as String, x['review'] as String, x['row_version'] as int);
+  }
+
+  @override
+  Future<AttendanceBoard> attendance(String i, String lesson) async {
+    final x = _map(await _call(
+        'GET', '${_att(i)}/teaching-sessions/${_id(lesson)}/attendance'));
+    final s = x['session'] == null ? null : _map(x['session']);
+    return AttendanceBoard(
+        s == null
+            ? null
+            : AttendanceSessionView(
+                s['id'] as String,
+                s['state'] as String,
+                s['row_version'] as int,
+                DateTime.parse(s['opens_at'] as String),
+                DateTime.parse(s['closes_at'] as String)),
+        _rows(x['roster'])
+            .map((r) => AttendanceRow(_student(r), _record(r['record'])))
+            .toList(),
+        _record(x['record']),
+        _rows(x['absences'])
+            .map((a) => AbsenceView(
+                a['id'] as String,
+                a['student_account_id'] as String,
+                a['reason'] as String,
+                a['state'] as String,
+                a['decision_reason'] as String? ?? '',
+                a['row_version'] as int))
+            .toList());
+  }
+
+  @override
+  Future<String> code(String i, String session) async =>
+      _map(await _call('GET', '${_att(i)}/attendance/${_id(session)}/qr'))[
+          'token'] as String;
+  @override
+  Future<void> createAttendance(String i, String lesson) =>
+      _post('${_att(i)}/attendance', {'teaching_session_id': lesson});
+  @override
+  Future<void> transitionAttendance(
+          String i, AttendanceSessionView s, bool open) =>
+      _post('${_att(i)}/attendance/${_id(s.id)}/${open ? 'open' : 'close'}',
+          {'expected_version': s.version});
+  static Future<String>? _deviceIdFuture;
+  Future<String> _deviceId() async {
+    final existing = _deviceIdFuture;
+    if (existing != null) return existing;
+    final work = () async {
+      const store = FlutterSecureStorage();
+      const key = 'attendance.installationId';
+      final stored = await store.read(key: key);
+      if (stored != null && stored.isNotEmpty) return stored;
+      final created = 'attendance-${const Uuid().v4()}';
+      await store.write(key: key, value: created);
+      return created;
+    }();
+    _deviceIdFuture = work;
+    try {
+      return await work;
+    } finally {
+      _deviceIdFuture = null;
+    }
+  }
+
+  @override
+  Future<void> bindInstallation(String i) async => _post(
+      '${_att(i)}/attendance/devices/bind', {'device_id': await _deviceId()});
+  @override
+  Future<void> scanAttendance(String i, String session, String token) async =>
+      _post('${_att(i)}/attendance/${_id(session)}/scan',
+          {'token': token, 'device_id': await _deviceId()});
+  @override
+  Future<void> reviewAttendance(String i, String session, AttendanceRow row,
+          String status, String decision, String reason) =>
+      _post('${_att(i)}/attendance/${_id(session)}/review', {
+        'student_account_id': row.student.id,
+        'status': status,
+        'decision': decision,
+        'reason': reason,
+        'expected_version': row.record!.version
+      });
+  @override
+  Future<void> submitAbsence(String i, String session, String reason) => _post(
+      '${_att(i)}/absence-requests',
+      {'attendance_session_id': session, 'reason': reason});
+  @override
+  Future<void> decideAbsence(
+          String i, AbsenceView a, String decision, String reason) =>
+      _post('${_att(i)}/absence-requests/${_id(a.id)}/decision', {
+        'decision': decision,
+        'reason': reason,
+        'expected_version': a.version
+      });
+  ExamView _exam(_Json s, String title) => ExamView(
+      s['id'] as String,
+      s['component_id'] as String,
+      title,
+      s['kind'] as String,
+      s['state'] as String,
+      DateTime.parse(s['starts_at'] as String),
+      DateTime.parse(s['ends_at'] as String),
+      s['room'] as String? ?? '',
+      s['instructions'] as String? ?? '',
+      s['row_version'] as int);
+  @override
+  Future<GradebookBoard> gradebook(String i, String o,
+      {required bool student}) async {
+    if (student) {
+      final x =
+          _map(await _call('GET', '${_off(i, o, 'gradebook')}/my-assessment'));
+      final r = x['result'] == null ? null : _map(x['result']);
+      return GradebookBoard(
+          null,
+          [],
+          [],
+          [],
+          _rows(x['sessions'])
+              .map((s) => _exam(_map(s['session']), s['title'] as String))
+              .toList(),
+          result: r == null
+              ? null
+              : ResultView(
+                  (r['percent'] as num).toDouble(),
+                  r['passed'] as bool,
+                  r['complete'] as bool,
+                  (r['components'] as List).cast<String>()));
+    }
+    final x = _map(await _call('GET', '${_off(i, o, 'gradebook')}/gradebook'));
+    final g = x['gradebook'] == null ? null : _map(x['gradebook']);
+    final components = _rows(x['components'])
+        .map((c) => GradeComponentView(
+            c['id'] as String,
+            c['title'] as String,
+            c['kind'] as String,
+            (c['weight_percent'] as num).toDouble(),
+            (c['max_score'] as num).toDouble(),
+            c['source_assignment_id'] as String?))
+        .toList();
+    final titles = {for (final c in components) c.id: c.title};
+    return GradebookBoard(
+        g == null
+            ? null
+            : GradebookView(
+                g['id'] as String,
+                g['title'] as String,
+                g['state'] as String,
+                (g['pass_percent'] as num).toDouble(),
+                g['row_version'] as int),
+        _rows(x['students']).map(_student).toList(),
+        components,
+        _rows(x['marks'])
+            .map((m) => MarkView(
+                m['component_id'] as String,
+                m['student_account_id'] as String,
+                (m['score'] as num?)?.toDouble(),
+                m['state'] as String,
+                m['attendance'] as String,
+                m['note'] as String? ?? '',
+                m['row_version'] as int))
+            .toList(),
+        _rows(x['sessions'])
+            .map((s) => _exam(s, titles[s['component_id']] ?? 'Évaluation'))
+            .toList());
+  }
+
+  @override
+  Future<List<TeachingChoice>> assignments(String i, String o) async =>
+      _choices(
+          _rows(await _call('GET', '${_off(i, o, 'assignments')}/assignments'))
+              .map((r) => _map(r['assignment']))
+              .toList(),
+          'title');
+  @override
+  Future<void> createBook(
+          String i, String o, String title, double passPercent) =>
+      _post('${_off(i, o, 'gradebook')}/gradebooks',
+          {'title': title, 'pass_percent': passPercent});
+  @override
+  Future<void> addComponent(String i, String book, String title, String kind,
+          double weight, double maxScore, String? assignment) =>
+      _post('${_grade(i)}/gradebooks/${_id(book)}/components', {
+        'title': title,
+        'kind': kind,
+        'weight_percent': weight,
+        'max_score': maxScore,
+        'source_assignment_id': assignment
+      });
+  @override
+  Future<void> transitionBook(String i, GradebookView book, String action,
+          {String? reason}) =>
+      _post('${_grade(i)}/gradebooks/${_id(book.id)}/${_id(action)}', {
+        'expected_version': book.version,
+        if (reason != null) 'reason': reason
+      });
+  @override
+  Future<void> mark(
+      String i,
+      String book,
+      GradeComponentView c,
+      RosterStudent student,
+      MarkView? previous,
+      double? score,
+      String attendance,
+      String note,
+      bool validated) async {
+    await _call('PUT',
+        '${_grade(i)}/gradebooks/${_id(book)}/components/${_id(c.id)}/mark', {
+      'student_account_id': student.id,
+      'score': score,
+      'attendance': attendance,
+      'note': note,
+      'validated': validated,
+      'expected_version': previous?.version
+    });
+  }
+
+  @override
+  Future<void> importAssignment(String i, String book, String component) => _post(
+      '${_grade(i)}/gradebooks/${_id(book)}/components/${_id(component)}/import-assignment-results',
+      {});
+  @override
+  Future<void> scheduleExam(String i, String book, String c, String kind,
+          DateTime starts, DateTime ends, String room, String instructions) =>
+      _post(
+          '${_grade(i)}/gradebooks/${_id(book)}/components/${_id(c)}/exam-sessions',
+          {
+            'kind': kind,
+            'starts_at': starts.toUtc().toIso8601String(),
+            'ends_at': ends.toUtc().toIso8601String(),
+            'room': room,
+            'instructions': instructions
+          });
+  @override
+  Future<void> transitionExam(
+          String i, ExamView e, String target, String reason) =>
+      _post('${_grade(i)}/exam-sessions/${_id(e.id)}/transition',
+          {'expected_version': e.version, 'target': target, 'reason': reason});
 }

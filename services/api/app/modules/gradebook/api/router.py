@@ -62,3 +62,8 @@ def staff_detail(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
 @router.get('/institutions/{iid}/offerings/{oid}/my-gradebook')
 def student_view(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
  return ser(wrap(lambda:runtime.gradebook_queries.student_view(auth.account_id,iid,oid)))
+
+@router.get('/institutions/{iid}/offerings/{oid}/my-assessment')
+def student_assessment(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
+ d=wrap(lambda:runtime.gradebook_queries.student_assessment_board(auth.account_id,iid,oid))
+ return {'result':ser(d['result']),'sessions':[{'session':ser(x['session']),'title':x['title']} for x in d['sessions']]}

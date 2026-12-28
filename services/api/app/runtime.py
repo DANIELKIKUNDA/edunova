@@ -487,7 +487,7 @@ class Runtime:
         self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo)
-        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access)
+        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo)
         self.gradebook_commands.delivery = self.academic_delivery_commands
         self.campus_operations_queries.delivery = self.campus_operations_commands.delivery = self.academic_delivery_queries
         self.student_record_commands = StudentRecordCommands(
@@ -512,7 +512,7 @@ class Runtime:
             return {"display_name": account.display_name if account else None, "matricule": None}
         self.assignments_queries.people = self.assignments_commands.people = _campus_person
         self.admission_center_queries.people = _campus_person
-        self.teaching_queries.people = self.gradebook_queries.people = self.campus_operations_queries.people = _campus_person
+        self.teaching_queries.people = self.gradebook_queries.people = self.campus_operations_queries.people = self.jury_queries.people = _campus_person
         # AI grading help sends a student's answer to the AI provider when a teacher
         # asks. Outside development/test the institution must switch it on.
         ai_grading_on = self.env in {"development", "test"} or os.getenv("ASSIGNMENT_AI_GRADING_ENABLED", "false").strip().lower() in {"1", "true", "yes"}

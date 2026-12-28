@@ -49,3 +49,18 @@ def vote(iid:str,sid:str,q:VoteIn,auth:AuthContext=Depends(current_auth)):
 @router.post('/institutions/{iid}/sessions/{sid}/minutes')
 def minutes(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
     return data(call(lambda:runtime.jury_commands.generate_minutes(auth.account_id,iid,sid)))
+
+@router.get('/institutions/{iid}/sessions')
+def sessions(iid:str,auth:AuthContext=Depends(current_auth)):
+    return [data(x) for x in call(lambda:runtime.jury_queries.sessions(auth.account_id,iid))]
+@router.get('/institutions/{iid}/options')
+def options(iid:str,auth:AuthContext=Depends(current_auth)):
+    return call(lambda:runtime.jury_queries.options(auth.account_id,iid))
+@router.get('/institutions/{iid}/sessions/{sid}/board')
+def board(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
+    d=call(lambda:runtime.jury_queries.board(auth.account_id,iid,sid))
+    return {'session':data(d['session']),'students':[{**s,'outcome':data(s['outcome']) if s['outcome'] else None,'votes':[data(v) for v in s['votes']]} for s in d['students']],
+       'members':[{**m,'member':data(m['member'])} for m in d['members']],'eligible_members':d['eligible_members'],'minutes':data(d['minutes']) if d['minutes'] else None}
+@router.get('/institutions/{iid}/my-decisions')
+def my_decisions(iid:str,auth:AuthContext=Depends(current_auth)):
+    return [{'session':data(x['session']),'outcome':data(x['outcome'])} for x in call(lambda:runtime.jury_queries.student_decisions(auth.account_id,iid))]

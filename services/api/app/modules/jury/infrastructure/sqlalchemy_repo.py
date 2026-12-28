@@ -56,6 +56,13 @@ class SqlJuryRepository:
         with self.sf() as s:
             r=s.scalar(select(JurySessionRow).where(JurySessionRow.id==session_id,JurySessionRow.institution_id==institution_id))
             return self._session(r) if r else None
+    def list_sessions(self, institution_id):
+        with self.sf() as s:
+            return tuple(self._session(r) for r in s.scalars(select(JurySessionRow).where(JurySessionRow.institution_id==institution_id).order_by(JurySessionRow.created_at.desc())).all())
+    def published_decisions(self,institution_id,student_id):
+        with self.sf() as s:
+            rows=s.execute(select(JurySessionRow,JuryOutcomeRow).join(JuryOutcomeRow,JuryOutcomeRow.session_id==JurySessionRow.id).where(JurySessionRow.institution_id==institution_id,JurySessionRow.state==JuryState.PUBLISHED.value,JuryOutcomeRow.student_id==student_id)).all()
+            return tuple((self._session(a),self._outcome(b)) for a,b in rows)
     def create(self, x):
         with self.sf() as s:
             s.add(JurySessionRow(**{**x.__dict__,'state':x.state.value}));s.commit()

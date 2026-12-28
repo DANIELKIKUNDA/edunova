@@ -72,4 +72,5 @@ def attendance_board(iid:str,tid:str,a:AuthContext=Depends(current_auth)):
   return {k:ser(x)[k] for k in ('id','student_account_id','status','review','row_version')} if x else None
  return {'session':ser(result['session']) if result['session'] else None,
          'record':record(result['record']),
+         'absences':[{k:ser(r)[k] for k in ('id','student_account_id','reason','state','decision_reason','row_version')} for r in result['absences']],
          'roster':[{**r,'record':record(r['record'])} for r in result['roster']]}

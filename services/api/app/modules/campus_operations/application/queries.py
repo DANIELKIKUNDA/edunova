@@ -39,7 +39,8 @@ class CampusOperationsQueries:
   return x
  def qr_token(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id)
-  x.ensure_open()
+  AttendanceSession.ensure_teaching_session_available(self.teaching.session(i,x.teaching_session_id))
+  x.ensure_code_window(self.now())
   p=self.policy(i);slot=int(self.now().timestamp())//p.qr_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'t':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
  def verify(self,token,i,sid):
   try:
@@ -49,6 +50,7 @@ class CampusOperationsQueries:
    if p['i']!=i or p['s']!=sid or p['t'] not in {slot,slot-1}:raise ValueError
    x=self.repo.attendance_session(i,sid)
    if not x or not x.accepts_qr(p['e'],self.now):raise ValueError
+   AttendanceSession.ensure_teaching_session_available(self.teaching.session(i,x.teaching_session_id))
    return x,pol
   except Exception:raise ValueError('attendance_qr_invalid_or_expired')
  def proximity_token(self,a,i,sid):
@@ -77,7 +79,7 @@ class CampusOperationsQueries:
   session=self.repo.attendance_for_teaching_session(i,teaching_session_id)
   if is_student(member.role):
    if not offering.is_published or offering.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('attendance_enrollment_required')
-   return {'session':session,'roster':[],'record':self.repo.record(session.id,a) if session else None}
+   return {'session':session,'roster':[],'record':self.repo.record(session.id,a) if session else None,'absences':[r for r in self.absence_requests(a,i) if session and r.attendance_session_id==session.id]}
   self.staff(a,i,offering.id)
   roster=[]
   for student in self.campus.cohort_student_ids(offering.cohort_id):
@@ -87,7 +89,7 @@ class CampusOperationsQueries:
     except (ValueError,PermissionError):continue
    person=self.people(i,student) if getattr(self,'people',None) else {}
    roster.append({'account_id':student,'display_name':person.get('display_name'),'matricule':person.get('matricule'),'record':recorded})
-  return {'session':session,'roster':roster,'record':None}
+  return {'session':session,'roster':roster,'record':None,'absences':[r for r in self.absence_requests(a,i) if session and r.attendance_session_id==session.id]}
  def absence_requests(self,a,i):
   m=self.member(a,i)
   if not can_read_absence_requests(m.role):raise PermissionError('absence_read_forbidden')

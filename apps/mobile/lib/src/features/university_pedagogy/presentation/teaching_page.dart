@@ -8,6 +8,7 @@ import '../../identity/infrastructure/secure_session_store.dart';
 import '../application/teaching_ports.dart';
 import '../domain/teaching_models.dart';
 import '../infrastructure/api_teaching.dart';
+import 'secure_board.dart' show pedagogicalStaff;
 
 final _apiProvider = Provider<ApiTeaching>((ref) => ApiTeaching(
     ref.watch(apiClientProvider), ref.watch(identityRepositoryProvider)));
@@ -183,7 +184,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
       await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-                  title: const Text('Confirmer'),
+                  title: const Text('Confirmation'),
                   content: Text(text),
                   actions: [
                     TextButton(
@@ -399,6 +400,12 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
             }
           }),
       ],
+      if (b.offering.published &&
+          (pedagogicalStaff(w.role) || w.role == CampusWorkspaceRole.student))
+        _tile(Icons.assessment_outlined, 'Évaluations et notes',
+            'Carnet, examens et résultats selon le rôle',
+            onTap: () => context.push(
+                '/campus/pedagogy/${Uri.encodeComponent(_i)}/${Uri.encodeComponent(_o)}/assessments')),
       _heading('Horaires et séances', Icons.calendar_month_outlined),
       if (write && b.offering.published)
         _action(Icons.event_available, 'Planifier une séance', _plan),
@@ -417,6 +424,14 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                           subtitle: Text(
                               '${MaterialLocalizations.of(context).formatMediumDate(lesson.starts.toLocal())}  ${TimeOfDay.fromDateTime(lesson.starts.toLocal()).format(context)} – ${TimeOfDay.fromDateTime(lesson.ends.toLocal()).format(context)}\n${_label(lesson.state)}')),
                       if (lesson.summary.isNotEmpty) Text(lesson.summary),
+                      if (lesson.state != 'cancelled' &&
+                          (pedagogicalStaff(w.role) ||
+                              w.role == CampusWorkspaceRole.student))
+                        _action(
+                            Icons.fact_check_outlined,
+                            'Présences',
+                            () => context.push(
+                                '/campus/pedagogy/${Uri.encodeComponent(_i)}/attendance/${Uri.encodeComponent(lesson.id)}')),
                       if (write && lesson.planned)
                         Wrap(spacing: 8, runSpacing: 8, children: [
                           _action(Icons.check_circle_outline, 'Terminer',

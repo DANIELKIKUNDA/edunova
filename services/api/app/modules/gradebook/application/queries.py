@@ -33,3 +33,18 @@ class GradebookQueries:
   g=self.repo.for_offering(i,o)
   if not g or not g.is_published:raise PermissionError('gradebook_results_not_published')
   return self.result(a,i,g.id)
+
+ def student_assessment_board(self,a,i,o):
+  member=self.access.member(a,i)
+  if not is_student(member.role):raise PermissionError('gradebook_student_required')
+  offering=self.access.teaching.offering(i,o)
+  if not offering or not offering.is_published:raise PermissionError('gradebook_student_enrollment_required')
+  g=self.repo.for_offering(i,o)
+  if g and g.is_published:
+   result=self.result(a,i,g.id)
+  else:
+   self.access.student(a,i,o)
+   result=None
+  components={c.id:c.title for c in self.repo.components(g.id)} if g else {}
+  sessions=[{'session':s,'title':components[s.component_id]} for s in self.repo.sessions_for_gradebook(i,g.id) if s.component_id in components] if g else []
+  return {'result':result,'sessions':sessions}
