@@ -77,6 +77,20 @@ class FinalizerTests(unittest.TestCase):
             finalize(self.build, self.template)
         self.assertEqual(installed, (self.build / "sw.js").read_bytes())
 
+    def test_flutter_dry_run_empty_descriptor_is_not_a_renderer(self):
+        path = self.build / "flutter_bootstrap.js"
+        original = path.read_text()
+        path.write_text(original.replace('[{"compileTarget"', '[{},{"compileTarget"'))
+        self.assertTrue(finalize(self.build, self.template)["files"])
+        # Only the SDK's exact empty dry-run placeholder is harmless.
+        for descriptor in ['{}', '{"renderer":"skwasm","compileTarget":"dart2wasm"}',
+                           '{"renderer":"canvaskit"}']:
+            candidate = ('[' + descriptor + ']') if descriptor == '{}' else (
+                '[{"compileTarget":"dart2js","renderer":"canvaskit"},' + descriptor + ']')
+            path.write_text(original.replace('[{"compileTarget":"dart2js","renderer":"canvaskit"}]', candidate))
+            with self.assertRaisesRegex(ValueError, "Unsupported shell renderer"):
+                finalize(self.build, self.template)
+
     def test_requires_local_canvas_and_our_bootstrap(self):
         path = self.build / "flutter_bootstrap.js"
         text = path.read_text()

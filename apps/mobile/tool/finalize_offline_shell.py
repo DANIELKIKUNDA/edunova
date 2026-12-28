@@ -144,9 +144,16 @@ def verify_bootstrap(build: Path) -> None:
     config = json.loads(match.group(1))
     if config.get("useLocalCanvasKit") is not True:
         raise ValueError("Build with --no-web-resources-cdn before finalizing")
-    if not config.get("builds") or any(
-        item.get("compileTarget") != "dart2js" or item.get("renderer") != "canvaskit"
-        for item in config["builds"]
+    # Flutter 3.47.9 inserts an exact empty build descriptor for its
+    # WebAssembly compatibility dry run; it is not a selectable renderer.
+    # Reject every nonempty uncertified renderer, and require a real JS build.
+    builds = config.get("builds")
+    renderers = [item for item in builds if item != {}] if isinstance(builds, list) else []
+    if not renderers or any(
+        not isinstance(item, dict)
+        or item.get("compileTarget") != "dart2js"
+        or item.get("renderer") != "canvaskit"
+        for item in renderers
     ):
         raise ValueError("Unsupported shell renderer; certify its assets before enabling offline")
     if not re.search(r"_flutter\.loader\.load\(\{config:\s*\{canvasKitVariant:\s*'full'\}\}\);", text):
