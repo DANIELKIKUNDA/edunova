@@ -323,14 +323,11 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await goto(s,assessmentRoute,true);await see(s,'Aucun résultat publié');await see(s,'Examen final');await shot(s,'08-examen-sans-notes');
     await confirm3(t,'Ouvrir la saisie',grade+'/gradebooks/'+g.id+'/open');
     await confirm3(t,'Importer les résultats du TP',grade+'/gradebooks/'+g.id+'/components/'+comp1.id+'/import-assignment-results');
-    // Button can be repeated for components; navigate via a named component
-    // card, preferring the second available mark when both are visible.
-    await see(t,'Examen final');
-    const markButtons=t.getByRole('button',{name:'Saisir une note',exact:true});
-    await reveal(t,markButtons.last(),'Saisir une note examen');
-    await markButtons.last().click();
+    // Use the named control so a lazily rendered or reordered component
+    // cannot cause the robot to enter marks in the wrong assessment.
+    await tap(t,'Saisir une note : Examen final');
     await choose(t,'Élève FICTIF • '+fixture.matricule);await choose(t,'Présent');
-    await type(t,'Points sur 20.0','18');await requestAfter(t,'PUT',grade+'/gradebooks/'+g.id+'/components/'+comp2.id+'/mark',async()=>{await tap(t,'Valider');await choose(t,'Valider la note');});
+    await type(t,/^Points sur 20(?:\.0)?$/,'18');await requestAfter(t,'PUT',grade+'/gradebooks/'+g.id+'/components/'+comp2.id+'/mark',async()=>{await tap(t,'Valider');await choose(t,'Valider la note');});
     await confirm3(t,'Clôturer l’examen',grade+'/exam-sessions/'+exam.id+'/transition');
     await confirm3(t,'Verrouiller le carnet',grade+'/gradebooks/'+g.id+'/lock');
     await confirm3(t,'Publier les résultats',grade+'/gradebooks/'+g.id+'/publish');

@@ -18,15 +18,18 @@ async function openLogin(page) {
 }
 
 async function enterCredentials(page, login, password) {
-  await page.getByLabel('Téléphone ou e-mail').fill(login);
-
-  // Flutter Web's password semantics node does not reliably propagate
-  // Playwright's synthetic `fill()` value to the Dart TextEditingController.
-  // Keyboard input follows the same path as a real user and prevents the
-  // request from silently carrying an empty password.
-  const passwordField = page.getByLabel('Mot de passe', { exact: true });
-  await passwordField.click();
-  await passwordField.pressSequentially(password);
+  // Drive both fields by keyboard, verifying the focused real editor.
+  // Canvas semantics nodes are not themselves the text controllers.
+  for (const [label, value] of [['Téléphone ou e-mail', login], ['Mot de passe', password]]) {
+    const field = page.getByLabel(label, { exact: true });
+    const focused = page.locator('input:focus, textarea:focus');
+    await field.click();
+    await focused.waitFor({ timeout: 10000 });
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(value, { delay: 18 });
+    await expect(focused).toHaveValue(value);
+  }
 }
 
 test('student login crosses Flutter Web, API and PostgreSQL', async ({ page, request }) => {
@@ -47,7 +50,11 @@ test('student login crosses Flutter Web, API and PostgreSQL', async ({ page, req
 
   await openLogin(page);
   await enterCredentials(page, email, password);
+  const loginResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/v1/identity/login' &&
+    response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Se connecter' }).click();
+  expect((await loginResponse).status()).toBe(200);
 
   // Bootstrap is intentionally transient on a fresh installation: after it
   // validates local ownership, the authenticated user continues to onboarding.

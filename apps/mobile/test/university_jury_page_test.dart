@@ -94,7 +94,9 @@ void main() {
         app(w, g, const JurySessionPage(institutionId: 'i', sessionId: 's')));
     await t.pumpAndSettle();
     expect(find.text('Alice privée'), findsOneWidget);
-    await t.ensureVisible(find.text('Verrouiller la délibération'));
+    await t.scrollUntilVisible(
+        find.text('Verrouiller la délibération'), 200,
+        scrollable: find.byType(Scrollable).first);
     await t.tap(find.text('Verrouiller la délibération'));
     await t.pumpAndSettle();
     w.role = CampusWorkspaceRole.teacher;

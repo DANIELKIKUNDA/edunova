@@ -268,7 +268,7 @@ class _AssessmentPageState
                                   _markLabel(b.mark(c.id, student.id), c))),
                         Wrap(spacing: 8, runSpacing: 8, children: [
                           if (g.state == 'open' && b.students.isNotEmpty)
-                            action('Saisir une note', Icons.edit_note,
+                            action('Saisir une note : ${c.title}', Icons.edit_note,
                                 () => _mark(b, g, c)),
                           if (g.state == 'open' && c.assignmentId != null)
                             action(
