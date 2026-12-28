@@ -78,6 +78,15 @@ String financeAmount(int amount, String currency) {
 }
 
 String financeState(Object? value) => switch (value) {
+  'current' => 'Non échues',
+  '1_30' => '1 à 30 jours',
+  '31_60' => '31 à 60 jours',
+  '61_90' => '61 à 90 jours',
+  '90_plus' => 'Plus de 90 jours',
+  'cash' => 'Espèces',
+  'mobile_money' => 'Mobile Money',
+  'sandbox' => 'Bac à sable',
+  'not_found' => 'Introuvable',
   'draft' => 'Brouillon',
   'published' => 'Publié',
   'paid' => 'Soldé',
@@ -98,3 +107,14 @@ String financeState(Object? value) => switch (value) {
   'sponsor' => 'Prise en charge',
   _ => value.toString(),
 };
+
+/// Render ISO date/time without exposing storage format or subsecond precision.
+String financeDate(Object? value, {bool time = false}) {
+  if (value == null) return '—';
+  final dt = DateTime.tryParse(value.toString());
+  if (dt == null) return '—';
+  final local = dt.isUtc ? dt.toLocal() : dt;
+  String two(int n) => n.toString().padLeft(2, '0');
+  final day = '${two(local.day)}/${two(local.month)}/${local.year}';
+  return time ? '$day à ${two(local.hour)}:${two(local.minute)}' : day;
+}

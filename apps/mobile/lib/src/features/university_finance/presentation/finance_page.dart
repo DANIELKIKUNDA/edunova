@@ -308,7 +308,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ),
       metric(
         'Ma caisse',
-        opened == null ? 'Fermée' : opened!['currency'].toString(),
+        opened == null ? 'Fermée' : 'Ouverte · ${opened!['currency']}',
         Icons.point_of_sale_outlined,
       ),
     ];
@@ -377,7 +377,9 @@ class _FinancePageState extends ConsumerState<FinancePage>
                     ),
                   if (busy) const LinearProgressIndicator(),
                   if (!student) ...[
+                    const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, children: summary()),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -500,7 +502,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
       for (final x in financeRows(schedule!['items']))
         ListTile(
           title: Text(x['label'].toString()),
-          subtitle: Text('${x['code']} · Échéance ${x['due_on'] ?? '—'}'),
+          subtitle: Text('${x['code']} · Échéance ${financeDate(x['due_on'])}'),
           trailing: Text(
             financeAmount(
               x['amount_minor'] as int,
@@ -873,7 +875,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
           ListTile(
             title: Text(x['label'].toString()),
             subtitle: Text(
-              '${financeState(x['state'])} · ${x['due_on'] ?? 'Sans échéance'}',
+              '${financeState(x['state'])} · ${x['due_on'] == null ? 'Sans échéance' : financeDate(x['due_on'])}',
             ),
             trailing: Text(
               financeAmount(
@@ -894,7 +896,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
               for (final a in financeRow(e.value).entries)
                 Chip(
                   label: Text(
-                    '${a.key} : ${financeAmount(a.value as int, e.key)}',
+                    '${financeState(a.key)} : ${financeAmount(a.value as int, e.key)}',
                   ),
                 ),
             ],
@@ -916,7 +918,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                   for (final line in financeRows(entry['lines']))
                     ListTile(
                       title: Text(
-                        'Échéance ${line['sequence_no']} · ${line['due_on']}',
+                        'Échéance ${line['sequence_no']} · ${financeDate(line['due_on'])}',
                       ),
                       trailing: Text(
                         currency == null
@@ -938,15 +940,28 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ),
         for (final r in financeRows(d['receipts']))
           ListTile(
-            leading: const Icon(Icons.receipt_outlined),
-            title: SelectableText(r['reference'].toString()),
-            subtitle: Text(
-              '${r['issued_at']} · ${r['reversed'] == true ? 'Annulé' : r['payment_method']}',
+            leading: MediaQuery.sizeOf(context).width < 450
+                ? null
+                : const Icon(Icons.receipt_outlined),
+            title: SelectableText(
+              r['reference'].toString(),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  money(r, 'amount_minor'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  '${financeDate(r['issued_at'], time: true)} · ${r['reversed'] == true ? 'Annulé' : financeState(r['payment_method'])}',
+                ),
+              ],
             ),
             trailing: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(money(r, 'amount_minor')),
                 IconButton(
                   tooltip: 'Ouvrir le reçu PDF',
                   icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -977,8 +992,13 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ),
         for (final r in financeRows(d['ledger']))
           ListTile(
-            title: Text('${financeState(r['kind'])} · ${r['reference']}'),
-            subtitle: Text(r['note']?.toString() ?? ''),
+            title: Text(financeState(r['kind'])),
+            subtitle: Text(
+              [
+                if (r['note'] != null) r['note'].toString(),
+                if (r['kind'] != 'charge') r['reference'].toString(),
+              ].join(' · '),
+            ),
             trailing: Text(money(r, 'amount_minor')),
           ),
       ],
@@ -1052,7 +1072,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                             : 'Écart à examiner',
                       ),
                       subtitle: Text(
-                        '${r['provider_status']} / ${r['local_status']}',
+                        '${financeState(r['provider_status'])} / ${financeState(r['local_status'])}',
                       ),
                     ),
                   if (manage)

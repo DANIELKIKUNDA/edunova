@@ -210,7 +210,13 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   expect((await pdf.body()).subarray(0,5).toString()).toBe('%PDF-');
   await see(studentPage,receipt.reference+'.pdf');
   await shot(studentPage,'04b-official-pdf');
-  await tap(studentPage,'Fermer',false).catch(async()=>{await studentPage.keyboard.press('Escape');});
+  const downloadWait=studentPage.waitForEvent('download',{timeout:30000});
+  await tap(studentPage,'Télécharger le PDF');
+  const downloaded=await downloadWait;
+  expect(downloaded.suggestedFilename()).toContain(receipt.reference);
+  const pdfFile=await downloaded.path();
+  expect(fs.readFileSync(pdfFile).subarray(0,5).toString()).toBe('%PDF-');
+  await tap(studentPage,'Fermer');
   await goto(studentPage, route, true);
   await see(studentPage,receipt.reference);
   await api(request,'GET',base+'/board',fixture.student.auth,undefined,403);
