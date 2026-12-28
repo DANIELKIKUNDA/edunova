@@ -201,3 +201,9 @@ SqlStudentFinanceRepository.cash_sessions=_cash_sessions
 SqlStudentFinanceRepository.sponsors=_sponsors
 SqlStudentFinanceRepository.receipts=_receipts
 SqlStudentFinanceRepository.student_plans=_student_plans
+
+
+def _institution_charges(self,i):
+ with self.sf() as s:
+  return tuple(StudentCharge(r.id,r.institution_id,r.student_id,r.registration_id,r.fee_item_id,r.code,r.label,r.amount_minor,r.paid_minor,r.currency,r.due_on,ChargeState(r.state),r.created_at) for r in s.scalars(select(StudentChargeRow).where(StudentChargeRow.institution_id==i)).all())
+SqlStudentFinanceRepository.institution_charges=_institution_charges

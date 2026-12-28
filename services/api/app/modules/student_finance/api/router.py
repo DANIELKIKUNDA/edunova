@@ -71,7 +71,7 @@ def finance_detail(d):
 def board(iid:str,a:AuthContext=Depends(current_auth)):
  d=w(lambda:runtime.student_finance_queries.board(a.account_id,iid))
  return {'students':[student_summary(x) for x in d['students']],
-   'schedules':[obj(x) for x in d['schedules']],
+   'schedules':[obj(x) for x in d['schedules']],'recovery':d['recovery'],
    'cash_sessions':[obj(x) for x in d['cash_sessions']],
    'open_cash_session':obj(d['open_cash_session']) if d['open_cash_session'] else None,
    'sponsors':[obj(x) for x in d['sponsors']]}

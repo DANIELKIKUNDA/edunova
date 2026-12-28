@@ -1,6 +1,6 @@
 """Read side of student finance: nothing here writes."""
 from app.modules.student_finance.application.access import FINANCE_READ, student_of
-from app.modules.student_finance.domain.policies import aged_balances, totals_by_currency, may_read_own_finance, aging_by_currency, is_cashier_role
+from app.modules.student_finance.domain.policies import aged_balances, totals_by_currency, may_read_own_finance, aging_by_currency, is_cashier_role, recovery_by_student
 
 
 class StudentFinanceQueries:
@@ -21,6 +21,7 @@ class StudentFinanceQueries:
  def board(self,a,i):
   actor=self._auth(a,i)
   return {'students':self.student_repo.list_by_institution(i),
+          'recovery':recovery_by_student(self.repo.institution_charges(i),self.now().date()),
           'schedules':self.repo.schedules(i),'cash_sessions':self.repo.cash_sessions(i,a if is_cashier_role(actor.role) else None),
           'sponsors':self.repo.sponsors(i),'open_cash_session':self.repo.open_cash_session(i,a)}
 

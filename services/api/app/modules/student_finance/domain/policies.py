@@ -210,3 +210,17 @@ def ensure_cash_refund_allowed(receipt, actor, session):
 def aging_by_currency(charges, today):
     return {currency: aged_balances(tuple(c for c in charges if c.currency == currency), today)
             for currency in sorted({c.currency for c in charges})}
+
+
+def recovery_by_student(charges, today):
+    result = {}
+    for charge in charges:
+        if charge.state == ChargeState.VOID or charge.amount_minor <= charge.paid_minor:
+            continue
+        student = result.setdefault(charge.student_id, {})
+        currency = student.setdefault(charge.currency, {"remaining_minor":0,"overdue_minor":0})
+        outstanding = charge.amount_minor - charge.paid_minor
+        currency["remaining_minor"] += outstanding
+        if charge.due_on and charge.due_on < today:
+            currency["overdue_minor"] += outstanding
+    return result

@@ -136,3 +136,11 @@ def _settle_callback_atomic(self, provider, event_id, intent_id, status,
 
 
 SqlPaymentGatewayRepository.settle_callback_atomic = _settle_callback_atomic
+
+
+def _operations_for_institution(self,i,provider=None):
+ with self.sf() as s:
+  q=select(PaymentIntentRow).where(PaymentIntentRow.institution_id==i)
+  if provider:q=q.where(PaymentIntentRow.provider==provider)
+  return tuple(self._i(r) for r in s.scalars(q.order_by(PaymentIntentRow.created_at.desc()).limit(200)).all())
+SqlPaymentGatewayRepository.operations_for_institution=_operations_for_institution
