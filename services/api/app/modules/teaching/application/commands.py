@@ -5,7 +5,7 @@ from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
-from app.modules.teaching.domain.policies import can_administer,can_approve_syllabus,is_limited_to_own_units
+from app.modules.teaching.domain.policies import can_administer,can_approve_syllabus,is_limited_to_own_units,ensure_faculty_teacher_scope
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 
 class TeachingCommands(TeachingPolicy):
@@ -35,6 +35,7 @@ class TeachingCommands(TeachingPolicy):
   if not o:raise ValueError('teaching_offering_not_found')
   if is_limited_to_own_units(m.role):self.queries.scope_offering(m,i,offering_id)
   TeacherAssignment.ensure_eligible_teacher(tm)
+  ensure_faculty_teacher_scope(m.role,tm,lambda:self.campus.unit_subtree_ids(i,m.unit_id))
   old=self.repo.assignment(offering_id,teacher_account_id)
   if old and old.active:return old
   x=TeacherAssignment(old.id if old else uuid4().hex,i,offering_id,teacher_account_id,role,True,old.created_at if old else self.now());self.repo.save_assignment(x);self._audit(a,'teaching.teacher.assigned','teaching_assignment',x.id);return x

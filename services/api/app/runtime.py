@@ -512,6 +512,7 @@ class Runtime:
             return {"display_name": account.display_name if account else None, "matricule": None}
         self.assignments_queries.people = self.assignments_commands.people = _campus_person
         self.admission_center_queries.people = _campus_person
+        self.teaching_queries.people = self.gradebook_queries.people = _campus_person
         # AI grading help sends a student's answer to the AI provider when a teacher
         # asks. Outside development/test the institution must switch it on.
         ai_grading_on = self.env in {"development", "test"} or os.getenv("ASSIGNMENT_AI_GRADING_ENABLED", "false").strip().lower() in {"1", "true", "yes"}

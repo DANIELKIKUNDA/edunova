@@ -30,3 +30,7 @@ def can_approve_syllabus(role, assignment) -> bool:
     if can_administer(role):
         return True
     return bool(is_teacher(role) and assignment and assignment.active and assignment.is_lead)
+
+def ensure_faculty_teacher_scope(role, teacher, allowed):
+    if is_limited_to_own_units(role) and teacher.unit_id not in allowed():
+        raise PermissionError('teaching_teacher_scope_forbidden')

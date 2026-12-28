@@ -58,3 +58,6 @@ class AcademicDeliveryCommands:
     def assert_student_eligible(self, *args, **kwargs):
         """Callers that also record results get the read check from the same object."""
         return self.queries.assert_student_eligible(*args, **kwargs)
+
+    def assert_published_result_readable(self, *args, **kwargs):
+        return self.queries.assert_published_result_readable(*args, **kwargs)

@@ -36,3 +36,18 @@ Tests d'abord rouges sur la base Lot 2 puis verts après les correctifs :
 40 tests ciblés (nouveaux tests, teaching, academic_delivery, campus_operations).
 Pas un verdict global. Les réponses privées des API pédagogiques nécessitent
 également une protection HTTP no-store.
+
+La suite de la première tranche a reproduit un cinquième défaut métier :
+l'étudiant qui réussissait son cours ne pouvait plus consulter sa note après
+publication, car la règle d'éligibilité à une nouvelle évaluation refusait un
+cours déjà validé. La lecture du résultat publié utilise maintenant sa preuve
+canonique dans le dossier étudiant, sans rouvrir la saisie des notes.
+Les nouveaux endpoints de lecture du catalogue, des enseignants affectables,
+des syllabus, de la liaison officielle et des résultats permettent aux futurs
+écrans d'utiliser les identifiants réellement persistés. Le rôle étudiant ne
+reçoit pas les brouillons ni les notes des autres étudiants ; l'administration
+facultaire n'attribue pas un enseignant extérieur à son périmètre.
+Test de ce défaut rouge puis vert sur données d'inscription fictives :
+30 tests (gradebook, jury, academic_delivery, sécurité), puis 41 tests ciblés
+sur les mêmes domaines et teaching. Les 13 nouveaux cas de sécurité
+et lecture sont verts. Le robot UI et les tests PostgreSQL restent à réaliser.

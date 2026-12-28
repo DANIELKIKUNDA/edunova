@@ -53,3 +53,12 @@ def exam_session(iid:str,gid:str,cid:str,q:SessionIn,auth:AuthContext=Depends(cu
 
 @router.post('/institutions/{iid}/exam-sessions/{sid}/transition')
 def transition_session(iid:str,sid:str,q:SessionTransitionIn,auth:AuthContext=Depends(current_auth)):return ser(wrap(lambda:runtime.gradebook_commands.transition_exam_session(auth.account_id,iid,sid,q.expected_version,q.target,q.reason)))
+
+@router.get('/institutions/{iid}/offerings/{oid}/gradebook')
+def staff_detail(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
+ d=wrap(lambda:runtime.gradebook_queries.staff_detail(auth.account_id,iid,oid))
+ return {'gradebook':ser(d['gradebook']),'students':d['students'],
+         **{key:[ser(row) for row in d[key]] for key in ('components','marks','sessions')}}
+@router.get('/institutions/{iid}/offerings/{oid}/my-gradebook')
+def student_view(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
+ return ser(wrap(lambda:runtime.gradebook_queries.student_view(auth.account_id,iid,oid)))

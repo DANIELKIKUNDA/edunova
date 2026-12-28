@@ -93,3 +93,71 @@ def test_pedagogy_private_responses_are_not_http_cached(path):
     from app.main import app
     response = TestClient(app).get(path)
     assert response.headers.get('cache-control') == 'no-store'
+
+
+def test_student_can_read_published_canonical_result_after_course_validated(teaching_fixture):
+    owner, inst, application, _, course, off, teacher, _, _, _, _ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, off.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, off.id, off.row_version)
+    g = runtime.gradebook_commands
+    book = g.create(teacher, inst.id, off.id)
+    part = g.add_component(teacher, inst.id, book.id, title='Examen fictif', kind='exam',
+                           weight_percent=100, max_score=20)
+    book = g.open(teacher, inst.id, book.id, book.row_version)
+    g.set_mark(teacher, inst.id, book.id, part.id, application.account_id, score=16)
+    with pytest.raises(PermissionError):
+        runtime.gradebook_queries.result(application.account_id, inst.id, book.id)
+    book = g.lock(teacher, inst.id, book.id, book.row_version)
+    g.publish(teacher, inst.id, book.id, book.row_version)
+    result = runtime.gradebook_queries.result(application.account_id, inst.id, book.id)
+    assert result.complete and result.passed and result.percent == 80
+    with pytest.raises(PermissionError):
+        runtime.academic_delivery_queries.assert_student_eligible(application.account_id, inst.id, off.id)
+
+
+def test_teaching_read_projections_hide_drafts_and_other_faculty(teaching_fixture):
+    owner, inst, applicant, _, course, off, teacher, other_teacher, own_admin, other_admin, _ = teaching_fixture
+    q = runtime.teaching_queries
+    assert len(q.course_catalog(own_admin, inst.id)) == 1
+    with pytest.raises(PermissionError):
+        q.course_catalog(applicant.account_id, inst.id)
+    assert {r['account_id'] for r in q.eligible_teachers(own_admin,inst.id,off.id)} == {teacher}
+    with pytest.raises(PermissionError):
+        q.eligible_teachers(other_admin,inst.id,off.id)
+    with pytest.raises(PermissionError):
+        runtime.teaching_commands.assign_teacher(own_admin,inst.id,off.id,teacher_account_id=other_teacher)
+    assert any(r['id']==course.id for r in runtime.academic_delivery_queries.binding_options(own_admin,inst.id,off.id)['courses'])
+    with pytest.raises(PermissionError):
+        runtime.academic_delivery_queries.binding_options(other_admin,inst.id,off.id)
+    runtime.teaching_commands.publish_offering(teacher,inst.id,off.id,off.row_version)
+    sy=runtime.teaching_commands.create_syllabus(teacher,inst.id,off.id,title='Plan fictif')
+    topic=runtime.teaching_commands.add_syllabus_topic(teacher,inst.id,sy.id,title='Sujet fictif')
+    assert q.syllabi(teacher,inst.id,off.id)[0]['topics'][0].id==topic.id
+    assert not q.syllabi(applicant.account_id,inst.id,off.id)
+    runtime.teaching_commands.approve_syllabus(teacher,inst.id,sy.id,sy.row_version)
+    assert q.syllabi(applicant.account_id,inst.id,off.id)[0]['topics'][0].id==topic.id
+
+
+def test_gradebook_read_board_only_staff_and_own_student_view(teaching_fixture):
+    owner, inst, applicant, _, course, off, teacher, other_teacher, _, _, _ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner,inst.id,off.id,course.id)
+    runtime.teaching_commands.publish_offering(teacher,inst.id,off.id,off.row_version)
+    q=runtime.gradebook_queries
+    assert q.staff_detail(teacher,inst.id,off.id)['gradebook'] is None
+    assert q.staff_detail(teacher,inst.id,off.id)['students'][0]['account_id']==applicant.account_id
+    with pytest.raises(PermissionError):
+        q.staff_detail(other_teacher,inst.id,off.id)
+    with pytest.raises(PermissionError):
+        q.staff_detail(applicant.account_id,inst.id,off.id)
+    g=runtime.gradebook_commands
+    book=g.create(teacher,inst.id,off.id)
+    part=g.add_component(teacher,inst.id,book.id,title='Examen',kind='exam',weight_percent=100,max_score=20)
+    book=g.open(teacher,inst.id,book.id,book.row_version)
+    g.set_mark(teacher,inst.id,book.id,part.id,applicant.account_id,score=12)
+    board=q.staff_detail(teacher,inst.id,off.id)
+    assert len(board['components'])==1 and board['marks'][0].score==12
+    with pytest.raises(PermissionError):
+        q.student_view(applicant.account_id,inst.id,off.id)
+    book=g.lock(teacher,inst.id,book.id,book.row_version)
+    g.publish(teacher,inst.id,book.id,book.row_version)
+    assert q.student_view(applicant.account_id,inst.id,off.id).percent==60
