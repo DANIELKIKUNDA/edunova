@@ -100,6 +100,13 @@ AdmissionCampaign campaignFrom(Json x) => AdmissionCampaign(
       instructions: optionalText(x, 'instructions') ?? '',
       availability: optionalText(x, 'availability'),
       capacity: x['capacity'] as int?,
+      feeMinor: x['application_fee_minor'] as int? ?? 0,
+      currency: optionalText(x, 'currency') ?? 'USD',
+      studyMode: optionalText(x, 'study_mode') ?? 'on_campus',
+      contactEmail: optionalText(x, 'contact_email'),
+      campusLabel: optionalText(x, 'campus_label'),
+      intakeLabel: optionalText(x, 'intake_label'),
+      eligibilitySummary: optionalText(x, 'eligibility_summary'),
     );
 
 AdmissionRequirement requirementFrom(Json x) => AdmissionRequirement(

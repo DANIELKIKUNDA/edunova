@@ -128,3 +128,30 @@ def test_existing_upload_session_cannot_change_submitted_application():
     runtime.applications_commands.submit(candidate, aid, draft.row_version)
     with pytest.raises(ValueError, match="application_not_editable"):
         runtime.applications_commands.upload_chunk(candidate, aid, session.id, 0, payload)
+
+
+def test_admission_assignment_and_committee_reject_unrelated_accounts():
+    owner, inst, application, doc = submitted(f"lot2-{uuid4().hex}")
+    review = runtime.admission_center_commands.intake(owner, inst.id, application.id)
+    with pytest.raises(PermissionError):
+        runtime.admission_center_commands.assign(owner, inst.id, review.id, 'unknown', review.row_version)
+    with pytest.raises(PermissionError):
+        runtime.admission_center_commands.create_committee(owner, inst.id, application.campaign_id, 'Jury', owner, ['unknown'], 1)
+    choices = runtime.admission_center_queries.eligible_members(owner, inst.id, application.campaign_id)
+    assert owner in {x['account_id'] for x in choices}
+    assigned = runtime.admission_center_commands.assign(owner, inst.id, review.id, owner, review.row_version)
+    assert assigned.assigned_to == owner
+    committee = runtime.admission_center_commands.create_committee(owner, inst.id, application.campaign_id, 'Jury', owner, [], 1)
+    assert runtime.admission_center_queries.committee_work(owner, inst.id)[0]['id'] == committee.id
+
+
+def test_eligible_cannot_bypass_verification_and_changed_review_blocks_decision():
+    owner, inst, application, doc = submitted(f"lot2-{uuid4().hex}")
+    review = runtime.admission_center_commands.intake(owner, inst.id, application.id)
+    with pytest.raises(ValueError):
+        runtime.admission_center_commands.decide(owner, inst.id, review.id, review.row_version, 'eligible')
+    runtime.admission_center_commands.review_document(owner, inst.id, review.id, doc.id, 'accepted')
+    review = runtime.admission_center_commands.mark_complete(owner, inst.id, review.id, review.row_version)
+    runtime.admission_center_commands.review_document(owner, inst.id, review.id, doc.id, 'correction_required', 'Contrôle modifié')
+    with pytest.raises(ValueError, match='not_all_accepted'):
+        runtime.admission_center_commands.decide(owner, inst.id, review.id, review.row_version, 'admitted')

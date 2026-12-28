@@ -40,6 +40,10 @@ import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
 import '../features/admissions/presentation/candidate_admissions_page.dart';
+import '../features/admissions/presentation/staff_campaign_pages.dart';
+import '../features/admissions/presentation/staff_review_pages.dart';
+import '../features/admissions/presentation/staff_committee_page.dart';
+import '../features/admissions/presentation/student_records_pages.dart';
 import '../features/campus/presentation/campus_setup_page.dart';
 import '../features/campus/presentation/campus_workspace_page.dart';
 import '../features/campus/presentation/campus_directory_page.dart';
@@ -90,6 +94,14 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+    GoRoute(path: '/campus/admissions/:institutionId', builder: (_, s) => StaffCampaignsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/campaign/:campaignId', builder: (_, s) => StaffCampaignPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,campaignId:s.pathParameters['campaignId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/queue', builder: (_, s) => StaffAdmissionQueuePage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/review/:reviewId', builder: (_, s) => StaffAdmissionReviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,reviewId:s.pathParameters['reviewId']!)),
+    GoRoute(path: '/campus/admission-committees/:institutionId', builder: (_, s) => StaffCommitteePage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-records/:institutionId', builder: (_, s) => StudentRecordsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-records/:institutionId/dossier/:studentId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
+    GoRoute(path: '/campus/my-student-record/:institutionId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/admissions', builder: (_, __) => const CandidateAdmissionsPage()),
     GoRoute(path: '/admissions/application/:applicationId', builder: (_, state) => CandidateApplicationPage(key: ValueKey(state.pathParameters['applicationId']), id:state.pathParameters['applicationId']!)),
     GoRoute(path: '/campus/workspace/:institutionId', builder: (_, state) =>

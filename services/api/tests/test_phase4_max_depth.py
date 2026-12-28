@@ -1,4 +1,5 @@
 import pytest
+from app.modules.campus.domain.model import CampusRole
 from app.runtime import runtime
 from test_phase3_deep_phase4_admission_center import submitted
 
@@ -6,7 +7,7 @@ def complete_review(account='deep4'):
  admin,inst,x,d=submitted(account);r=runtime.admission_center_commands.intake(admin,inst.id,x.id);runtime.admission_center_commands.review_document(admin,inst.id,r.id,d.id,'accepted');r=runtime.admission_center_commands.mark_complete(admin,inst.id,r.id,r.row_version);return admin,inst,x,r
 
 def test_committee_quorum_vote_tally_and_membership():
- admin,inst,x,r=complete_review('committee');c=runtime.admission_center_commands.create_committee(admin,inst.id,x.campaign_id,'Commission médecine',admin,['member-x'],2)
+ admin,inst,x,r=complete_review('committee');runtime.campus_commands.invite_member(admin,inst.id,account_id='member-x',role=CampusRole.TEACHER);runtime.campus_commands.accept_invitation('member-x',inst.id);c=runtime.admission_center_commands.create_committee(admin,inst.id,x.campaign_id,'Commission médecine',admin,['member-x'],2)
  runtime.admission_center_commands.vote(admin,inst.id,c.id,r.id,'admit','dossier conforme');t=runtime.admission_center_queries.committee_tally(admin,inst.id,c.id,r.id);assert not t['quorum_met'] and t['counts']['admit']==1
  with pytest.raises(PermissionError):runtime.admission_center_commands.vote('outsider',inst.id,c.id,r.id,'admit')
 

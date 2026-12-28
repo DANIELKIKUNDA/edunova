@@ -30,6 +30,22 @@ def is_faculty_scoped(role):
 def candidate_visible_status(application, review):
     if application.state == 'withdrawn':
         return 'withdrawn', None
+    if review and review.requires_correction and application.is_submitted:
+        return 'submitted', None
     if review:
         return review.state.value, review.decision_reason if review.requires_correction else None
     return application.state.value, None
+
+COMMITTEE_VOTER_ROLES = FILE_HANDLER_ROLES | {'teacher'}
+
+
+def is_eligible_member(member, roles):
+    return member.state == 'active' and member.role in roles
+
+
+def is_file_handler(role):
+    return role in FILE_HANDLER_ROLES
+
+
+def can_decide(role):
+    return role in DECIDER_ROLES

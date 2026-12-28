@@ -7,8 +7,8 @@ router=APIRouter()
 def w(f):
  try:return f()
  except (ValueError,PermissionError) as e:raise HTTPException(422 if isinstance(e,ValueError) else 403,str(e)) from e
-def so(s):return {**s.__dict__,'state':s.state.value,'created_at':s.created_at.isoformat(),'updated_at':s.updated_at.isoformat()}
-def dossier(d):return {'student':so(d['student']),'registrations':[{**x.__dict__,'state':x.state.value,'registered_at':x.registered_at.isoformat()} for x in d['registrations']],'courses':[{**x.__dict__,'state':x.state.value,'created_at':x.created_at.isoformat()} for x in d['courses']],'events':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['events']],'administrative_history':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['administrative_history']]}
+def so(s):return {**s.__dict__,'state':s.state.value,'allowed_transitions':s.allowed_transitions(),'created_at':s.created_at.isoformat(),'updated_at':s.updated_at.isoformat()}
+def dossier(d):return {'student':so(d['student']),'registrations':[{**x.__dict__,'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()} for x in d['registrations']],'courses':[{**x.__dict__,'state':x.state.value,'created_at':x.created_at.isoformat()} for x in d['courses']],'events':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['events']],'administrative_history':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['administrative_history']]}
 class MatriculateIn(BaseModel):review_id:str;cohort_id:str
 class StateIn(BaseModel):expected_version:int;state:str;note:str|None=None
 @router.post('/institutions/{iid}/students')
@@ -26,7 +26,7 @@ def state(iid:str,sid:str,req:StateIn,auth:AuthContext=Depends(current_auth)):re
 class RegisterYearIn(BaseModel):cohort_id:str
 @router.post('/institutions/{iid}/students/{sid}/registrations')
 def register_year(iid:str,sid:str,req:RegisterYearIn,auth:AuthContext=Depends(current_auth)):
- x=w(lambda:runtime.student_record_commands.register_academic_year(auth.account_id,iid,sid,req.cohort_id));return {**x.__dict__,'state':x.state.value,'registered_at':x.registered_at.isoformat()}
+ x=w(lambda:runtime.student_record_commands.register_academic_year(auth.account_id,iid,sid,req.cohort_id));return {**x.__dict__,'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()}
 
 class IdentityCorrectionIn(BaseModel):
  expected_version:int;reason:str;given_names:str|None=None;family_name:str|None=None;birth_date:str|None=None;nationality_code:str|None=None;email:str|None=None;phone_number:str|None=None
@@ -36,4 +36,4 @@ def identity_correction(iid:str,sid:str,req:IdentityCorrectionIn,auth:AuthContex
 class RegistrationStateIn(BaseModel):expected_version:int;state:str;reason:str
 @router.post('/institutions/{iid}/students/{sid}/registrations/{rid}/state')
 def registration_state(iid:str,sid:str,rid:str,req:RegistrationStateIn,auth:AuthContext=Depends(current_auth)):
- x=w(lambda:runtime.student_record_commands.change_registration_state(auth.account_id,iid,sid,rid,req.expected_version,req.state,req.reason));return {**x.__dict__,'state':x.state.value,'registered_at':x.registered_at.isoformat()}
+ x=w(lambda:runtime.student_record_commands.change_registration_state(auth.account_id,iid,sid,rid,req.expected_version,req.state,req.reason));return {**x.__dict__,'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()}

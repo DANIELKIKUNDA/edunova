@@ -61,3 +61,10 @@ def detail(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):
 def document_content(iid:str,rid:str,did:str,auth:AuthContext=Depends(current_auth)):
  doc,content=w(lambda:runtime.admission_center_queries.document_content(auth.account_id,iid,rid,did))
  return Response(content,media_type=doc.content_type,headers={'Content-Disposition':'attachment','Cache-Control':'no-store'})
+
+@router.get('/institutions/{iid}/campaigns/{cid}/eligible-members')
+def eligible(iid:str,cid:str,committee:bool=False,auth:AuthContext=Depends(current_auth)):
+ return w(lambda:runtime.admission_center_queries.eligible_members(auth.account_id,iid,cid,committee))
+@router.get('/institutions/{iid}/committees')
+def committees(iid:str,auth:AuthContext=Depends(current_auth)):
+ return w(lambda:runtime.admission_center_queries.committee_work(auth.account_id,iid))

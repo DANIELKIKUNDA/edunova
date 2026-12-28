@@ -13,6 +13,7 @@ from app.modules.applications.domain.policies import ensure_review_document_avai
 class ApplicationQueries(ApplicationPolicy):
  def __init__(self,repo,catalog_repo,campus_repo,storage,now,audit=None,scanner=None):self.repo=repo;self.catalog_repo=catalog_repo;self.campus_repo=campus_repo;self.storage=storage;self.now=now;self.audit=audit;self.scanner=scanner
  def get(self,aid):return self.repo.get(aid)
+ def lock_for_review(self,aid):return self.repo.get_for_update(aid)
  def documents(self,aid):return self.repo.documents(aid)
  def submitted_for_institution(self,i):return self.repo.submitted_for_institution(i)
  def review_document_content(self,aid,did):
@@ -29,8 +30,8 @@ class ApplicationQueries(ApplicationPolicy):
  def own_consents(self,account,aid):
   self.owned(account,aid)
   return self.repo.consents(aid)
- def owned(self,account,aid):
-  x=self.repo.get(aid)
+ def owned(self,account,aid,*,lock=False):
+  x=self.repo.get_for_update(aid) if lock else self.repo.get(aid)
   if not x or x.account_id!=account:raise ValueError('application_not_found')
   return x
  def readiness(self,account,aid):

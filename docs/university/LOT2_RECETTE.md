@@ -47,3 +47,30 @@ les empreintes par version. Les nouvelles lectures professionnelles sont
 restreintes par serveur, les pièces sont vérifiées par digest et sans cache.
 Il faut encore valider le déploiement de migration sur PostgreSQL, les courses
 concurrentes, tous les écrans et le robot réel. Aucun résultat global annoncé.
+
+## Vérifications de développement (28 décembre)
+
+- PostgreSQL 17.12 isolé : les 104 migrations SQL ont été exécutées dans une base
+  neuve, y compris une simulation d'une empreinte historique avant 0104 et
+  l'insertion d'une deuxième empreinte après migration. Les deux lignes étaient
+  présentes (aucune suppression).
+- Tests PostgreSQL réels : 15 réussis sur le premier passage du périmètre
+  sécurité/HTTP et concurrence décision/retrait et capacité.
+- La première recette Flutter Web a réellement créé et publié une campagne,
+  soumis une candidature avec consentements et dépôt de document, et découvert
+  un défaut de sélection accessible côté robot. Le contrôle ne compte pas comme
+  recette globale réussie. Une nouvelle recette a ensuite franchi l'instruction,
+  la correction, la commission et la matriculation. Elle doit se terminer et
+  être rejouée sur la version finale.
+- La grille de permissions Flutter confirme que le dossier étudiant personnel
+  ne donne pas d'accès à la navigation administrative. Les tests de révocation
+  refusent la lecture administrative avant toute requête, ou effacent la liste
+  affichée quand les droits changent avant une commande.
+
+Les votes de commission sont des recommandations et le quorum est affiché ;
+l'autorité de décision demeure la scolarité. La validation métier et juridique
+de l'institut pilote reste nécessaire avant usage réel (consentements, quotas,
+réorientation, périodes de correction, rôle des commissions et modalités des
+frais). Aucun débit ni paiement réel dans ce lot. L'état du dossier académique
+n'est pas une révocation automatique de la session ou de tous les accès Campus,
+qui restent sous la gouvernance distincte du Lot 1.

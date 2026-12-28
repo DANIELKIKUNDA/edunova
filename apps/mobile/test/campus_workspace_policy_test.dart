@@ -33,6 +33,9 @@ void main() {
   const academicAdmin = {
     ...common,
     CampusWorkspaceAction.organization,
+    CampusWorkspaceAction.admissions,
+    CampusWorkspaceAction.admissionCommittees,
+    CampusWorkspaceAction.studentRecords,
     CampusWorkspaceAction.inviteMember,
     CampusWorkspaceAction.academicRooms,
     CampusWorkspaceAction.institutionalDashboard,
@@ -58,6 +61,8 @@ void main() {
         CampusWorkspaceRole.facultyAdmin: {
           ...common,
           CampusWorkspaceAction.organization,
+          CampusWorkspaceAction.admissions,
+          CampusWorkspaceAction.admissionCommittees,
           CampusWorkspaceAction.inviteMember,
           CampusWorkspaceAction.institutionalDashboard,
         },
@@ -65,8 +70,13 @@ void main() {
           ...common,
           CampusWorkspaceAction.courses,
           CampusWorkspaceAction.pedagogicalDashboard,
+          CampusWorkspaceAction.admissionCommittees,
         },
-        CampusWorkspaceRole.student: {...common, CampusWorkspaceAction.courses},
+        CampusWorkspaceRole.student: {
+          ...common,
+          CampusWorkspaceAction.courses,
+          CampusWorkspaceAction.myStudentRecord
+        },
         CampusWorkspaceRole.auditor: {
           ...common,
           CampusWorkspaceAction.memberDirectory,

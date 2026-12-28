@@ -835,6 +835,30 @@ class _Entry {
 }
 
 _Entry _entry(CampusWorkspaceAction action) => switch (action) {
+      CampusWorkspaceAction.admissions => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.how_to_reg_outlined,
+          'Admissions',
+          'Campagnes, candidatures, pièces et décisions.',
+          'admissions'),
+      CampusWorkspaceAction.admissionCommittees => const _Entry(
+          CampusWorkspaceGroup.pedagogy,
+          Icons.groups_outlined,
+          'Commissions d’admission',
+          'Commission, voix et quorum.',
+          'admission-committees'),
+      CampusWorkspaceAction.studentRecords => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.badge_outlined,
+          'Scolarité',
+          'Matricules, dossiers étudiants et inscriptions.',
+          'student-records'),
+      CampusWorkspaceAction.myStudentRecord => const _Entry(
+          CampusWorkspaceGroup.pedagogy,
+          Icons.folder_shared_outlined,
+          'Mon dossier étudiant',
+          'Mes inscriptions et mon matricule.',
+          'my-student-record'),
       CampusWorkspaceAction.organization => const _Entry(
           CampusWorkspaceGroup.organization,
           Icons.account_tree_outlined,

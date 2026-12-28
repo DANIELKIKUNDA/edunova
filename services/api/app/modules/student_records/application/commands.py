@@ -36,13 +36,13 @@ class StudentRecordCommands:
   reg=AcademicRegistration(uuid4().hex,s.id,i,applicant.academic_year_id,cohort_id,applicant.curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,'matriculated');self._audit(a,'student.matriculated',s,{'matricule':matricule,'cohort_id':cohort_id});return s
  @transactional
  def change_state(self,a,i,sid,expected,state,note=None):
-  self._auth(a,i);s=self.repo.get(sid)
+  self._auth(a,i);s=self.repo.get_for_update(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
   s.ensure_version(expected)
   y=s.change_state(state,self.now());self.repo.save(y,s.row_version);self._event(a,y,'state_changed',s.state,note);self._audit(a,'student.state_changed',y,{'from':s.state.value,'to':y.state.value});return y
  @transactional
  def register_academic_year(self,a,i,sid,cohort_id):
-  self._auth(a,i);s=self.repo.get(sid)
+  self._auth(a,i);s=self.repo.get_for_update(sid)
   ensure_active_record(s,i)
   co=self.access.cohort(i,cohort_id)
   ensure_compatible_cohort(co,s)
@@ -61,7 +61,7 @@ class StudentRecordCommands:
   y=replace(s,cohort_id=cohort_id,curriculum_id=curriculum_id,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self.campus.enroll_student(a,i,account_id=s.account_id,cohort_id=cohort_id);self._event(a,y,'academic_year_registered',s.state,cohort_id);self._audit(a,'student.academic_year_registered',y,{'cohort_id':cohort_id,'academic_year_id':co.academic_period_id});return reg
  @transactional
  def correct_identity(self,a,i,sid,expected,reason,**changes):
-  self._auth(a,i);s=self.repo.get(sid)
+  self._auth(a,i);s=self.repo.get_for_update(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
   s.ensure_version(expected)
   changes=s.identity_changes(changes)
@@ -69,7 +69,7 @@ class StudentRecordCommands:
  @transactional
  def change_registration_state(self,a,i,sid,registration_id,expected,state,reason):
   ensure_administrative_reason(reason)
-  self._auth(a,i);s=self.repo.get(sid)
+  self._auth(a,i);s=self.repo.get_for_update(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
   reg=next((x for x in self.repo.registrations(sid) if x.id==registration_id),None)
   if not reg or reg.institution_id!=i:raise ValueError('student_registration_not_found')

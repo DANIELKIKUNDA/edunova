@@ -20,7 +20,7 @@ def test_phase4_intake_is_idempotent_and_tenant_isolated():
  with pytest.raises(ValueError):runtime.admission_center_commands.intake(other,otherinst.id,x.id)
 
 def test_phase4_document_verification_correction_and_readmission_to_review():
- admin,inst,x,d=submitted('corr');r=runtime.admission_center_commands.intake(admin,inst.id,x.id);r=runtime.admission_center_commands.assign(admin,inst.id,r.id,'reviewer-1',r.row_version);runtime.admission_center_commands.review_document(admin,inst.id,r.id,d.id,'correction_required','scan illisible');r=runtime.admission_center_commands.request_correction(admin,inst.id,r.id,r.row_version,'Remplacer le scan');app=runtime.application_repo.get(x.id);assert app.state.value=='draft' and r.state.value=='correction_required'
+ admin,inst,x,d=submitted('corr');r=runtime.admission_center_commands.intake(admin,inst.id,x.id);r=runtime.admission_center_commands.assign(admin,inst.id,r.id,admin,r.row_version);runtime.admission_center_commands.review_document(admin,inst.id,r.id,d.id,'correction_required','scan illisible');r=runtime.admission_center_commands.request_correction(admin,inst.id,r.id,r.row_version,'Remplacer le scan');app=runtime.application_repo.get(x.id);assert app.state.value=='draft' and r.state.value=='correction_required'
 
 def test_phase4_requires_all_active_documents_accepted_before_complete():
  admin,inst,x,d=submitted('verify');r=runtime.admission_center_commands.intake(admin,inst.id,x.id)

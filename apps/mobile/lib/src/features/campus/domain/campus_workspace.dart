@@ -34,6 +34,10 @@ enum CampusWorkspaceRole {
 
 enum CampusWorkspaceAction {
   organization,
+  admissions,
+  admissionCommittees,
+  studentRecords,
+  myStudentRecord,
   inviteMember,
   memberDirectory,
   academicRooms,
@@ -108,11 +112,19 @@ class CampusWorkspacePolicy {
     return List.unmodifiable([
       if (structuralAdmin) ...[
         CampusWorkspaceAction.organization,
+        CampusWorkspaceAction.admissions,
         CampusWorkspaceAction.inviteMember,
       ],
       if (role == CampusWorkspaceRole.auditor)
         CampusWorkspaceAction.memberDirectory,
-      if (institutionalAdmin) CampusWorkspaceAction.academicRooms,
+      if (institutionalAdmin) ...[
+        CampusWorkspaceAction.academicRooms,
+        CampusWorkspaceAction.studentRecords
+      ],
+      if (structuralAdmin || role == CampusWorkspaceRole.teacher)
+        CampusWorkspaceAction.admissionCommittees,
+      if (role == CampusWorkspaceRole.student)
+        CampusWorkspaceAction.myStudentRecord,
       if (role == CampusWorkspaceRole.teacher ||
           role == CampusWorkspaceRole.student)
         CampusWorkspaceAction.courses,

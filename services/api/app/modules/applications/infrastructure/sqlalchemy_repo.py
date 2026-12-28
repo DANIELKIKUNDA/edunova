@@ -28,6 +28,10 @@ class SqlApplicationRepository:
  def _d(self,r):return ApplicationDocument(r.id,r.application_id,r.requirement_code,r.original_name,r.content_type,r.size_bytes,r.sha256,r.storage_key,DocumentState(r.state),r.created_at,r.replaced_by)
  def get(self,aid):
   with self.sf() as s:r=s.get(CandidateApplicationRow,aid);return self._a(r) if r else None
+ def get_for_update(self,aid):
+  with self.sf() as s:
+   row=s.scalar(select(CandidateApplicationRow).where(CandidateApplicationRow.id==aid).with_for_update())
+   return self._a(row) if row else None
  def by_account_campaign(self,a,c):
   with self.sf() as s:r=s.scalar(select(CandidateApplicationRow).where(CandidateApplicationRow.account_id==a,CandidateApplicationRow.campaign_id==c));return self._a(r) if r else None
  def save(self,x,expected=None):

@@ -2,10 +2,10 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
-from app.modules.admissions_center.domain.policies import FILE_HANDLER_ROLES,ensure_campaign_has_room,is_faculty_scoped,candidate_visible_status
+from app.modules.admissions_center.domain.policies import FILE_HANDLER_ROLES,ensure_campaign_has_room,is_faculty_scoped,candidate_visible_status,COMMITTEE_VOTER_ROLES,DECIDER_ROLES,is_eligible_member,is_file_handler,can_decide
 
 class AdmissionCenterQueries:
- def __init__(self,repo,apps,campus,now,audit=None):self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
+ def __init__(self,repo,apps,campus,now,audit=None):self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None;self.people=None
  def auth(self,a,i,roles=FILE_HANDLER_ROLES):return self.campus.membership(a,i,roles)
  def assert_application_scope(self,actor,i,application):
   if not application or application.institution_id!=i:raise ValueError('admission_application_not_found')
@@ -58,9 +58,45 @@ class AdmissionCenterQueries:
   app=self.apps.get(aid)
   if not app or app.account_id!=account:raise ValueError('application_not_found')
   r=self.repo.by_application(aid);status,reason=candidate_visible_status(app,r);return {'application_id':aid,'status':status,'reason':reason}
+ def _member_scope(self,member,i,campaign):
+  self.campus.assert_scope(member,i,campaign.program_unit_id)
+ def eligible_members(self,a,i,campaign_id,committee=False):
+  self.auth(a,i,DECIDER_ROLES if committee else FILE_HANDLER_ROLES)
+  campaign=self.catalog.campaign(i,campaign_id)
+  if not campaign:raise ValueError('admission_campaign_not_found')
+  actor=self.auth(a,i)
+  self._member_scope(actor,i,campaign)
+  roles=COMMITTEE_VOTER_ROLES if committee else FILE_HANDLER_ROLES
+  result=[]
+  for member in self.campus.list_members(a,i):
+   if not is_eligible_member(member,roles):continue
+   try:self._member_scope(member,i,campaign)
+   except PermissionError:continue
+   label=self.people(i,member.account_id).get('display_name') if self.people else None
+   result.append({'account_id':member.account_id,'role':member.role.value,'display_name':label})
+  return result
+ def committee_work(self,a,i):
+  actor=self.auth(a,i,COMMITTEE_VOTER_ROLES);result=[]
+  for c in self.repo.committees(i):
+   campaign=self.catalog.campaign(i,c.campaign_id)
+   if not campaign:continue
+   try:self._member_scope(actor,i,campaign)
+   except PermissionError:continue
+   members=self.repo.committee_members(c.id)
+   voting=a in {m.account_id for m in members if m.voting}
+   if not voting and not can_decide(actor.role):continue
+   cases=[]
+   for r in self.repo.list(i):
+    app=self.apps.get(r.application_id)
+    if app and app.is_submitted and app.campaign_id==c.campaign_id:
+     cases.append({'review_id':r.id,'given_names':app.given_names,'family_name':app.family_name,'state':r.state.value})
+   result.append({'id':c.id,'name':c.name,'campaign_id':c.campaign_id,'campaign_title':campaign.title,
+     'chair_account_id':c.chair_account_id,'quorum':c.quorum,'active':c.active,'can_vote':voting,'cases':cases})
+  return result
  def committee_tally(self,a,i,cid,rid):
-  actor=self.auth(a,i);c=self.repo.committee(cid)
+  actor=self.auth(a,i,COMMITTEE_VOTER_ROLES);c=self.repo.committee(cid)
   if not c or c.institution_id!=i:raise ValueError('admission_committee_not_found')
+  if not can_decide(actor.role) and a not in {m.account_id for m in self.repo.committee_members(cid) if m.voting}:raise PermissionError('admission_committee_member_required')
   review=self.authorised_review(actor,i,rid)
   c.ensure_sits_for(self.apps.get(review.application_id).campaign_id)
   vs=self.repo.votes(cid,rid);counts={k:0 for k in RECOMMENDATIONS}

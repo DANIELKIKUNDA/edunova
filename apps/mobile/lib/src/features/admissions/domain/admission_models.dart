@@ -16,12 +16,25 @@ class AdmissionCampaign {
     this.instructions = '',
     this.availability,
     this.capacity,
+    this.feeMinor = 0,
+    this.currency = 'USD',
+    this.studyMode = 'on_campus',
+    this.contactEmail,
+    this.campusLabel,
+    this.intakeLabel,
+    this.eligibilitySummary,
   });
   final String id, slug, title, state, programId, yearId, curriculumId;
   final String summary, instructions, opensAt, closesAt;
   final String? availability;
   final int version;
   final int? capacity;
+  final int feeMinor;
+  final String currency, studyMode;
+  final String? contactEmail, campusLabel, intakeLabel, eligibilitySummary;
+  String get feeLabel => feeMinor == 0
+      ? 'Sans frais de candidature'
+      : 'Frais annoncés : ${(feeMinor / 100).toStringAsFixed(2)} $currency (paiement non géré ici)';
 }
 
 class AdmissionRequirement {

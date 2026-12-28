@@ -2,7 +2,7 @@
 from app.shared.application.ports.unit_of_work import transactional
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
-from app.modules.admissions_center.domain.policies import DECIDER_ROLES, FILE_HANDLER_ROLES, ensure_application_can_be_taken_in, ensure_document_is_under_review
+from app.modules.admissions_center.domain.policies import DECIDER_ROLES, FILE_HANDLER_ROLES, COMMITTEE_VOTER_ROLES, ensure_application_can_be_taken_in, ensure_document_is_under_review
 
 class AdmissionCenterCommands:
  def __init__(self, queries, unit_of_work, repo,apps,campus,now,audit=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
@@ -10,7 +10,7 @@ class AdmissionCenterCommands:
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='admission_review',entity_id=id,metadata=meta or {})
  @transactional
  def intake(self,a,i,aid):
-  actor=self.queries.auth(a,i);app=self.apps.get(aid)
+  actor=self.queries.auth(a,i);app=self.apps.lock_for_review(aid)
   self.queries.assert_application_scope(actor,i,app)
   ensure_application_can_be_taken_in(app)
   old=self.repo.by_application(aid)
@@ -19,12 +19,19 @@ class AdmissionCenterCommands:
  @transactional
  def assign(self,a,i,rid,assignee,expected):
   actor=self.queries.auth(a,i);x=self.queries.authorised_review(actor,i,rid)
+  self.apps.lock_for_review(x.application_id)
+  x=self.queries.authorised_review(actor,i,rid)
   x.ensure_version(expected)
   ensure_application_can_be_taken_in(self.apps.get(x.application_id))
+  application=self.apps.get(x.application_id)
+  target=self.queries.auth(assignee,i,FILE_HANDLER_ROLES)
+  self.queries.assert_application_scope(target,i,application)
   y=x.assigned(assignee,self.now());self.repo.save(y,x.row_version);self._audit(a,'admission.review.assigned',rid,{'assignee':assignee});self._event(a,y,'assigned',x.state,assignee);return y
  @transactional
  def review_document(self,a,i,rid,did,state,note=None):
   actor=self.queries.auth(a,i);x=self.queries.authorised_review(actor,i,rid)
+  self.apps.lock_for_review(x.application_id)
+  x=self.queries.authorised_review(actor,i,rid)
   x.ensure_open_for_review()
   ensure_application_can_be_taken_in(self.apps.get(x.application_id))
   docs={d.id:d for d in self.apps.documents(x.application_id)}
@@ -33,6 +40,8 @@ class AdmissionCenterCommands:
  @transactional
  def mark_complete(self,a,i,rid,expected):
   actor=self.queries.auth(a,i);x=self.queries.authorised_review(actor,i,rid)
+  self.apps.lock_for_review(x.application_id)
+  x=self.queries.authorised_review(actor,i,rid)
   x.ensure_version(expected)
   ensure_application_can_be_taken_in(self.apps.get(x.application_id))
   active=[d for d in self.apps.documents(x.application_id) if d.is_uploaded];reviews={r.document_id:r for r in self.repo.doc_reviews(rid)}
@@ -40,14 +49,22 @@ class AdmissionCenterCommands:
  @transactional
  def request_correction(self,a,i,rid,expected,reason):
   actor=self.queries.auth(a,i);x=self.queries.authorised_review(actor,i,rid)
+  self.apps.lock_for_review(x.application_id)
+  x=self.queries.authorised_review(actor,i,rid)
   x.ensure_version(expected)
   y=x.sent_back_for_correction(reason,self.now());self.repo.save(y,x.row_version);self.application_commands.reopen_for_correction(x.application_id);self._audit(a,'admission.correction.requested',rid);self._event(a,y,'correction_requested',x.state,reason);return y
  @transactional
  def decide(self,a,i,rid,expected,decision,reason=None):
   actor=self.queries.auth(a,i,DECIDER_ROLES);x=self.queries.authorised_review(actor,i,rid)
+  self.apps.lock_for_review(x.application_id)
+  x=self.queries.authorised_review(actor,i,rid)
   x.ensure_version(expected)
   ensure_application_can_be_taken_in(self.apps.get(x.application_id))
-  if is_admission(decision):self.queries.ensure_capacity(x)
+  active=[d for d in self.apps.documents(x.application_id) if d.is_uploaded]
+  x.ensure_documents_accepted(active,{r.document_id:r for r in self.repo.doc_reviews(rid)})
+  if is_admission(decision):
+   self.catalog.lock_campaign(i,self.apps.get(x.application_id).campaign_id)
+   self.queries.ensure_capacity(x)
   target=ReviewState(decision)
   y=x.decided(target,reason,self.now());self.repo.save(y,x.row_version);self._audit(a,'admission.review.decided',rid,{'decision':target.value});self._event(a,y,'decision',x.state,reason);return y
  def _event(self,actor,x,event,old=None,note=None):
@@ -55,11 +72,15 @@ class AdmissionCenterCommands:
  @transactional
  def create_committee(self,a,i,campaign_id,name,chair,members,quorum):
   self.queries.auth(a,i,DECIDER_ROLES)
-  if not self.catalog.campaign(i,campaign_id):raise ValueError('admission_campaign_not_found')
+  campaign=self.catalog.campaign(i,campaign_id)
+  if not campaign:raise ValueError('admission_campaign_not_found')
+  for account in {chair,*members}:
+   target=self.queries.auth(account,i,COMMITTEE_VOTER_ROLES)
+   self.campus.assert_scope(target,i,campaign.program_unit_id)
   c,voters=AdmissionCommittee.convene(uuid4().hex,i,campaign_id,name,chair,members,quorum,self.now());self.repo.save_committee(c,[(x,True) for x in voters]);return c
  @transactional
  def vote(self,a,i,cid,rid,recommendation,note=None):
-  actor=self.queries.auth(a,i,FILE_HANDLER_ROLES | {'teacher'});c=self.repo.committee(cid);r=self.queries.authorised_review(actor,i,rid)
+  actor=self.queries.auth(a,i,COMMITTEE_VOTER_ROLES);c=self.repo.committee(cid);r=self.queries.authorised_review(actor,i,rid)
   if not c or c.institution_id!=i or not r or r.institution_id!=i:raise ValueError('admission_committee_or_review_not_found')
   if a not in {m.account_id for m in self.repo.committee_members(cid) if m.voting}:raise PermissionError('admission_committee_member_required')
   application=self.apps.get(r.application_id)

@@ -74,19 +74,28 @@ class AdmissionScaffold extends StatelessWidget {
   final List<Widget> children;
   final List<Widget>? actions;
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(title), actions: actions),
-      body: SafeArea(
+  Widget build(BuildContext context) {
+    final items = <Widget>[
+      ...children,
+      Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Center(
-              child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 960),
-                  child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                      children: [
-                        ...children,
-                        const SizedBox(height: 18),
-                        const Center(child: Text('From Volcano Tech'))
-                      ])))));
+              child: Text('From Volcano Tech',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)))),
+    ];
+    return Scaffold(
+        appBar: AppBar(title: Text(title), actions: actions),
+        body: SafeArea(
+            child: Center(
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (_, index) => items[index])))));
+  }
 }
 
 class CandidateAdmissionsPage extends ConsumerStatefulWidget {
@@ -271,6 +280,11 @@ class _CandidateAdmissionsPageState
                             title: Text(campaign.title),
                             subtitle: Text(admissionStatus(
                                 campaign.availability ?? campaign.state))),
+                        Text(campaign.feeLabel),
+                        if (campaign.eligibilitySummary != null)
+                          Text(campaign.eligibilitySummary!),
+                        if (campaign.contactEmail != null)
+                          Text('Contact : ${campaign.contactEmail}'),
                         if (campaign.summary.isNotEmpty) Text(campaign.summary),
                         if (campaign.instructions.isNotEmpty)
                           Text(campaign.instructions),
