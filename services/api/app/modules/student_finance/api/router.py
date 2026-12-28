@@ -1,5 +1,6 @@
 from datetime import date
 from fastapi import APIRouter,Depends,HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
@@ -88,3 +89,8 @@ def detail(iid:str,sid:str,a:AuthContext=Depends(current_auth)):
 @router.get('/institutions/{iid}/my-finance')
 def mine(iid:str,a:AuthContext=Depends(current_auth)):
  return finance_detail(w(lambda:runtime.student_finance_queries.my_details(a.account_id,iid)))
+
+@router.get('/institutions/{iid}/receipts/{rid}/pdf')
+def receipt_pdf(iid:str,rid:str,a:AuthContext=Depends(current_auth)):
+ ref,content=w(lambda:runtime.student_finance_queries.receipt_pdf(a.account_id,iid,rid))
+ return Response(content,media_type='application/pdf',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':f'attachment; filename="{ref}.pdf"'})

@@ -85,7 +85,7 @@ class SponsorAgreement:
   return replace(self,used_minor=self.used_minor+amount_minor)
 @dataclass(frozen=True)
 class PaymentPlan:
- id:str;institution_id:str;student_id:str;registration_id:str;name:str;approved_by:str;reason:str;created_at:datetime
+ id:str;institution_id:str;student_id:str;registration_id:str;name:str;approved_by:str;reason:str;created_at:datetime;currency:str|None=None
 @dataclass(frozen=True)
 class PaymentPlanLine:
  id:str;plan_id:str;sequence_no:int;amount_minor:int;due_on:date

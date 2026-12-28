@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -629,6 +631,116 @@ class _FinancePageState extends ConsumerState<FinancePage>
       }, target: row['schedule'] as String);
   }
 
+  Future<void> receiptPdf(FinanceRow receipt) async {
+    if (!current || busy) return;
+    final generation = epoch;
+    final w = workspace!;
+    try {
+      final bytes = await read.receiptPdf(iid, receipt['id'] as String);
+      final fresh = await ref.read(campusWorkspaceQueryProvider)(iid);
+      if (!mounted ||
+          generation != epoch ||
+          !current ||
+          !w.sameAuthorization(fresh))
+        return;
+      final name = '${receipt['reference']}.pdf';
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(name),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(dialogContext),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Télécharger le PDF',
+                  icon: const Icon(Icons.download),
+                  onPressed: () async {
+                    if (!mounted || generation != epoch || !current) return;
+                    try {
+                      final authorization = await ref.read(
+                        campusWorkspaceQueryProvider,
+                      )(iid);
+                      if (!mounted ||
+                          generation != epoch ||
+                          !current ||
+                          !w.sameAuthorization(authorization))
+                        return;
+                      final confirmed = await read.receiptPdf(
+                        iid,
+                        receipt['id'] as String,
+                      );
+                      if (!mounted || generation != epoch || !current) return;
+                      await FilePicker.platform.saveFile(
+                        fileName: name,
+                        type: FileType.custom,
+                        allowedExtensions: ['pdf'],
+                        bytes: confirmed,
+                      );
+                    } catch (e) {
+                      if (dialogContext.mounted)
+                        ScaffoldMessenger.of(dialogContext)
+                            .showSnackBar(SnackBar(content: Text(error(e))));
+                    }
+                  },
+                ),
+              ],
+            ),
+            body: PdfViewer.data(bytes, sourceName: name),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted && generation == epoch) setState(() => message = error(e));
+    }
+  }
+
+  Future<void> createPlan(FinanceRow st, FinanceRow d) async {
+    final row = await form('Créer un échéancier', [
+      field(
+        'registration_id',
+        'Inscription',
+        options: choices(financeRows(d['registrations']), 'academic_year_id'),
+      ),
+      field('name', 'Intitulé'),
+      field('reason', 'Motif'),
+      field('first_amount', 'Montant 1'),
+      field('first_date', 'Échéance 1 AAAA-MM-JJ'),
+      field('second_amount', 'Montant 2', optional: true),
+      field('second_date', 'Échéance 2 AAAA-MM-JJ', optional: true),
+      field('third_amount', 'Montant 3', optional: true),
+      field('third_date', 'Échéance 3 AAAA-MM-JJ', optional: true),
+    ]);
+    if (row == null) return;
+    try {
+      final lines = <FinanceRow>[];
+      for (final prefix in ['first', 'second', 'third']) {
+        final amount = row['${prefix}_amount']?.toString().trim() ?? '';
+        final due = row['${prefix}_date']?.toString().trim() ?? '';
+        if (amount.isEmpty && due.isEmpty) continue;
+        if (amount.isEmpty || due.isEmpty)
+          throw const FinanceFailure('refused');
+        lines.add({
+          'sequence_no': lines.length + 1,
+          'amount_minor': financeMinor(amount),
+          'due_on': due,
+        });
+      }
+      await submit(FinanceCommand.plan, {
+        'student_id': st['id'],
+        'registration_id': row['registration_id'],
+        'name': row['name'],
+        'reason': row['reason'],
+        'lines': lines,
+      });
+    } catch (e) {
+      if (mounted) setState(() => message = error(e));
+    }
+  }
+
   Widget statement() {
     final d = detail!;
     final st = financeRow(d['student']);
@@ -657,6 +769,11 @@ class _FinancePageState extends ConsumerState<FinancePage>
                 Icons.assignment_outlined,
                 'Affecter un barème',
                 () => assess(st),
+              ),
+              action(
+                Icons.calendar_month_outlined,
+                'Créer un échéancier',
+                () => createPlan(st, d),
               ),
               action(
                 Icons.school_outlined,
@@ -775,6 +892,38 @@ class _FinancePageState extends ConsumerState<FinancePage>
           ),
         const Divider(),
         const Text(
+          'Échéanciers',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        for (final entry in financeRows(d['payment_plans']))
+          Builder(
+            builder: (_) {
+              final plan = financeRow(entry['plan']);
+              final currency = plan['currency']?.toString();
+              return ExpansionTile(
+                title: Text(plan['name'].toString()),
+                subtitle: Text(currency ?? 'Devise historique à vérifier'),
+                children: [
+                  for (final line in financeRows(entry['lines']))
+                    ListTile(
+                      title: Text(
+                        'Échéance ${line['sequence_no']} · ${line['due_on']}',
+                      ),
+                      trailing: Text(
+                        currency == null
+                            ? 'Devise inconnue'
+                            : financeAmount(
+                                line['amount_minor'] as int,
+                                currency,
+                              ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        const Divider(),
+        const Text(
           'Reçus officiels',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
@@ -789,6 +938,11 @@ class _FinancePageState extends ConsumerState<FinancePage>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(money(r, 'amount_minor')),
+                IconButton(
+                  tooltip: 'Ouvrir le reçu PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () => receiptPdf(r),
+                ),
                 if (manage &&
                     r['reversed'] != true &&
                     r['payment_method'] == 'cash' &&
@@ -891,6 +1045,69 @@ class _FinancePageState extends ConsumerState<FinancePage>
                       subtitle: Text(
                         '${r['provider_status']} / ${r['local_status']}',
                       ),
+                    ),
+                  if (manage)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        action(
+                          Icons.fact_check_outlined,
+                          'Consigner une observation',
+                          () => edit(
+                            'Observation documentaire',
+                            FinanceCommand.observe,
+                            [
+                              field(
+                                'provider_status',
+                                'Statut observé',
+                                options: [
+                                  for (final status in [
+                                    'pending',
+                                    'succeeded',
+                                    'failed',
+                                    'expired',
+                                    'cancelled',
+                                    'not_found',
+                                  ])
+                                    {
+                                      'id': status,
+                                      'name': financeState(status),
+                                    },
+                                ],
+                              ),
+                              field(
+                                'provider_reference',
+                                'Référence fournisseur',
+                                optional: true,
+                              ),
+                              field('detail', 'Détail', optional: true),
+                            ],
+                            (r) => r,
+                            target: i['id'] as String,
+                          ),
+                        ),
+                        if (i['status'] == 'pending')
+                          action(
+                            Icons.cancel_outlined,
+                            'Annuler la demande',
+                            () => edit(
+                              'Annulation de la demande (ne rembourse pas un paiement)',
+                              FinanceCommand.cancel,
+                              [field('reason', 'Motif')],
+                              (r) => r,
+                              target: i['id'] as String,
+                            ),
+                          ),
+                      ],
+                    ),
+                  for (final attempt in financeRows(row['attempts']))
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: Text(
+                        '${attempt['kind']} · ${financeState(attempt['outcome'])}',
+                      ),
+                      subtitle: Text(attempt['detail']?.toString() ?? ''),
                     ),
                   if (manage)
                     action(

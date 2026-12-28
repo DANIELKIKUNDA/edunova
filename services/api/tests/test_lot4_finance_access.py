@@ -41,3 +41,35 @@ def test_role_grant_finance_only_from_institutional_authority():
     runtime.campus_commands.accept_invitation('lot4-academic',i.id)
     with pytest.raises(PermissionError):
         runtime.campus_commands.invite_member('lot4-academic',i.id,account_id='fake-cash',role=CampusRole.CASHIER)
+
+def test_pdf_from_persisted_receipt_and_tenant_permissions():
+    import fitz
+    a,i,app,s,*_=finance_student('lot4-pdf')
+    other_a,other,*_=finance_student('lot4-pdf-other')
+    cmd=runtime.student_finance_commands
+    queries=runtime.student_finance_queries
+    cmd.open_cash(a,i.id,'CDF',0)
+    receipt=cmd.payment(a,i.id,s.id,125000,'CDF','cash','LOT4-PDF')
+    reference,pdf=queries.receipt_pdf(app.account_id,i.id,receipt.id)
+    assert reference==receipt.reference
+    with fitz.open(stream=pdf,filetype='pdf') as doc:
+        page=''.join(p.get_text() for p in doc)
+        assert reference in page and '1250.00 CDF' in page and s.matricule in page
+    with pytest.raises((PermissionError,ValueError)):
+        queries.receipt_pdf(other_a,other.id,receipt.id)
+    cmd.refund(a,i.id,receipt.id,'correction')
+    _,pdf=queries.receipt_pdf(app.account_id,i.id,receipt.id)
+    with fitz.open(stream=pdf,filetype='pdf') as doc:
+        assert 'ANNULÉ' in doc[0].get_text()
+
+
+def test_plan_requires_one_currency():
+    from dataclasses import replace
+    from app.modules.student_finance.domain.policies import payment_plan_currency
+    from datetime import date
+    a,i,app,s,reg,schedule,charges=finance_student('lot4-plan')
+    with pytest.raises(ValueError,match='currency_ambiguous'):
+        payment_plan_currency([charges[0],replace(charges[0],currency='USD')])
+    plan,lines=runtime.student_finance_commands.create_payment_plan(a,i.id,s.id,reg.id,'Échéancier','Motif',[(1,150000,date(2027,10,1)),(2,150000,date(2027,11,1))])
+    assert plan.currency=='CDF'
+    assert runtime.student_finance_queries.my_details(app.account_id,i.id)['payment_plans'][0]['plan'].currency=='CDF'

@@ -10,7 +10,7 @@ from app.modules.student_finance.domain.policies import (
     ensure_cash_session_open, ensure_credit_request, ensure_external_reference_replay,
     ensure_no_open_cash_session, ensure_payment_amount,
     ensure_payment_plan_request, ensure_reference_unused, ensure_registration_matches_schedule, ensure_manual_payment_method, ensure_cash_refund_allowed,
-    ensure_sponsor_usable, ensure_within_balance, schedule_installments, totals_by_currency,
+    ensure_sponsor_usable, ensure_within_balance, schedule_installments, totals_by_currency, payment_plan_currency,
 )
 from app.shared.application.ports.unit_of_work import transactional
 
@@ -131,7 +131,9 @@ class StudentFinanceCommands:
  @transactional
  def create_payment_plan(self,a,i,student_id,registration_id,name,reason,lines):
   self._auth(a,i);self._student(i,student_id)
+  self.repo.lock_student_account(student_id)
   ensure_payment_plan_request(self.repo.plan_for_registration(registration_id),reason,lines)
   charges=[c for c in self.repo.charges(student_id) if c.registration_id==registration_id and not c.is_fully_paid]
+  currency=payment_plan_currency(charges)
   normalized=schedule_installments(lines,charges,lambda:uuid4().hex)
-  p=PaymentPlan(uuid4().hex,i,student_id,registration_id,name.strip(),a,reason.strip(),self.now());normalized=[replace(x,plan_id=p.id) for x in normalized];self.repo.add_plan(p,normalized);self._audit(a,'finance.payment_plan.created',p.id);return p,tuple(normalized)
+  p=PaymentPlan(uuid4().hex,i,student_id,registration_id,name.strip(),a,reason.strip(),self.now(),currency);normalized=[replace(x,plan_id=p.id) for x in normalized];self.repo.add_plan(p,normalized);self._audit(a,'finance.payment_plan.created',p.id);return p,tuple(normalized)

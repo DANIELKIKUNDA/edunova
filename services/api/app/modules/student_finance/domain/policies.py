@@ -143,6 +143,13 @@ def ensure_payment_plan_request(existing_plan, reason, lines):
         raise ValueError("finance_payment_plan_invalid")
 
 
+def payment_plan_currency(charges):
+    currencies = {c.currency for c in charges if c.state != ChargeState.VOID and c.paid_minor < c.amount_minor}
+    if len(currencies) != 1:
+        raise ValueError("finance_payment_plan_currency_ambiguous")
+    return next(iter(currencies))
+
+
 def schedule_installments(lines, charges, new_id):
     """Installments are numbered once, dated in order and add up to what is still owed."""
     outstanding = sum(c.amount_minor - c.paid_minor for c in charges if c.state != ChargeState.VOID)

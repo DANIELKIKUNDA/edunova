@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../core/network/api_client.dart';
@@ -19,7 +21,12 @@ class ApiFinance implements FinanceReadPort, FinanceCommandPort {
 
   String _base(String i, [String module = 'student-finance']) =>
       '/v1/$module/institutions/${_id(i)}';
-  Future<dynamic> _call(String method, String path, [FinanceRow? data]) async {
+  Future<dynamic> _call(
+    String method,
+    String path, [
+    FinanceRow? data,
+    bool bytes = false,
+  ]) async {
     final revision = SecureSessionStore.sessionRevision;
     try {
       var session = await identity.currentSession();
@@ -39,6 +46,7 @@ class ApiFinance implements FinanceReadPort, FinanceCommandPort {
         data: data,
         options: Options(
           method: method,
+          responseType: bytes ? ResponseType.bytes : ResponseType.json,
           headers: {
             'Authorization': 'Bearer ${session.accessToken}',
             'Cache-Control': 'no-store',
@@ -63,6 +71,12 @@ class ApiFinance implements FinanceReadPort, FinanceCommandPort {
     }
   }
 
+  @override
+  Future<Uint8List> receiptPdf(String i, String rid) async =>
+      Uint8List.fromList(
+        (await _call('GET', '${_base(i)}/receipts/${_id(rid)}/pdf', null, true))
+            as List<int>,
+      );
   @override
   Future<FinanceRow> board(String i) async =>
       financeRow(await _call('GET', '${_base(i)}/board'));

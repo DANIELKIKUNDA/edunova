@@ -62,14 +62,14 @@ class SponsorAgreementRow(Base):
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(200));reference:Mapped[str]=mapped_column(String(100));currency:Mapped[str]=mapped_column(String(8));ceiling_minor:Mapped[int]=mapped_column(Integer);used_minor:Mapped[int]=mapped_column(Integer);valid_from:Mapped[object]=mapped_column(Date);valid_until:Mapped[object]=mapped_column(Date);state:Mapped[str]=mapped_column(String(20),index=True);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 class PaymentPlanRow(Base):
  __tablename__='student_finance_payment_plans';__table_args__=(UniqueConstraint('registration_id',name='uq_registration_payment_plan'),)
- id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);student_id:Mapped[str]=mapped_column(String(64),index=True);registration_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(160));approved_by:Mapped[str]=mapped_column(String(64));reason:Mapped[str]=mapped_column(String(1000));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
+ id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);student_id:Mapped[str]=mapped_column(String(64),index=True);registration_id:Mapped[str]=mapped_column(String(64),index=True);currency:Mapped[str|None]=mapped_column(String(8),nullable=True);name:Mapped[str]=mapped_column(String(160));approved_by:Mapped[str]=mapped_column(String(64));reason:Mapped[str]=mapped_column(String(1000));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 class PaymentPlanLineRow(Base):
  __tablename__='student_finance_payment_plan_lines';__table_args__=(UniqueConstraint('plan_id','sequence_no',name='uq_payment_plan_line'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);plan_id:Mapped[str]=mapped_column(String(64),index=True);sequence_no:Mapped[int]=mapped_column(Integer);amount_minor:Mapped[int]=mapped_column(Integer);due_on:Mapped[object]=mapped_column(Date)
 
 def _cash(r): return CashSession(r.id,r.institution_id,r.cashier_id,r.currency,r.opening_float_minor,CashState(r.state),r.opened_at,r.closed_at,r.expected_minor,r.counted_minor,r.variance_minor,r.close_note)
 def _sponsor(r): return SponsorAgreement(r.id,r.institution_id,r.name,r.reference,r.currency,r.ceiling_minor,r.used_minor,r.valid_from,r.valid_until,SponsorState(r.state),r.created_by,r.created_at)
-def _plan(r): return PaymentPlan(r.id,r.institution_id,r.student_id,r.registration_id,r.name,r.approved_by,r.reason,r.created_at)
+def _plan(r): return PaymentPlan(r.id,r.institution_id,r.student_id,r.registration_id,r.name,r.approved_by,r.reason,r.created_at,r.currency)
 def _line(r): return PaymentPlanLine(r.id,r.plan_id,r.sequence_no,r.amount_minor,r.due_on)
 SqlStudentFinanceRepository.open_cash_session=lambda self,i,a: (lambda r:_cash(r) if r else None)(self._scalar(select(CashSessionRow).where(CashSessionRow.institution_id==i,CashSessionRow.cashier_id==a,CashSessionRow.state==CashState.OPEN.value)))
 def _scalar(self,q):

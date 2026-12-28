@@ -149,6 +149,7 @@ from app.modules.student_records.infrastructure.sqlalchemy_repo import SqlStuden
 from app.modules.student_finance.application.commands import StudentFinanceCommands
 from app.modules.student_finance.application.queries import StudentFinanceQueries
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStudentFinanceRepository
+from app.modules.student_finance.infrastructure.receipt_pdf import render_receipt
 from app.modules.payment_gateway.application.queries import PaymentGatewayQueries
 from app.modules.payment_gateway.application.commands import PaymentGatewayCommands
 from app.modules.payment_gateway.infrastructure.sqlalchemy_repo import SqlPaymentGatewayRepository
@@ -520,7 +521,7 @@ class Runtime:
         self.assignments_commands.ai_grader = LlmGradingAssistant(grading_provider) if grading_provider else None
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
         self.student_finance_commands = StudentFinanceCommands(self.student_finance_repo, self.campus_queries, self.campus_access, self.student_record_repo, self.sessions, _now, audit=self.audit)
-        self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus_queries, self.student_record_repo, _now)
+        self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus_queries, self.student_record_repo, _now, render_receipt)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.

@@ -4,7 +4,7 @@ from app.modules.student_finance.domain.policies import aged_balances, totals_by
 
 
 class StudentFinanceQueries:
- def __init__(self,repo,campus,student_repo,now):self.repo=repo;self.campus=campus;self.student_repo=student_repo;self.now=now
+ def __init__(self,repo,campus,student_repo,now,receipt_renderer=None):self.repo=repo;self.campus=campus;self.student_repo=student_repo;self.now=now;self.receipt_renderer=receipt_renderer
  def _auth(self,a,i):
   self.campus.ensure_writable(i);return self.campus.membership(a,i,FINANCE_READ)
  def _student(self,i,sid):return student_of(self.student_repo,i,sid)
@@ -43,3 +43,12 @@ class StudentFinanceQueries:
   student=self.student_repo.by_account(i,a)
   if not student:raise ValueError('finance_student_not_found')
   return self.student_detail(a,i,student.id)
+
+ def receipt_pdf(self,a,i,rid):
+  self.campus.ensure_writable(i);self.campus.membership(a,i)
+  receipt=self.repo.receipt(rid)
+  if not receipt or receipt.institution_id!=i:raise ValueError('finance_receipt_not_found')
+  student=self._student(i,receipt.student_id)
+  if not may_read_own_finance(a,student):self._auth(a,i)
+  institution=self.campus.institution(a,i)
+  return receipt.reference,self.receipt_renderer(receipt,student,institution)

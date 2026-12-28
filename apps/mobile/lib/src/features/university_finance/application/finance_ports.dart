@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import '../domain/finance_models.dart';
 
 abstract interface class FinanceReadPort {
+  Future<Uint8List> receiptPdf(String institution, String receipt);
   Future<FinanceRow> board(String institution);
   Future<FinanceRow> mine(String institution);
   Future<FinanceRow> detail(String institution, String student);
