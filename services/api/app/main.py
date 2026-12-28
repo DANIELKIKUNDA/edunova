@@ -95,8 +95,9 @@ app.add_middleware(
     allow_origins=origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-EduNova-Sandbox-Signature"],
-    expose_headers=["Idempotent-Replayed"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-EduNova-Sandbox-Signature",
+                   "Cache-Control", "Pragma", "If-None-Match"],
+    expose_headers=["Idempotent-Replayed", "ETag"],
 )
 
 

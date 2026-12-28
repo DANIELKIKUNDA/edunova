@@ -1,45 +1,108 @@
-import 'package:dio/dio.dart';
 import 'package:edunova/src/core/network/api_client.dart';
+import 'package:edunova/src/core/security/local_account_access.dart';
 import 'package:edunova/src/features/campus/infrastructure/campus_setup_gateway.dart';
 import 'package:edunova/src/features/campus/presentation/campus_setup_page.dart';
 import 'package:edunova/src/features/identity/application/identity_repository.dart';
-import 'package:edunova/src/features/identity/domain/auth_session.dart';
-import 'package:edunova/src/features/identity/infrastructure/secure_session_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Identity implements IdentityRepository {
-  @override Future<AuthSession?> currentSession() async => SecureSessionStore().read();
-  @override dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+class _UnusedIdentity implements IdentityRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() async {
-    FlutterSecureStorage.setMockInitialValues({});
-    await SecureSessionStore().save(AuthSession(accountId: 'owner', displayName: 'Responsable',
-      accessToken: 'test', refreshToken: 'refresh', expiresAt: DateTime.utc(2030)));
-  });
+/// The real secure-storage session queue is tested separately. Use a fake
+/// account guard and gateway here so no platform channels, Dio transformer,
+/// or timer-backed operations leak into the widget test's fake async zone.
+class _AccountAccess extends LocalAccountAccess {
+  _AccountAccess({this.revoked = false});
+  final bool revoked;
+  @override
+  int captureRevision() => 1;
+  @override
+  Future<void> assertUnchanged(int revision, {bool owned = false}) async {
+    if (revoked || revision != 1 || !owned) throw StateError('session changed');
+  }
+}
 
-  testWidgets('direct setup URL cannot open another institution or a student role', (tester) async {
-    final dio = Dio(BaseOptions(baseUrl: 'https://edunova.example'));
-    addTearDown(dio.close);
-    final seen = <String>[];
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      seen.add(options.path);
-      handler.resolve(Response<dynamic>(requestOptions: options, statusCode: 200, data: [
-        {'institution': {'id': 'mine', 'state': 'active', 'name': 'Mine'},
-          'membership': {'state': 'active', 'role': 'student'}},
-      ]));
-    }));
-    final gateway = CampusSetupGateway(api: ApiClient(dio: dio), identity: _Identity());
-    await tester.pumpWidget(ProviderScope(overrides: [campusSetupGatewayProvider.overrideWithValue(gateway)],
-      child: const MaterialApp(home: CampusSetupPage(institutionId: 'mine'))));
+class _Gateway extends CampusSetupGateway {
+  _Gateway(this.role) : super(api: ApiClient(), identity: _UnusedIdentity());
+  final String role;
+  final seen = <String>[];
+
+  @override
+  Future<List<CampusRow>> memberships() async {
+    seen.add('memberships');
+    return [
+      {'institution': {'id': 'mine', 'state': 'active', 'name': 'Mine'},
+        'membership': {'state': 'active', 'role': role}},
+    ];
+  }
+
+  @override
+  Future<List<CampusRow>> units(String iid) async {
+    seen.add('units:$iid');
+    return [];
+  }
+
+  @override
+  Future<List<CampusRow>> periods(String iid) async {
+    seen.add('periods:$iid');
+    return [];
+  }
+
+  @override
+  Future<List<CampusRow>> cohorts(String iid) async {
+    seen.add('cohorts:$iid');
+    return [];
+  }
+
+  @override
+  Future<List<CampusRow>> curricula(String iid) async {
+    seen.add('curricula:$iid');
+    return [];
+  }
+}
+
+Widget _page(_Gateway gateway, String iid, {bool revoked = false}) =>
+    ProviderScope(overrides: [
+      campusSetupGatewayProvider.overrideWithValue(gateway),
+      campusSetupAccountAccessProvider.overrideWithValue(_AccountAccess(revoked: revoked)),
+    ], child: MaterialApp(home: CampusSetupPage(institutionId: iid)));
+
+void main() {
+  testWidgets('direct setup URL denies a student even in their own institution', (tester) async {
+    final gateway = _Gateway('student');
+    await tester.pumpWidget(_page(gateway, 'mine'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Accès refusé'), findsOneWidget);
     expect(find.text('1. Structure académique'), findsNothing);
-    expect(seen, ['/v1/campus/me/institutions']);
+    expect(gateway.seen, ['memberships']);
+  });
+
+  testWidgets('owner cannot open the configuration of another tenant', (tester) async {
+    final gateway = _Gateway('owner');
+    await tester.pumpWidget(_page(gateway, 'other'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Accès refusé'), findsOneWidget);
+    expect(find.text('1. Structure académique'), findsNothing);
+    expect(gateway.seen, ['memberships']);
+  });
+
+  testWidgets('revoked session prevents any institutional request', (tester) async {
+    final gateway = _Gateway('owner');
+    await tester.pumpWidget(_page(gateway, 'mine', revoked: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Accès refusé'), findsOneWidget);
+    expect(gateway.seen, isEmpty);
+  });
+
+  testWidgets('active owner can read their own institutional structure', (tester) async {
+    final gateway = _Gateway('owner');
+    await tester.pumpWidget(_page(gateway, 'mine'));
+    await tester.pumpAndSettle();
+    expect(find.text('1. Structure académique'), findsOneWidget);
+    expect(gateway.seen, ['memberships', 'units:mine', 'periods:mine', 'cohorts:mine', 'curricula:mine']);
   });
 }

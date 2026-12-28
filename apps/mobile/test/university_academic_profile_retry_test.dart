@@ -26,6 +26,10 @@ class _Repository implements AcademicProfileRepository {
 
 void main() {
   testWidgets('profile save failure does not trap or erase the form', (tester) async {
+    // This test isolates save/retry behavior, not viewport scrolling.
+    // The form plus the inline retry message must fit without clipping.
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final repository = _Repository();
     final router = GoRouter(initialLocation: '/onboarding', routes: [
       GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingPage()),
@@ -44,6 +48,8 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     final submit = find.widgetWithText(FilledButton, 'Continuer');
     await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(submit.hitTestable(), findsOneWidget);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(repository.attempts, 1);
@@ -51,6 +57,8 @@ void main() {
     expect(find.text('Sciences'), findsOneWidget);
     expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
     await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(submit.hitTestable(), findsOneWidget);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('HOME'), findsOneWidget);

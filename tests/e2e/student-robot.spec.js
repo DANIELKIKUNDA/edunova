@@ -281,7 +281,9 @@ test('a returning account signs in on a new phone and configures a university in
   await page.goto('/#/campus', { waitUntil: 'domcontentloaded' });
   await enableSemantics(page);
   await tap(page, 'Créer un établissement');
-  await expect(page).toHaveURL(/#\/campus\/setup$/);
+  // GoRouter push is a native-style navigation; the hash can still point
+  // to Campus. Assert the destination screen, then its real API effects.
+  await expect(shown(page, 'Configuration Campus')).toBeVisible();
   await expect(shown(page, 'Nouveau Campus')).toBeVisible();
   await tap(page, 'Créer un établissement');
   const institutionName = 'Universite fictive robot ' + suffix;

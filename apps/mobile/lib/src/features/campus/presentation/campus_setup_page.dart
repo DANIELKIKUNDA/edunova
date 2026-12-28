@@ -6,6 +6,8 @@ import '../../../core/di/providers.dart';
 import '../../../core/security/local_account_access.dart';
 import '../infrastructure/campus_setup_gateway.dart';
 
+final campusSetupAccountAccessProvider = Provider<LocalAccountAccess>((ref) => LocalAccountAccess());
+
 final campusSetupGatewayProvider = Provider<CampusSetupGateway>((ref) =>
     CampusSetupGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
 
@@ -25,7 +27,7 @@ _Field _field(String key, String label, {List<CampusRow>? options, bool optional
     (key: key, label: label, options: options, optional: optional);
 
 class _CampusSetupPageState extends ConsumerState<CampusSetupPage> {
-  final _access = LocalAccountAccess();
+  late final LocalAccountAccess _access;
   late final int _revision;
   String? _iid;
   String? _error;
@@ -42,6 +44,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage> {
   void initState() {
     super.initState();
     _iid = widget.institutionId;
+    _access = ref.read(campusSetupAccountAccessProvider);
     _revision = _access.captureRevision();
     Future.microtask(_refresh);
   }
