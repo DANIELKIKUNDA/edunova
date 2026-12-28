@@ -43,6 +43,7 @@ enum CampusWorkspaceAction {
   academicRooms,
   courses,
   teachingManagement,
+  jury,
   pedagogicalDashboard,
   institutionalDashboard,
   campusServices,
@@ -120,7 +121,7 @@ class CampusWorkspacePolicy {
         CampusWorkspaceAction.memberDirectory,
       if (institutionalAdmin) ...[
         CampusWorkspaceAction.academicRooms,
-        CampusWorkspaceAction.studentRecords
+        CampusWorkspaceAction.studentRecords,
       ],
       if (structuralAdmin || role == CampusWorkspaceRole.teacher)
         CampusWorkspaceAction.admissionCommittees,
@@ -133,6 +134,13 @@ class CampusWorkspacePolicy {
           role == CampusWorkspaceRole.teacher ||
           role == CampusWorkspaceRole.student)
         CampusWorkspaceAction.teachingManagement,
+      if (const {
+        CampusWorkspaceRole.owner,
+        CampusWorkspaceRole.rector,
+        CampusWorkspaceRole.academicAdmin,
+        CampusWorkspaceRole.student,
+      }.contains(role))
+        CampusWorkspaceAction.jury,
       if (role == CampusWorkspaceRole.teacher)
         CampusWorkspaceAction.pedagogicalDashboard,
       if (structuralAdmin || role == CampusWorkspaceRole.auditor)

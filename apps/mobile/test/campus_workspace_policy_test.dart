@@ -48,17 +48,22 @@ void main() {
       final expected = {
         CampusWorkspaceRole.owner: {
           ...academicAdmin,
+          CampusWorkspaceAction.jury,
           CampusWorkspaceAction.renewLicense,
         },
         CampusWorkspaceRole.rector: {
           ...academicAdmin,
+          CampusWorkspaceAction.jury,
           CampusWorkspaceAction.renewLicense,
         },
         CampusWorkspaceRole.admin: {
           ...academicAdmin,
           CampusWorkspaceAction.renewLicense,
         },
-        CampusWorkspaceRole.academicAdmin: academicAdmin,
+        CampusWorkspaceRole.academicAdmin: {
+          ...academicAdmin,
+          CampusWorkspaceAction.jury,
+        },
         CampusWorkspaceRole.facultyAdmin: {
           ...common,
           CampusWorkspaceAction.teachingManagement,
@@ -77,9 +82,10 @@ void main() {
         },
         CampusWorkspaceRole.student: {
           ...common,
+          CampusWorkspaceAction.jury,
           CampusWorkspaceAction.courses,
           CampusWorkspaceAction.teachingManagement,
-          CampusWorkspaceAction.myStudentRecord
+          CampusWorkspaceAction.myStudentRecord,
         },
         CampusWorkspaceRole.auditor: {
           ...common,
