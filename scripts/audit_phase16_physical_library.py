@@ -17,7 +17,9 @@ checks = {
     'Flutter borrow operations': ('apps/mobile/lib/src/features/campus_services/infrastructure/campus_services_gateway.dart', 'borrowPhysicalCopy(String iid'),
     'Flutter return operations': ('apps/mobile/lib/src/features/campus_services/infrastructure/campus_services_gateway.dart', 'returnPhysicalLoan(String iid'),
     'Flutter navigation route': ('apps/mobile/lib/src/app/router.dart', '/campus/physical-library/:institutionId'),
-    'Campus route entry': ('apps/mobile/lib/src/features/campus/presentation/campus_page.dart', "label: const Text('Bibliothèque physique')"),
+    'Campus route entry': ('apps/mobile/lib/src/features/campus/presentation/campus_workspace_page.dart', "'Bibliothèque physique'"),
+    'Campus route action policy': ('apps/mobile/lib/src/features/campus/domain/campus_workspace.dart', 'CampusWorkspaceAction.physicalLibrary'),
+    'Campus action targets real library route': ('apps/mobile/lib/src/features/campus/presentation/campus_workspace_page.dart', "'physical-library'"),
     'Flutter gateway tests written': ('apps/mobile/test/campus_services_gateway_test.dart', "test('Bibliothèque physique"),
 }
 failed = []

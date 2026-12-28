@@ -76,20 +76,13 @@ class _CampusInvitationActionState extends ConsumerState<CampusInvitationAction>
   );
 }
 
-class CampusInviteMemberAction extends ConsumerWidget {
-  const CampusInviteMemberAction({super.key, required this.institutionId, this.unitId});
-  final String institutionId;
-  final String? unitId;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => OutlinedButton.icon(
-    icon: const Icon(Icons.person_add_alt_1_outlined),
-    label: const Text('Inviter un membre'),
-    onPressed: () => showDialog<void>(
-      context: context,
-      builder: (_) => _InviteDialog(institutionId: institutionId, unitId: unitId),
-    ),
-  );
-}
+Future<void> showCampusInviteDialog(BuildContext context, {
+  required String institutionId,
+  String? unitId,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _InviteDialog(institutionId: institutionId, unitId: unitId),
+);
 
 class _InviteDialog extends ConsumerStatefulWidget {
   const _InviteDialog({required this.institutionId, this.unitId});

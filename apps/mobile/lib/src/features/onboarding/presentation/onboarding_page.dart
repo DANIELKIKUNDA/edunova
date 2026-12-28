@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../academic_profile/domain/academic_profile.dart';
+import 'campus_launch_providers.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
@@ -22,6 +23,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final _semester = TextEditingController();
   final _institution = TextEditingController();
   bool _saving = false;
+  bool _openingCampus = false;
   String? _error;
   String? _existingProfileId;
 
@@ -78,7 +80,31 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 Text('Configure ton parcours', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
                 const SizedBox(height: 8),
                 Text('EduNova utilisera ton parcours pour organiser tes cours et tes priorités. Ton université reste facultative.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
-                const SizedBox(height: EduNovaSpace.xl),
+                const SizedBox(height: 16),
+                Card(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('Espace universitaire', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        const Text(
+                          'Vous souhaitez rejoindre ou administrer un établissement ? '
+                          'Aucun parcours personnel n’est obligatoire.',
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _saving || _openingCampus ? null : _openCampus,
+                          icon: const Icon(Icons.account_balance_outlined),
+                          label: const Text('Accéder à mon université'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: EduNovaSpace.lg),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -108,7 +134,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: _saving ? null : _save,
+                              onPressed: _saving || _openingCampus ? null : _save,
                               icon: _saving ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.arrow_forward_rounded),
                               label: const Text('Continuer'),
                             ),
@@ -134,8 +160,19 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     );
   }
 
+  Future<void> _openCampus() async {
+    if (_openingCampus || _saving) return;
+    setState(() => _openingCampus = true);
+    final authenticated = await ref.read(campusLaunchPreferenceProvider).chooseCampus();
+    if (!mounted) return;
+    ref.invalidate(prefersCampusLaunchProvider);
+    // No academic profile is saved. The regular protected route and Campus
+    // server queries still enforce authentication and membership.
+    context.go(authenticated ? '/campus' : '/login');
+  }
+
   Future<void> _save() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving || _openingCampus || !_formKey.currentState!.validate()) return;
     setState(() { _saving = true; _error = null; });
     final profile = AcademicProfile(
       id: _existingProfileId ?? const Uuid().v4(),

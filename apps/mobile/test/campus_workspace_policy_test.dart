@@ -1,0 +1,143 @@
+import 'package:edunova/src/features/campus/application/load_campus_workspace.dart';
+import 'package:edunova/src/features/campus/domain/campus_workspace.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+CampusWorkspace _context(CampusWorkspaceRole role, {String? unitId}) =>
+    CampusWorkspace(
+      institutionId: 'i1',
+      institutionName: 'Institut',
+      accountId: 'a1',
+      role: role,
+      unitId: unitId,
+      verifiedAt: DateTime(2026, 12, 28),
+    );
+
+class _Reader implements CampusWorkspaceReadPort {
+  _Reader(this.answer);
+  final CampusWorkspace answer;
+  int calls = 0;
+  @override
+  Future<CampusWorkspace> load(String institutionId) async {
+    calls++;
+    return answer;
+  }
+}
+
+void main() {
+  const common = {
+    CampusWorkspaceAction.campusServices,
+    CampusWorkspaceAction.physicalLibrary,
+    CampusWorkspaceAction.events,
+    CampusWorkspaceAction.alumni,
+  };
+  const academicAdmin = {
+    ...common,
+    CampusWorkspaceAction.organization,
+    CampusWorkspaceAction.inviteMember,
+    CampusWorkspaceAction.academicRooms,
+    CampusWorkspaceAction.institutionalDashboard,
+  };
+
+  test(
+    'all eight server roles offer only implemented role-appropriate actions',
+    () {
+      final expected = {
+        CampusWorkspaceRole.owner: {
+          ...academicAdmin,
+          CampusWorkspaceAction.renewLicense,
+        },
+        CampusWorkspaceRole.rector: {
+          ...academicAdmin,
+          CampusWorkspaceAction.renewLicense,
+        },
+        CampusWorkspaceRole.admin: {
+          ...academicAdmin,
+          CampusWorkspaceAction.renewLicense,
+        },
+        CampusWorkspaceRole.academicAdmin: academicAdmin,
+        CampusWorkspaceRole.facultyAdmin: {
+          ...common,
+          CampusWorkspaceAction.organization,
+          CampusWorkspaceAction.inviteMember,
+          CampusWorkspaceAction.institutionalDashboard,
+        },
+        CampusWorkspaceRole.teacher: {
+          ...common,
+          CampusWorkspaceAction.courses,
+          CampusWorkspaceAction.pedagogicalDashboard,
+        },
+        CampusWorkspaceRole.student: {...common, CampusWorkspaceAction.courses},
+        CampusWorkspaceRole.auditor: {
+          ...common,
+          CampusWorkspaceAction.memberDirectory,
+          CampusWorkspaceAction.institutionalDashboard,
+        },
+      };
+      expect(expected.keys.toSet(), CampusWorkspaceRole.values.toSet());
+      for (final role in CampusWorkspaceRole.values) {
+        final actions = CampusWorkspacePolicy.actions(
+          _context(
+            role,
+            unitId: role == CampusWorkspaceRole.facultyAdmin ? 'f1' : null,
+          ),
+        );
+        expect(actions, unorderedEquals(expected[role]!), reason: role.name);
+        expect(actions.length, actions.toSet().length);
+        expect(CampusWorkspaceRole.fromWire(role.wireValue), role);
+      }
+      expect(CampusWorkspaceRole.fromWire('platform_admin'), isNull);
+    },
+  );
+
+  test('faculty administrator without a unit fails closed', () async {
+    final reader = _Reader(_context(CampusWorkspaceRole.facultyAdmin));
+    expect(CampusWorkspacePolicy.actions(reader.answer), isEmpty);
+    await expectLater(
+      LoadCampusWorkspace(reader)('i1'),
+      throwsA(
+        isA<CampusWorkspaceException>().having(
+          (error) => error.failure,
+          'failure',
+          CampusWorkspaceFailure.forbidden,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'query rejects malformed or mismatched tenant before granting access',
+    () async {
+      final reader = _Reader(_context(CampusWorkspaceRole.owner));
+      await expectLater(
+        LoadCampusWorkspace(reader)('../other'),
+        throwsA(isA<CampusWorkspaceException>()),
+      );
+      expect(reader.calls, 0);
+      await expectLater(
+        LoadCampusWorkspace(reader)('other'),
+        throwsA(isA<CampusWorkspaceException>()),
+      );
+      expect(reader.calls, 1);
+    },
+  );
+
+  test('role or scope change cannot preserve previous authorization', () {
+    final before = _context(CampusWorkspaceRole.facultyAdmin, unitId: 'f1');
+    expect(
+      before.sameAuthorization(
+        _context(CampusWorkspaceRole.facultyAdmin, unitId: 'f1'),
+      ),
+      isTrue,
+    );
+    expect(
+      before.sameAuthorization(
+        _context(CampusWorkspaceRole.facultyAdmin, unitId: 'f2'),
+      ),
+      isFalse,
+    );
+    expect(
+      before.sameAuthorization(_context(CampusWorkspaceRole.student)),
+      isFalse,
+    );
+  });
+}

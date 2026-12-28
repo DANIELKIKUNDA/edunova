@@ -57,15 +57,30 @@ class SqlAlchemyCampusRepository:
   with self.sf() as s:r=s.get(UnitRow,id);return self._u(r) if r and r.institution_id==i else None
  def unit_by_code(self,i,code):
   with self.sf() as s:r=s.scalar(select(UnitRow).where(UnitRow.institution_id==i,UnitRow.code==code.strip().upper()));return self._u(r) if r else None
- def save_unit(self,x):
+ def save_unit(self,x,expected_version=None):
+  if expected_version is not None:
+   with self.sf() as s:
+    result=s.execute(update(UnitRow).where(UnitRow.id==x.id,UnitRow.institution_id==x.institution_id,UnitRow.row_version==expected_version).values(name=x.name,row_version=x.row_version,updated_at=x.updated_at))
+    if result.rowcount!=1:s.rollback();raise ValueError('campus_concurrent_modification')
+    s.commit();return
   with self.sf() as s:s.add(UnitRow(id=x.id,institution_id=x.institution_id,kind=x.kind.value,name=x.name,code=x.code,parent_id=x.parent_id,active=x.active,row_version=x.row_version,created_at=x.created_at,updated_at=x.updated_at));s.commit()
  def period(self,i,id):
   with self.sf() as s:r=s.get(PeriodRow,id);return self._p(r) if r and r.institution_id==i else None
- def save_period(self,x):
+ def save_period(self,x,expected_version=None):
+  if expected_version is not None:
+   with self.sf() as s:
+    result=s.execute(update(PeriodRow).where(PeriodRow.id==x.id,PeriodRow.institution_id==x.institution_id,PeriodRow.row_version==expected_version).values(name=x.name,row_version=x.row_version))
+    if result.rowcount!=1:s.rollback();raise ValueError('campus_concurrent_modification')
+    s.commit();return
   with self.sf() as s:s.add(PeriodRow(id=x.id,institution_id=x.institution_id,kind=x.kind.value,name=x.name,starts_on=x.starts_on,ends_on=x.ends_on,parent_id=x.parent_id,active=x.active,row_version=x.row_version,created_at=x.created_at));s.commit()
  def cohort(self,i,id):
   with self.sf() as s:r=s.get(CohortRow,id);return self._c(r) if r and r.institution_id==i else None
- def save_cohort(self,x):
+ def save_cohort(self,x,expected_version=None):
+  if expected_version is not None:
+   with self.sf() as s:
+    result=s.execute(update(CohortRow).where(CohortRow.id==x.id,CohortRow.institution_id==x.institution_id,CohortRow.row_version==expected_version).values(name=x.name,row_version=x.row_version,updated_at=x.updated_at))
+    if result.rowcount!=1:s.rollback();raise ValueError('campus_concurrent_modification')
+    s.commit();return
   with self.sf() as s:s.add(CohortRow(id=x.id,institution_id=x.institution_id,program_unit_id=x.program_unit_id,academic_period_id=x.academic_period_id,name=x.name,level=x.level,active=x.active,row_version=x.row_version,created_at=x.created_at,updated_at=x.updated_at));s.commit()
  def enrollment(self,c,a):
   with self.sf() as s:

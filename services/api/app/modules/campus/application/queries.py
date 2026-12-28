@@ -44,8 +44,14 @@ class CampusQueries:
         self.membership(actor_id,institution_id,READ_ROLES);return self.repo.overview(institution_id)
     def my_institutions(self,actor_id):return self.repo.institutions_for_account(actor_id)
     def units_of(self,actor_id,institution_id):
-        self.membership(actor_id,institution_id); return self.repo.list_units(institution_id)
+        actor=self.membership(actor_id,institution_id); rows=self.repo.list_units(institution_id)
+        if not is_limited_to_own_units(actor.role):return rows
+        allowed=self._descendant_unit_ids(institution_id,actor.unit_id) if actor.unit_id else set()
+        return tuple(row for row in rows if row.id in allowed)
     def periods_of(self,actor_id,institution_id):
         self.membership(actor_id,institution_id); return self.repo.list_periods(institution_id)
     def cohorts_of(self,actor_id,institution_id):
-        self.membership(actor_id,institution_id); return self.repo.list_cohorts(institution_id)
+        actor=self.membership(actor_id,institution_id); rows=self.repo.list_cohorts(institution_id)
+        if not is_limited_to_own_units(actor.role):return rows
+        allowed=self._descendant_unit_ids(institution_id,actor.unit_id) if actor.unit_id else set()
+        return tuple(row for row in rows if row.program_unit_id in allowed)

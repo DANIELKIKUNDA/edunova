@@ -42,6 +42,9 @@ abstract final class EduNovaTheme {
   static ThemeData _build(ColorScheme scheme, Color scaffold) {
     final base = ThemeData(
       useMaterial3: true,
+      // This family is packaged with the app, including its license.
+      // The main French UI cannot depend on a remote font request.
+      fontFamily: 'Roboto',
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffold,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {

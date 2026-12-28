@@ -1,5 +1,5 @@
 from fastapi import APIRouter,Depends,HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel,ConfigDict,Field
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from app.runtime import runtime
@@ -8,6 +8,9 @@ class CurriculumIn(BaseModel):
  program_unit_id:str;effective_academic_year_id:str;code:str;title:str;version:int=1;source_catalog_id:str|None=None
 class CourseIn(BaseModel):
  semester:int;ue_code:str;code:str;title:str;credits:float|None=None;total_hours:int|None=None;cycle:str|None=None;level:str|None=None
+class CoursePatch(CourseIn):
+ model_config=ConfigDict(extra='forbid')
+ expected_version:int=Field(ge=1)
 class PrereqIn(BaseModel):course_id:str;required_course_id:str;minimum_status:str='passed'
 def wrap(fn):
  try:return fn()
@@ -22,6 +25,15 @@ def list_curricula(iid:str,program_unit_id:str|None=None,auth:AuthContext=Depend
 @router.post('/institutions/{iid}/curricula/{cid}/courses')
 def add_course(iid:str,cid:str,req:CourseIn,auth:AuthContext=Depends(current_auth)):
  z=wrap(lambda:runtime.academic_catalog_commands.add_course(auth.account_id,iid,cid,**req.model_dump()));return {'id':z.id,'semester':z.semester,'ue_code':z.ue_code,'code':z.code,'title':z.title,'credits':z.credits,'total_hours':z.total_hours,'cycle':z.cycle,'level':z.level}
+@router.patch('/institutions/{iid}/curricula/{cid}/courses/{course_id}')
+def revise_course(iid:str,cid:str,course_id:str,req:CoursePatch,auth:AuthContext=Depends(current_auth)):
+ z=wrap(lambda:runtime.academic_catalog_commands.revise_course(auth.account_id,iid,cid,course_id,**req.model_dump()));return {'id':z.id,'semester':z.semester,'ue_code':z.ue_code,'code':z.code,'title':z.title,'credits':z.credits,'total_hours':z.total_hours,'cycle':z.cycle,'level':z.level}
+@router.delete('/institutions/{iid}/curricula/{cid}/courses/{course_id}')
+def remove_course(iid:str,cid:str,course_id:str,expected_version:int,auth:AuthContext=Depends(current_auth)):
+ wrap(lambda:runtime.academic_catalog_commands.remove_course(auth.account_id,iid,cid,course_id,expected_version=expected_version));return {'removed':True}
+@router.delete('/institutions/{iid}/curricula/{cid}/prerequisites/{course_id}/{required_course_id}')
+def remove_prerequisite(iid:str,cid:str,course_id:str,required_course_id:str,expected_version:int,auth:AuthContext=Depends(current_auth)):
+ wrap(lambda:runtime.academic_catalog_commands.remove_prerequisite(auth.account_id,iid,cid,course_id,required_course_id,expected_version=expected_version));return {'removed':True}
 @router.post('/institutions/{iid}/curricula/{cid}/imports/medicine')
 def med(iid:str,cid:str,auth:AuthContext=Depends(current_auth)):return {'imported':len(wrap(lambda:runtime.academic_catalog_commands.import_medicine(auth.account_id,iid,cid)))}
 @router.post('/institutions/{iid}/curricula/{cid}/prerequisites')

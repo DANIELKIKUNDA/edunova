@@ -38,6 +38,11 @@ class CampusIntelligenceGateway {
   Future<List<Map<String, dynamic>>> institutions() async =>
       _maps(await _get('/v1/campus/me/institutions'));
 
+  /// Authoritative read-side membership directory; the server scopes rows
+  /// to the active member and institution. Never persisted client-side.
+  Future<List<Map<String, dynamic>>> members(String iid) async =>
+      _maps(await _get('/v1/campus/institutions/${_id(iid)}/members'));
+
   /// The server binds invitation acceptance to the authenticated account.
   Future<Map<String, dynamic>> acceptInvitation(String iid) =>
       _post('/v1/campus/institutions/${_id(iid)}/members/accept');

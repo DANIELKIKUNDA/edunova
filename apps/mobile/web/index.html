@@ -53,6 +53,19 @@
   </div>
   <script>
     window.addEventListener('flutter-first-frame', function () { document.getElementById('opening').remove(); });
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      // Do not block the first online frame while downloading the shell.
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register(new URL('sw.js', document.baseURI), {
+          scope: new URL('./', document.baseURI).pathname,
+          updateViaCache: 'none'
+        }).catch(function () {
+          // The online application still works; offline availability has not
+          // been established. No network response is cached on this path.
+          console.warn('EduNova offline shell installation unavailable.');
+        });
+      });
+    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

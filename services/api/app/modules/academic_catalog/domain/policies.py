@@ -5,6 +5,11 @@ MINIMUM_STATUSES = {'passed', 'validated', 'completed'}
 CURRICULUM_EDITOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 
+def is_faculty_scoped(role) -> bool:
+    # The published language of Campus is consumed as a stable role value.
+    return role == 'faculty_admin'
+
+
 def ensure_clone_source(source):
     if not source or source.state not in {CurriculumState.PUBLISHED, CurriculumState.RETIRED}:
         raise ValueError('academic_catalog_clone_source_required')
@@ -23,6 +28,8 @@ def ensure_prerequisite_keeps_graph_acyclic(course_ids, prerequisites, course_id
         raise ValueError('academic_catalog_self_prerequisite')
     graph = {x: set() for x in course_ids}
     for p in prerequisites:
+        if p.course_id == course_id and p.required_course_id == required_course_id:
+            raise ValueError('academic_catalog_prerequisite_exists')
         graph[p.course_id].add(p.required_course_id)
     graph[course_id].add(required_course_id)
 

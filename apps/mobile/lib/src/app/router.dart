@@ -40,6 +40,8 @@ import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
 import '../features/campus/presentation/campus_setup_page.dart';
+import '../features/campus/presentation/campus_workspace_page.dart';
+import '../features/campus/presentation/campus_directory_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
 import '../features/campus_tp/presentation/campus_courses_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
@@ -87,6 +89,12 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+    GoRoute(path: '/campus/workspace/:institutionId', builder: (_, state) =>
+      CampusWorkspacePage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/members/:institutionId', builder: (_, state) =>
+      CampusDirectoryPage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/setup', builder: (_, __) => const CampusSetupPage()),
     GoRoute(path: '/campus/setup/:institutionId', builder: (_, state) =>
       CampusSetupPage(key: ValueKey(state.pathParameters['institutionId']),

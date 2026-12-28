@@ -25,6 +25,8 @@ class DeviceSession {
   final String id;
   final String? deviceName;
   final DateTime createdAt;
-  final DateTime expiresAt;
+  /// The refresh session may deliberately have no expiry date. Its active
+  /// status is authoritative on the server, not inferred from this timestamp.
+  final DateTime? expiresAt;
   final bool active;
 }

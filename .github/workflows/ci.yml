@@ -57,7 +57,9 @@ jobs:
         run: flutter test --no-pub
       - name: Flutter web build (compilation only, not device certification)
         working-directory: apps/mobile
-        run: flutter build web --release --no-pub
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn
+          python3 tool/finalize_offline_shell.py
 
   admin-flutter:
     name: Flutter administration analysis and tests

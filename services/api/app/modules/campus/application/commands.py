@@ -37,6 +37,44 @@ class CampusCommands:
         AcademicUnit.ensure_code_free(self.repo.unit_by_code(institution_id,code))
         now=self.now();x=AcademicUnit(uuid4().hex,institution_id,kind,name.strip(),code.strip().upper(),parent_id,True,1,now,now);self.repo.save_unit(x);self._audit(actor_id,'campus.unit.created','campus_unit',x.id,{'institution_id':institution_id,'kind':kind.value});return x
     @transactional
+    def rename_unit(self, actor_id, institution_id, unit_id, *, name, expected_version):
+        actor = self.queries.membership(actor_id, institution_id, STRUCTURE_ROLES)
+        self.queries.ensure_writable(institution_id)
+        self.queries.assert_scope(actor, institution_id, unit_id)
+        unit = self.repo.unit(institution_id, unit_id)
+        if not unit:
+            raise ValueError('campus_unit_not_found')
+        changed = unit.rename(name, expected_version, self.now())
+        self.repo.save_unit(changed, expected_version)
+        self._audit(actor_id, 'campus.unit.renamed', 'campus_unit', unit_id)
+        return changed
+
+    @transactional
+    def rename_period(self, actor_id, institution_id, period_id, *, name, expected_version):
+        self.queries.membership(actor_id, institution_id, WRITE_ROLES)
+        self.queries.ensure_writable(institution_id)
+        period = self.repo.period(institution_id, period_id)
+        if not period:
+            raise ValueError('campus_period_not_found')
+        changed = period.rename(name, expected_version)
+        self.repo.save_period(changed, expected_version)
+        self._audit(actor_id, 'campus.period.renamed', 'campus_period', period_id)
+        return changed
+
+    @transactional
+    def rename_cohort(self, actor_id, institution_id, cohort_id, *, name, expected_version):
+        actor = self.queries.membership(actor_id, institution_id, STRUCTURE_ROLES)
+        self.queries.ensure_writable(institution_id)
+        cohort = self.repo.cohort(institution_id, cohort_id)
+        if not cohort:
+            raise ValueError('campus_cohort_not_found')
+        self.queries.assert_scope(actor, institution_id, cohort.program_unit_id)
+        changed = cohort.rename(name, expected_version, self.now())
+        self.repo.save_cohort(changed, expected_version)
+        self._audit(actor_id, 'campus.cohort.renamed', 'campus_cohort', cohort_id)
+        return changed
+
+    @transactional
     def add_period(self,actor_id,institution_id,*,kind,name,starts_on,ends_on,parent_id=None):
         actor=self.queries.membership(actor_id,institution_id,WRITE_ROLES);self.queries.ensure_writable(institution_id)
         AcademicPeriod.ensure_name(name)

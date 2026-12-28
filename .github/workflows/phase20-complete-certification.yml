@@ -91,7 +91,8 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-pub --no-fatal-infos
-          flutter build web --release --no-wasm-dry-run
+          flutter build web --release --no-wasm-dry-run --no-web-resources-cdn
+          python3 tool/finalize_offline_shell.py
       - name: Install browser test runtime
         run: |
           npm init -y

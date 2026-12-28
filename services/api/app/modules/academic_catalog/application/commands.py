@@ -38,6 +38,43 @@ class AcademicCatalogViewCommands:
   self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
   self.repo.add_courses([course]);self._audit(a,'academic.curriculum.course_added',cid,{'course_id':course.id});return course
  @transactional
+ def revise_course(self,a,i,cid,course_id,*,expected_version,**fields):
+  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  if not x:raise ValueError('academic_catalog_not_found')
+  x.ensure_current(expected_version);x.ensure_draft()
+  courses={c.id:c for c in self.repo.courses(cid)}
+  if course_id not in courses:raise ValueError('academic_catalog_course_not_found')
+  course=courses[course_id].revise(existing=courses.values(),**fields)
+  self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
+  self.repo.update_course(course)
+  self._audit(a,'academic.curriculum.course_revised',cid,{'course_id':course_id})
+  return course
+
+ @transactional
+ def remove_course(self,a,i,cid,course_id,*,expected_version):
+  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  if not x:raise ValueError('academic_catalog_not_found')
+  x.ensure_current(expected_version);x.ensure_draft()
+  courses={c.id:c for c in self.repo.courses(cid)}
+  if course_id not in courses:raise ValueError('academic_catalog_course_not_found')
+  courses[course_id].ensure_removable(self.repo.prerequisites(cid))
+  self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
+  self.repo.remove_course(cid,course_id)
+  self._audit(a,'academic.curriculum.course_removed',cid,{'course_id':course_id})
+
+ @transactional
+ def remove_prerequisite(self,a,i,cid,course_id,required_course_id,*,expected_version):
+  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  if not x:raise ValueError('academic_catalog_not_found')
+  x.ensure_current(expected_version);x.ensure_draft()
+  if not any(p.course_id==course_id and p.required_course_id==required_course_id
+      for p in self.repo.prerequisites(cid)):
+   raise ValueError('academic_catalog_prerequisite_not_found')
+  self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
+  self.repo.remove_prerequisite(cid,course_id,required_course_id)
+  self._audit(a,'academic.prerequisite.removed',cid,{'course_id':course_id,'required_course_id':required_course_id})
+
+ @transactional
  def import_medicine(self,a,i,cid):
   self._auth(a,i);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
@@ -66,7 +103,10 @@ class AcademicCatalogViewCommands:
   courses={c.id:c for c in self.repo.courses(cid)}
   if course_id not in courses or required_course_id not in courses:raise ValueError('academic_catalog_course_not_found')
   ensure_prerequisite_keeps_graph_acyclic(courses,self.repo.prerequisites(cid),course_id,required_course_id)
-  p=Prerequisite(uuid4().hex,cid,course_id,required_course_id,minimum_status);self.repo.add_prerequisite(p);self._audit(a,'academic.prerequisite.added',cid,{'course_id':course_id,'required_course_id':required_course_id});return p
+  p=Prerequisite(uuid4().hex,cid,course_id,required_course_id,minimum_status)
+  # Publication and content changes compete for the same aggregate revision.
+  self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
+  self.repo.add_prerequisite(p);self._audit(a,'academic.prerequisite.added',cid,{'course_id':course_id,'required_course_id':required_course_id});return p
  @transactional
  def publish(self,a,i,cid,expected_version):
   self._auth(a,i);x=self.repo.curriculum(i,cid)

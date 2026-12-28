@@ -78,8 +78,9 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter build web --release --no-wasm-dry-run \
+          flutter build web --release --no-wasm-dry-run --no-web-resources-cdn \
             --dart-define=EDUNOVA_API_BASE_URL=http://127.0.0.1:8000
+          python3 tool/finalize_offline_shell.py
       - name: Install Playwright
         run: |
           npm init -y
