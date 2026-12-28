@@ -64,6 +64,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
   List<FinanceRow> units = [], periods = [], operations = [];
   String? selectedStudent, selectedSchedule, message;
   int epoch = 0, section = 0;
+  BuildContext? receiptDialogContext;
   bool busy = true;
   String search = '';
   String get iid => widget.institutionId;
@@ -98,6 +99,9 @@ class _FinancePageState extends ConsumerState<FinancePage>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       epoch++;
+      final preview = receiptDialogContext;
+      if (preview != null && preview.mounted) Navigator.of(preview).pop();
+      receiptDialogContext = null;
       setState(() {
         workspace = null;
         board = null;
@@ -646,53 +650,58 @@ class _FinancePageState extends ConsumerState<FinancePage>
       final name = '${receipt['reference']}.pdf';
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(name),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(dialogContext),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'Télécharger le PDF',
-                  icon: const Icon(Icons.download),
-                  onPressed: () async {
-                    if (!mounted || generation != epoch || !current) return;
-                    try {
-                      final authorization = await ref.read(
-                        campusWorkspaceQueryProvider,
-                      )(iid);
-                      if (!mounted ||
-                          generation != epoch ||
-                          !current ||
-                          !w.sameAuthorization(authorization))
-                        return;
-                      final confirmed = await read.receiptPdf(
-                        iid,
-                        receipt['id'] as String,
-                      );
-                      if (!mounted || generation != epoch || !current) return;
-                      await FilePicker.platform.saveFile(
-                        fileName: name,
-                        type: FileType.custom,
-                        allowedExtensions: ['pdf'],
-                        bytes: confirmed,
-                      );
-                    } catch (e) {
-                      if (dialogContext.mounted)
-                        ScaffoldMessenger.of(dialogContext)
-                            .showSnackBar(SnackBar(content: Text(error(e))));
-                    }
-                  },
+        builder: (dialogContext) {
+          receiptDialogContext = dialogContext;
+          return Dialog.fullscreen(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(name),
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Fermer',
+                  onPressed: () => Navigator.pop(dialogContext),
                 ),
-              ],
+                actions: [
+                  IconButton(
+                    tooltip: 'Télécharger le PDF',
+                    icon: const Icon(Icons.download),
+                    onPressed: () async {
+                      if (!mounted || generation != epoch || !current) return;
+                      try {
+                        final authorization = await ref.read(
+                          campusWorkspaceQueryProvider,
+                        )(iid);
+                        if (!mounted ||
+                            generation != epoch ||
+                            !current ||
+                            !w.sameAuthorization(authorization))
+                          return;
+                        final confirmed = await read.receiptPdf(
+                          iid,
+                          receipt['id'] as String,
+                        );
+                        if (!mounted || generation != epoch || !current) return;
+                        await FilePicker.platform.saveFile(
+                          fileName: name,
+                          type: FileType.custom,
+                          allowedExtensions: ['pdf'],
+                          bytes: confirmed,
+                        );
+                      } catch (e) {
+                        if (dialogContext.mounted)
+                          ScaffoldMessenger.of(dialogContext)
+                              .showSnackBar(SnackBar(content: Text(error(e))));
+                      }
+                    },
+                  ),
+                ],
+              ),
+              body: PdfViewer.data(bytes, sourceName: name),
             ),
-            body: PdfViewer.data(bytes, sourceName: name),
-          ),
-        ),
+          );
+        },
       );
+      receiptDialogContext = null;
     } catch (e) {
       if (mounted && generation == epoch) setState(() => message = error(e));
     }

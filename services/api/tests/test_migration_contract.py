@@ -166,6 +166,9 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0102_shared_paper_promotion_key_v0_57_14.sql",
         "0103_library_study_packs_v0_57_15.sql",
         "0104_admission_submission_versions.sql",
+        "0105_campus_finance_roles.sql",
+        "0106_finance_single_open_drawer.sql",
+        "0107_finance_payment_plan_currency.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

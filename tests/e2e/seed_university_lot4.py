@@ -58,5 +58,5 @@ finance.publish(a,i.id,schedule.id)
 finance.assess(a,i.id,schedule.id,record.id,reg.id)
 intent=runtime.payment_gateway_commands.initiate(st,i.id,record.id,10000,"CDF","sandbox","+243810000000","lot4-"+key)
 other=c.create_institution(a,name="Autre institut fictif",slug=f"lot4-other-{key}")
-out={"owner":owner,"cashier":cashier,"student":student,"officer":officer,"institution":{"id":i.id,"name":i.name},"other":other.id,"student_record":record.id,"matricule":record.matricule,"intent":intent.id}
+out={"owner":owner,"cashier":cashier,"student":student,"officer":officer,"institution":{"id":i.id,"name":i.name},"other":other.id,"student_record":record.id,"matricule":record.matricule,"intent":intent.id,"academic_year":y.id,"registration":reg.id}
 with open(sys.argv[1],"w",encoding="utf-8") as target:json.dump(out,target)

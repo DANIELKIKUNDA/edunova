@@ -202,6 +202,17 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   const own=await api(request,'GET',base+'/my-finance',fixture.student.auth);
   expect(own.balances_by_currency.CDF).toBe(175000);
   await shot(studentPage,'04-student-own-mobile-receipt');
+  const pdfWait=studentPage.waitForResponse(r=>new URL(r.url()).pathname===base+'/receipts/'+receipt.id+'/pdf');
+  await tap(studentPage,'Ouvrir le reçu PDF');
+  const pdf=await pdfWait;
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()['cache-control']).toBe('no-store');
+  expect((await pdf.body()).subarray(0,5).toString()).toBe('%PDF-');
+  await see(studentPage,receipt.reference+'.pdf');
+  await shot(studentPage,'04b-official-pdf');
+  await tap(studentPage,'Fermer',false).catch(async()=>{await studentPage.keyboard.press('Escape');});
+  await goto(studentPage, route, true);
+  await see(studentPage,receipt.reference);
   await api(request,'GET',base+'/board',fixture.student.auth,undefined,403);
   await studentCtx.setOffline(true);
   await tap(studentPage,'Actualiser les finances');
@@ -213,14 +224,38 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   await login(officer,fixture.officer);
   await goto(officer,route);
   await see(officer,'Pilotage financier');
+  await tap(officer,'Barèmes');
+  const schedule=await uiForm(officer,'Nouveau barème',[
+    ['Intitulé','Barème robot complémentaire'],['Programme','Informatique fictive',true],
+    ['Année académique','Année de recette',true],['Devise','Franc congolais (CDF)',true]
+  ],'POST',base+'/schedules','Confirmer en ligne');
+  await see(officer,'Barème robot complémentaire');
+  await shown(officer,'Barème robot complémentaire',true).click();
+  await uiForm(officer,'Ajouter un frais',[['Code','ROB'],['Libellé','Frais robot'],['Montant','500'],['Échéance AAAA-MM-JJ','2027-02-01']], 'POST',base+'/schedules/'+schedule.id+'/items','Confirmer en ligne');
+  await uiForm(officer,'Publier le barème',[], 'POST',base+'/schedules/'+schedule.id+'/publish','Confirmer en ligne');
+  await see(officer,'Frais robot');
+  await shot(officer,'05a-published-fee-schedule');
+  await tap(officer,'Recouvrement');
+  await see(officer,'FICTIF Élève');
+  await shown(officer,'FICTIF Élève').click();
+  await uiForm(officer,'Affecter un barème', [['Barème publié','Barème robot complémentaire',true],['Inscription',fixture.academic_year,true]],'POST',base+'/schedules/'+schedule.id+'/assess','Confirmer en ligne');
+  const plan=await uiForm(officer,'Créer un échéancier',[
+    ['Inscription',fixture.academic_year,true],['Intitulé','Échéancier robot'],['Motif','Accord fictif'],
+    ['Montant 1','1250'],['Échéance 1 AAAA-MM-JJ','2027-02-01'],['Montant 2','1000'],['Échéance 2 AAAA-MM-JJ','2027-03-01']
+  ], 'POST',base+'/payment-plans','Confirmer en ligne');
+  expect(plan.plan.currency).toBe('CDF');
+  expect(plan.lines.map(x=>x.amount_minor)).toEqual([125000,100000]);
+  await see(officer,'Échéancier robot');
+  await shot(officer,'05b-payment-plan');
   await tap(officer,'Mobile Money');
   await see(officer,'Rapprochement Mobile Money');
   await uiForm(officer,'Rapprocher',[['Statut observé','Confirmé par fournisseur',true],['Justification','Observation fictive sans règlement']], 'POST','/v1/payments/institutions/'+fixture.institution.id+'/intents/'+fixture.intent+'/reconcile','Confirmer en ligne');
   await see(officer,'Écart à examiner');
   await shot(officer,'05-finance-reconciliation');
   const final=await api(request,'GET',base+'/students/'+fixture.student_record+'/finance-detail',fixture.officer.auth);
-  expect(final.balances_by_currency.CDF).toBe(175000);
+  expect(final.balances_by_currency.CDF).toBe(225000);
+  expect(final.payment_plans[0].plan.id).toBe(plan.plan.id);
   expect(final.receipts).toHaveLength(1);
   await officerCtx.close();
-  fs.writeFileSync(evidence+'/journal.json',JSON.stringify({synthetic:true,balance_minor:175000,receipts:1,journal},null,2));
+  fs.writeFileSync(evidence+'/journal.json',JSON.stringify({synthetic:true,balance_minor:225000,receipts:1,journal},null,2));
 });
