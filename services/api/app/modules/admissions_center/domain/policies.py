@@ -21,3 +21,15 @@ def ensure_campaign_has_room(campaign, admitted_count: Callable[[], int]) -> Non
 # Who handles application files, and who may convene a committee to decide them.
 FILE_HANDLER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
 DECIDER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
+
+
+def is_faculty_scoped(role):
+    return role == 'faculty_admin'
+
+
+def candidate_visible_status(application, review):
+    if application.state == 'withdrawn':
+        return 'withdrawn', None
+    if review:
+        return review.state.value, review.decision_reason if review.requires_correction else None
+    return application.state.value, None

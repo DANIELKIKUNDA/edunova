@@ -113,3 +113,18 @@ def test_withdrawn_application_must_not_be_admitted():
     assert status["status"] == "withdrawn"
     with pytest.raises(ValueError):
         runtime.admission_center_commands.review_document(owner, inst.id, review.id, document.id, "accepted")
+
+
+def test_existing_upload_session_cannot_change_submitted_application():
+    owner, inst, application, document = submitted(f"lot2-{uuid4().hex}")
+    review = runtime.admission_center_commands.intake(owner, inst.id, application.id)
+    runtime.admission_center_commands.request_correction(owner, inst.id, review.id, review.row_version, "Correction")
+    candidate = application.account_id
+    aid = application.id
+    payload = b"%PDF-1.4\nnew"
+    session = runtime.applications_commands.begin_upload(candidate, aid, "DIPLOME", "new.pdf",
+                                                         "application/pdf", len(payload), 1)
+    draft = runtime.application_repo.get(aid)
+    runtime.applications_commands.submit(candidate, aid, draft.row_version)
+    with pytest.raises(ValueError, match="application_not_editable"):
+        runtime.applications_commands.upload_chunk(candidate, aid, session.id, 0, payload)

@@ -58,3 +58,13 @@ def ensure_required_consents(accepted_kinds) -> None:
 def ensure_application_withdrawable_after_review(admission_final: bool) -> None:
     if admission_final:
         raise ValueError('application_admission_final')
+
+
+def ensure_review_document_available(application):
+    if not application or not application.is_submitted:
+        raise ValueError('application_not_submitted')
+
+
+def ensure_document_integrity(document, observed_size, observed_sha256):
+    if document.size_bytes != observed_size or document.sha256 != observed_sha256:
+        raise ValueError('application_document_integrity_failed')

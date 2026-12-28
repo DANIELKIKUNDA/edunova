@@ -2,14 +2,14 @@
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.admissions_center.domain.model import *
-from app.modules.admissions_center.domain.policies import FILE_HANDLER_ROLES,ensure_campaign_has_room
+from app.modules.admissions_center.domain.policies import FILE_HANDLER_ROLES,ensure_campaign_has_room,is_faculty_scoped,candidate_visible_status
 
 class AdmissionCenterQueries:
  def __init__(self,repo,apps,campus,now,audit=None):self.repo=repo;self.apps=apps;self.campus=campus;self.now=now;self.audit=audit;self.catalog=None
  def auth(self,a,i,roles=FILE_HANDLER_ROLES):return self.campus.membership(a,i,roles)
  def assert_application_scope(self,actor,i,application):
   if not application or application.institution_id!=i:raise ValueError('admission_application_not_found')
-  if actor.role=='faculty_admin':
+  if is_faculty_scoped(actor.role):
    campaign=self.catalog.campaign(i,application.campaign_id) if self.catalog else None
    self.campus.assert_scope(actor,i,campaign.program_unit_id if campaign else None)
  def authorised_review(self,actor,i,rid):
@@ -20,13 +20,13 @@ class AdmissionCenterQueries:
  def list(self,a,i,state=None):
   actor=self.auth(a,i)
   rows=self.repo.list(i,state)
-  if actor.role!='faculty_admin':return rows
+  if not is_faculty_scoped(actor.role):return rows
   allowed={unit.id for unit in self.campus.units_of(a,i)}
   campaign_ids={c.id for c in self.catalog.list(i) if c.program_unit_id in allowed} if self.catalog else set()
   return tuple(r for r in rows if (app:=self.apps.get(r.application_id)) and app.campaign_id in campaign_ids)
  def queue(self,a,i):
   actor=self.auth(a,i)
-  allowed={unit.id for unit in self.campus.units_of(a,i)} if actor.role=='faculty_admin' else None
+  allowed={unit.id for unit in self.campus.units_of(a,i)} if is_faculty_scoped(actor.role) else None
   campaigns={c.id:c for c in self.catalog.list(i)} if self.catalog else {}
   result=[]
   for application in self.apps.submitted_for_institution(i):
@@ -57,7 +57,7 @@ class AdmissionCenterQueries:
  def candidate_status(self,account,aid):
   app=self.apps.get(aid)
   if not app or app.account_id!=account:raise ValueError('application_not_found')
-  r=self.repo.by_application(aid);return {'application_id':aid,'status':'withdrawn' if app.state=='withdrawn' else r.state.value if r else ('submitted' if app.is_submitted else app.state.value),'reason':r.decision_reason if r and r.requires_correction and app.state!='withdrawn' else None}
+  r=self.repo.by_application(aid);status,reason=candidate_visible_status(app,r);return {'application_id':aid,'status':status,'reason':reason}
  def committee_tally(self,a,i,cid,rid):
   actor=self.auth(a,i);c=self.repo.committee(cid)
   if not c or c.institution_id!=i:raise ValueError('admission_committee_not_found')

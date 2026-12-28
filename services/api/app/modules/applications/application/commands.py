@@ -96,7 +96,7 @@ class ApplicationCommands(ApplicationPolicy):
   u=UploadSession.open(uuid4().hex,aid,requirement_code,PurePath(filename).name[:180] or 'document',content_type,total_bytes,total_chunks,expected_sha256,self.MAX_BYTES,self.now());self.repo.create_upload(u);self._audit(account,'application.upload.started',aid,{'upload_id':u.id,'total_bytes':total_bytes});return u
  @transactional
  def upload_chunk(self,account,aid,uid,index,payload):
-  self.queries.owned(account,aid);u=self.repo.upload(uid)
+  x=self.queries.owned(account,aid);x.ensure_editable();u=self.repo.upload(uid)
   if not u or u.application_id!=aid:raise ValueError('application_upload_not_found')
   u.ensure_accepts_chunk(index,payload,self.now())
   digest=sha256(payload).hexdigest()
@@ -104,7 +104,7 @@ class ApplicationCommands(ApplicationPolicy):
   self.storage.put(f'application-chunks/{uid}/{index:04d}',payload,content_type='application/octet-stream');return {'upload_id':uid,'chunk_index':index,'sha256':digest}
  @transactional
  def complete_resumable_upload(self,account,aid,uid):
-  self.queries.owned(account,aid);u=self.repo.upload(uid)
+  x=self.queries.owned(account,aid);x.ensure_editable();u=self.repo.upload(uid)
   if not u or u.application_id!=aid:raise ValueError('application_upload_not_found')
   u.ensure_not_completed()
   chunks=self.repo.chunks(uid)

@@ -39,6 +39,7 @@ import '../features/analytics/presentation/analytics_page.dart';
 import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
+import '../features/admissions/presentation/candidate_admissions_page.dart';
 import '../features/campus/presentation/campus_setup_page.dart';
 import '../features/campus/presentation/campus_workspace_page.dart';
 import '../features/campus/presentation/campus_directory_page.dart';
@@ -89,6 +90,8 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+    GoRoute(path: '/admissions', builder: (_, __) => const CandidateAdmissionsPage()),
+    GoRoute(path: '/admissions/application/:applicationId', builder: (_, state) => CandidateApplicationPage(key: ValueKey(state.pathParameters['applicationId']), id:state.pathParameters['applicationId']!)),
     GoRoute(path: '/campus/workspace/:institutionId', builder: (_, state) =>
       CampusWorkspacePage(key: ValueKey(state.pathParameters['institutionId']),
         institutionId: state.pathParameters['institutionId']!)),

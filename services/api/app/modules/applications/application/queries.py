@@ -7,6 +7,7 @@ from uuid import uuid4
 from datetime import timedelta
 from pathlib import PurePath
 from app.modules.applications.domain.model import *
+from app.modules.applications.domain.policies import ensure_review_document_available, ensure_document_integrity
 
 
 class ApplicationQueries(ApplicationPolicy):
@@ -16,12 +17,11 @@ class ApplicationQueries(ApplicationPolicy):
  def submitted_for_institution(self,i):return self.repo.submitted_for_institution(i)
  def review_document_content(self,aid,did):
   application=self.repo.get(aid)
-  if not application or not application.is_submitted:raise ValueError('application_not_submitted')
+  ensure_review_document_available(application)
   document=next((d for d in self.repo.documents(aid) if d.id==did and d.is_uploaded),None)
   if not document:raise ValueError('application_document_not_found')
   content=self.storage.read(document.storage_key)
-  if len(content)!=document.size_bytes or sha256(content).hexdigest()!=document.sha256:
-   raise ValueError('application_document_integrity_failed')
+  ensure_document_integrity(document,len(content),sha256(content).hexdigest())
   return document,content
  def own_requirements(self,account,aid):
   application=self.owned(account,aid)

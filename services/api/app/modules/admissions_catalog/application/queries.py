@@ -1,6 +1,6 @@
 """Read side of the admission campaigns: nothing here writes."""
 from app.modules.admissions_catalog.application.read_models import PublicCampaignDetail, PublicCampaignList
-from app.modules.admissions_catalog.domain.policies import availability, publication_issues, can_manage_campaigns, ensure_campaign_scope
+from app.modules.admissions_catalog.domain.policies import availability, publication_issues, can_manage_campaigns, ensure_campaign_scope, is_faculty_scoped
 
 
 class AdmissionCampaignQueries:
@@ -23,7 +23,7 @@ class AdmissionCampaignQueries:
         campaign = self.repo.campaign(institution_id, campaign_id)
         if not campaign:
             raise ValueError("admissions_campaign_not_found")
-        if member.role == "faculty_admin":
+        if is_faculty_scoped(member.role):
             ensure_campaign_scope(member.role, campaign.program_unit_id,
                                   self.access.unit_subtree_ids(institution_id, member.unit_id))
         return campaign
@@ -31,7 +31,7 @@ class AdmissionCampaignQueries:
     def list_managed(self, actor_id, institution_id):
         member = self._manager(actor_id, institution_id)
         campaigns = self.repo.list(institution_id)
-        if member.role != "faculty_admin":
+        if not is_faculty_scoped(member.role):
             return campaigns
         allowed = self.access.unit_subtree_ids(institution_id, member.unit_id)
         return tuple(c for c in campaigns if c.program_unit_id in allowed)

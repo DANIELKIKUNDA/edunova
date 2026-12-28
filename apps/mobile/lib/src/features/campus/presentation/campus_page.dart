@@ -54,6 +54,7 @@ class CampusPage extends ConsumerWidget {
         },
       ),
       const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed:()=>context.push('/admissions'),icon:const Icon(Icons.school_outlined),label:const Text('Admissions et candidatures')),
       Text('Mes accès institutionnels', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 10),
       institutions.when(
