@@ -16,7 +16,27 @@ from app.runtime import runtime
 def test_university_pilot_from_setup_to_reconnect():
     suffix = uuid4().hex
     now = datetime.now(UTC)
-    client = TestClient(app)
+    # The full suite shares the production rate limiter across ASGI calls.
+    # Real browser journeys have their own client addresses; give this robot
+    # a distinct synthetic host without replacing or disabling the limiter.
+    client = TestClient(app, client=(f"university-robot-{suffix}.example.test", 50000))
+
+    # Reproduce an exhausted neighbouring registration bucket. Its requests
+    # reach the real limiter, but missing identity fields prevent account
+    # creation. Use another synthetic host rather than poisoning the shared
+    # default TestClient host for tests that run later.
+    busy_client = TestClient(app, client=(f"registration-busy-{suffix}.example.test", 50000))
+    incomplete = {
+        "display_name": "Robot rate limit", "password": "Robot-Test-Password!2027",
+        "device_name": "robot",
+    }
+    for _ in range(8):
+        rejected = busy_client.post("/v1/identity/register", json=incomplete)
+        assert rejected.status_code == 422
+        assert rejected.json()["detail"] == "email_or_phone_required"
+    limited = busy_client.post("/v1/identity/register", json=incomplete)
+    assert limited.status_code == 429
+    assert limited.json()["detail"] == "too_many_attempts"
 
     def call(method, path, headers=None, status=200, **kwargs):
         res = client.request(method, "/v1" + path, headers=headers, **kwargs)
