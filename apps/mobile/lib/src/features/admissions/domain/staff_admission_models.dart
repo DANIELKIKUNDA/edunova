@@ -101,8 +101,10 @@ class StudentSummary {
 
 class RegistrationSummary {
   const RegistrationSummary(this.id, this.yearId, this.cohortId, this.state,
-      this.version, this.at, this.allowed);
+      this.version, this.at, this.allowed,
+      {this.yearName, this.cohortName, this.cohortLevel});
   final String id, yearId, cohortId, state, at;
+  final String? yearName, cohortName, cohortLevel;
   final int version;
   final List<String> allowed;
 }

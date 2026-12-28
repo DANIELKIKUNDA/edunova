@@ -16,7 +16,15 @@ class StudentRecordQueries:
   m=self._member(a,i);s=self.repo.get(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
   ensure_dossier_access(m.role,a,s.account_id)
-  return {'student':s,'registrations':self.repo.registrations(sid),'courses':self.repo.course_registrations(sid),'events':self.repo.events(sid),'administrative_history':self.repo.administrative_history(sid)}
+  registrations=self.repo.registrations(sid)
+  labels={}
+  for registration in registrations:
+   year=self.access.period_label(i,registration.academic_year_id)
+   cohort=self.access.cohort_label(i,registration.cohort_id)
+   labels[registration.id]={'academic_year_name':year.name if year else None,
+                            'cohort_name':cohort.name if cohort else None,
+                            'cohort_level':cohort.code if cohort else None}
+  return {'student':s,'registrations':registrations,'registration_labels':labels,'courses':self.repo.course_registrations(sid),'events':self.repo.events(sid),'administrative_history':self.repo.administrative_history(sid)}
  def my_dossier(self,a,i):
   self._member(a,i);s=self.repo.by_account(i,a)
   if not s:raise ValueError('student_record_not_found')

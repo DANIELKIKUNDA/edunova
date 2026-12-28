@@ -71,7 +71,7 @@ class _StaffCampaignsState
                         leading: const Icon(Icons.event_available_outlined),
                         title: Text(c.title),
                         subtitle: Text(
-                            '${admissionStatus(c.state)} · ${c.opensAt.split('T').first} → ${c.closesAt.split('T').first}'),
+                            '${admissionStatus(c.state)} · ${c.opensAt.split('T').first} au ${c.closesAt.split('T').first}'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () async {
                           await context.push(
@@ -343,7 +343,9 @@ Future<CampaignDraft?> campaignForm(
                                           validator: (v) => v == null
                                               ? 'Choisissez une maquette'
                                               : null),
-                                      for (var i = 0; i < fields.length; i++)
+                                      for (var i = 0;
+                                          i < fields.length - 1;
+                                          i++)
                                         Padding(
                                             padding:
                                                 const EdgeInsets.only(top: 10),
@@ -363,8 +365,7 @@ Future<CampaignDraft?> campaignForm(
                                                   'Session (facultatif)',
                                                   'Critères d’admissibilité',
                                                   'Frais en centimes (0 si gratuit)',
-                                                  'Devise (USD/CDF)',
-                                                  'Modalité (on_campus/online/hybrid)'
+                                                  'Devise (USD/CDF)'
                                                 ][i]),
                                                 maxLines:
                                                     const [5, 6, 10].contains(i)
@@ -410,16 +411,31 @@ Future<CampaignDraft?> campaignForm(
                                                           .hasMatch(value)) {
                                                     return 'Code devise à trois lettres';
                                                   }
-                                                  if (i == 13 &&
-                                                      !const {
-                                                        'on_campus',
-                                                        'online',
-                                                        'hybrid'
-                                                      }.contains(value)) {
-                                                    return 'on_campus, online ou hybrid';
-                                                  }
                                                   return null;
                                                 })),
+                                      const SizedBox(height: 10),
+                                      DropdownButtonFormField<String>(
+                                        initialValue: fields[13].text,
+                                        isExpanded: true,
+                                        decoration: const InputDecoration(
+                                            labelText: 'Modalité des études'),
+                                        items: const [
+                                          DropdownMenuItem(
+                                              value: 'on_campus',
+                                              child: Text('En présentiel')),
+                                          DropdownMenuItem(
+                                              value: 'online',
+                                              child: Text('À distance')),
+                                          DropdownMenuItem(
+                                              value: 'hybrid',
+                                              child: Text('Hybride')),
+                                        ],
+                                        onChanged: (value) {
+                                          if (value != null) {
+                                            fields[13].text = value;
+                                          }
+                                        },
+                                      ),
                                     ])))),
                     actions: [
                       TextButton(

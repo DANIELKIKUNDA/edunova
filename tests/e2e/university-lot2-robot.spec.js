@@ -279,7 +279,8 @@ test('Lot 2: campagne, candidature, correction, décision, commission, matricule
     await tap(staff,'Nouvelle campagne');
     await pick(staff,'Maquette publiée · filière et année','Informatique fictive · Année A · Cours fictifs 1 v1');
     await type(staff,'Titre','Admissions fictives');await type(staff,'Code public (sans espace)','admissions-fictives');
-    const campaign=await requestAfter(staff,'POST',catalog,()=>tap(staff,'Enregistrer'));
+    await pick(staff,'Modalité des études','Hybride');
+    const campaign=await requestAfter(staff,'POST',catalog,()=>tap(staff,'Enregistrer'));expect(campaign.study_mode).toBe('hybrid');
     await see(staff,'Admissions fictives');await shot(staff,'01-campagne-brouillon');
     await tap(staff,'Modifier la campagne');await type(staff,'Présentation','Présentation de recette fictive');
     await requestAfter(staff,'PATCH',catalog+'/'+campaign.id,()=>tap(staff,'Enregistrer'));
@@ -369,10 +370,25 @@ test('Lot 2: campagne, candidature, correction, décision, commission, matricule
     await tap(staff,'Réinscrire à une année');await choose(staff,'Promotion B · Année B');
     await requestAfter(staff,'POST',dossierPath+'/registrations',()=>tap(staff,'Confirmer'));
     const enrolled=await api(request,'GET',dossierPath,owner.auth);expect(enrolled.student.matricule).toBe(student.matricule);expect(enrolled.registrations.length).toBe(2);
+    expect(enrolled.registrations.map(r=>r.academic_year_name).sort()).toEqual(['Année A','Année B']);
+    await see(staff,'Année A');await see(staff,'Année B');
     await shot(staff,'10-reinscription');
-    await goto(mobile,'/campus/my-student-record/'+i,true);await see(mobile,student.matricule);await shot(mobile,'11-dossier-etudiant-mobile');
+    await goto(mobile,'/campus/my-student-record/'+i,true);await see(mobile,student.matricule);await see(mobile,'Année A');await see(mobile,'Année B');await shot(mobile,'11-dossier-etudiant-mobile');
     await candidateSession.context.setOffline(true);await tap(mobile,'Actualiser');await see(mobile,'Connexion',false);
     await shot(mobile,'12-offline-refus');await candidateSession.context.setOffline(false);await tap(mobile,'Actualiser');await see(mobile,student.matricule);
+    // A separate real applicant retracts a draft; no changes to the admitted dossier.
+    const withdrawn=await newAccount(request,suffix,'withdrawn');
+    const withdrawalSession=await newPage(browser,null,'withdrawn',{width:390,height:844});
+    try {
+      const p=withdrawalSession.page;
+      await login(p,withdrawn);await goto(p,'/admissions');await see(p,'Trouver une campagne');
+      await type(p,'Code public de l’établissement',institution.slug);await tap(p,'Rechercher les admissions');
+      await tap(p,'Commencer la candidature');await type(p,'Nom *','RETRAIT FICTIF');await type(p,'Prénom(s) et postnom *','Recette');
+      const draft=await requestAfter(p,'POST','/v1/admissions/applications',()=>tap(p,'Enregistrer'),201);
+      const retired=await confirmWrite(p,'Retirer ma candidature','POST','/v1/admissions/applications/'+draft.id+'/withdraw');
+      expect(retired.state).toBe('withdrawn');await see(p,'Retiré');
+      await shot(p,'13-retrait');
+    } finally {await withdrawalSession.context.close();}
     await goto(staff,'/campus/admissions/'+i+'/campaign/'+campaign.id,true);
     await confirmWrite(staff,'Clôturer la campagne','POST',catalog+'/'+campaign.id+'/close');
     await confirmWrite(staff,'Archiver la campagne','POST',catalog+'/'+campaign.id+'/archive');await see(staff,'Archivé');

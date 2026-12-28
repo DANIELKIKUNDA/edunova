@@ -262,9 +262,14 @@ class _StudentDossierState
                             ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: const Icon(Icons.event_note_outlined),
-                                title: Text(
-                                    'Inscription du ${reg.at.split('T').first}'),
-                                subtitle: Text(admissionStatus(reg.state))),
+                                title: Text(reg.yearName ??
+                                    'Année académique non renseignée'),
+                                subtitle: Text([
+                                  if (reg.cohortName != null) reg.cohortName!,
+                                  if (reg.cohortLevel != null) reg.cohortLevel!,
+                                  admissionStatus(reg.state),
+                                  'Inscrit le ${reg.at.split('T').first}',
+                                ].join(' · '))),
                             if (!_own && reg.allowed.isNotEmpty)
                               OutlinedButton.icon(
                                   onPressed: () => _registration(d, reg),

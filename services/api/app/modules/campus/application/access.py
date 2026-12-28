@@ -114,6 +114,10 @@ class CampusAccessQueries:
         unit = self.repository.unit(institution_id, unit_id)
         return NamedRef(unit.id, unit.code, unit.name) if unit else None
 
+    def cohort_label(self, institution_id: str, cohort_id: str) -> NamedRef | None:
+        cohort = self.repository.cohort(institution_id, cohort_id)
+        return NamedRef(cohort.id, cohort.level, cohort.name) if cohort else None
+
     def period_label(self, institution_id: str, period_id: str) -> NamedRef | None:
         period = self.repository.period(institution_id, period_id)
         return NamedRef(period.id, getattr(period, "code", None), period.name) if period else None

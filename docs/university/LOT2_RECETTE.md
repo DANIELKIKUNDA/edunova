@@ -74,3 +74,28 @@ réorientation, périodes de correction, rôle des commissions et modalités des
 frais). Aucun débit ni paiement réel dans ce lot. L'état du dossier académique
 n'est pas une révocation automatique de la session ou de tous les accès Campus,
 qui restent sous la gouvernance distincte du Lot 1.
+
+### Première recette complète
+
+La version GitHub `1316c78` a réussi le parcours Flutter Web réel le 28 décembre
+(2 min 24 s, PostgreSQL 17.12, navigateur Chromium, 390 × 844 et 1440 × 1000).
+Le journal consigne 31 mutations vérifiées, 3 fichiers déposés depuis
+l'interface, 3 refus d'accès, ainsi que deux inscriptions persistées avec le
+même matricule. Aucun incident JavaScript non géré. Le PDF fictif a effectivement
+été rendu ; la coupure réseau a effacé le dossier privé et une nouvelle lecture
+autorisée a réussi après reconnexion. Le robot de la PR #47 a également réussi
+sur GitHub Actions (PostgreSQL 16). La suite locale complète de cette version
+a donné 1 732 tests backend réussis, 41 ignorés, 188 Flutter réussis, 16 tests
+PostgreSQL réels réussis (y compris trois scénarios concurrents).
+
+L'inspection des captures a montré un défaut de lisibilité : deux inscriptions
+faites le même jour ne montraient pas leurs années différentes. Le test de
+projection a échoué sur le champ absent, puis réussi après l'ajout des libellés
+de l'année et de la promotion via le port de lecture Campus. Le formulaire
+utilise désormais des libellés français pour la modalité. La recette finale
+inclut la vérification de ces libellés et le retrait d'une candidature distincte.
+Seul le parcours d'admission est validé jusqu'ici, pas l'ensemble du logiciel.
+L'audit de dépendances Pillow reste indépendant et bloquant pour la publication.
+Les demandes de police Web de secours observées constituent encore un point
+de vérification hors ligne sur le téléphone physique ; aucune dépendance
+CanvasKit CDN n'était nécessaire au parcours.
