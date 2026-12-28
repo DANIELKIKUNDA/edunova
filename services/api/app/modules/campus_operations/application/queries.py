@@ -5,7 +5,7 @@ from dataclasses import replace
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,teaches_course
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,can_read_absence_requests,institution_audience_includes,is_student,is_teacher,teaches_course
 
 
 class CampusOperationsQueries:
@@ -27,6 +27,7 @@ class CampusOperationsQueries:
   return m
  def staff(self,a,i,offering):
   m=self.member(a,i)
+  if not self.teaching.offering(i,offering):raise ValueError('teaching_offering_not_found')
   if can_administer(m.role):return m
   ta=self.teaching.assignment(offering,a)
   if not teaches_course(m.role,ta):raise PermissionError('attendance_teacher_required')
@@ -68,9 +69,25 @@ class CampusOperationsQueries:
  def roster(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id);return self.repo.records(sid)
  def absence_requests(self,a,i):
-  m=self.member(a,i);xs=self.repo.absences(i)
-  return tuple(x for x in xs if not is_student(m.role) or x.student_account_id==a)
+  m=self.member(a,i)
+  if not can_read_absence_requests(m.role):raise PermissionError('absence_read_forbidden')
+  xs=self.repo.absences(i)
+  if can_administer(m.role):return xs
+  if is_student(m.role):return tuple(x for x in xs if x.student_account_id==a)
+  result=[]
+  for x in xs:
+   session=self.repo.attendance_session(i,x.attendance_session_id)
+   if session and self.teaching.offering(i,session.offering_id) and teaches_course(m.role,self.teaching.assignment(session.offering_id,a)):
+    result.append(x)
+  return tuple(result)
  def calendar(self,a,i):
   m=self.member(a,i);xs=self.repo.events(i)
   if not is_student(m.role):return xs
-  cohorts=self.campus.enrolled_cohort_ids(i,a);return tuple(x for x in xs if x.cohort_id is None or x.cohort_id in cohorts)
+  cohorts=self.campus.enrolled_cohort_ids(i,a)
+  result=[]
+  for x in xs:
+   offering=self.teaching.offering(i,x.offering_id) if x.offering_id else None
+   if x.offering_id and (not offering or offering.cohort_id not in cohorts):continue
+   if x.cohort_id is not None and x.cohort_id not in cohorts:continue
+   result.append(x)
+  return tuple(result)

@@ -82,6 +82,7 @@ class TeachingCommands(TeachingPolicy):
   sy=self.repo.syllabus(i,syllabus_id)
   if not sy:raise ValueError('teaching_syllabus_not_found')
   m=self.queries.member(a,i);self.queries.writable(i)
+  self.queries.scope_offering(m,i,sy.offering_id)
   if not can_approve_syllabus(m.role,self.repo.assignment(sy.offering_id,a)):raise PermissionError('teaching_syllabus_approval_forbidden')
   y=sy.approve(expected_version,self.repo.list_topics(syllabus_id),a,self.now())
   for previous in self.repo.list_syllabi(sy.offering_id):

@@ -5,7 +5,7 @@ import base64,hashlib,hmac,json,os,time,uuid
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import audience_admits,can_administer,can_publish,can_view_operations_dashboard,is_student,is_teacher,teaches_course
+from app.modules.campus_operations.domain.policies import audience_admits,can_administer,can_publish,can_view_operations_dashboard,ensure_calendar_scope,is_student,is_teacher,teaches_course
 
 
 class CampusOperationsCommands:
@@ -129,6 +129,8 @@ class CampusOperationsCommands:
   m=self.queries.member(a,i)
   if not can_publish(m.role):raise PermissionError('calendar_staff_required')
   if offering_id:self.queries.staff(a,i,offering_id)
+  offering=self.teaching.offering(i,offering_id) if offering_id else None
+  cohort_id=ensure_calendar_scope(m.role,offering_id,cohort_id,offering,lambda:bool(self.campus.cohort(i,cohort_id)))
   x=CalendarEvent.schedule(f'cev_{uuid.uuid4().hex}',i,offering_id,cohort_id,kind=kind,title=title,details=details,starts_at=starts_at,ends_at=ends_at,location=location,source_ref=source_ref,created_by=a,clock=self.now);self.repo.save_event(x);self._audit(a,'calendar.created','calendar_event',x.id,{'kind':kind});
   if cohort_id:
    for student_id in self.campus.cohort_student_ids(cohort_id):
