@@ -56,3 +56,35 @@ def plan(iid:str,q:PlanIn,a:AuthContext=Depends(current_auth)):
  p,lines=w(lambda:runtime.student_finance_commands.create_payment_plan(a.account_id,iid,q.student_id,q.registration_id,q.name,q.reason,[(x.sequence_no,x.amount_minor,x.due_on) for x in q.lines]));return {'plan':obj(p),'lines':[obj(x) for x in lines]}
 @router.get('/institutions/{iid}/students/{student_id}/aging')
 def aging(iid:str,student_id:str,a:AuthContext=Depends(current_auth)):return w(lambda:runtime.student_finance_queries.aging(a.account_id,iid,student_id))
+
+
+def student_summary(s):
+ return {'id':s.id,'matricule':s.matricule,'given_names':s.given_names,'family_name':s.family_name,'program_unit_id':s.program_unit_id}
+
+def finance_detail(d):
+ return {**d,'student':student_summary(d['student']),
+   'charges':[obj(x) for x in d['charges']],'ledger':[obj(x) for x in d['ledger']],
+   'registrations':[obj(x) for x in d['registrations']],'receipts':[obj(x) for x in d['receipts']],
+   'payment_plans':[{'plan':obj(x['plan']),'lines':[obj(l) for l in x['lines']]} for x in d['payment_plans']]}
+
+@router.get('/institutions/{iid}/board')
+def board(iid:str,a:AuthContext=Depends(current_auth)):
+ d=w(lambda:runtime.student_finance_queries.board(a.account_id,iid))
+ return {'students':[student_summary(x) for x in d['students']],
+   'schedules':[obj(x) for x in d['schedules']],
+   'cash_sessions':[obj(x) for x in d['cash_sessions']],
+   'open_cash_session':obj(d['open_cash_session']) if d['open_cash_session'] else None,
+   'sponsors':[obj(x) for x in d['sponsors']]}
+
+@router.get('/institutions/{iid}/schedules/{sid}')
+def schedule_detail(iid:str,sid:str,a:AuthContext=Depends(current_auth)):
+ d=w(lambda:runtime.student_finance_queries.schedule_detail(a.account_id,iid,sid))
+ return {'schedule':obj(d['schedule']),'items':[obj(x) for x in d['items']]}
+
+@router.get('/institutions/{iid}/students/{sid}/finance-detail')
+def detail(iid:str,sid:str,a:AuthContext=Depends(current_auth)):
+ return finance_detail(w(lambda:runtime.student_finance_queries.student_detail(a.account_id,iid,sid)))
+
+@router.get('/institutions/{iid}/my-finance')
+def mine(iid:str,a:AuthContext=Depends(current_auth)):
+ return finance_detail(w(lambda:runtime.student_finance_queries.my_details(a.account_id,iid)))

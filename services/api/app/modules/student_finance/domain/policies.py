@@ -159,9 +159,10 @@ def schedule_installments(lines, charges, new_id):
     return normalized
 
 
-FINANCE_WRITE_ROLES = frozenset({'owner', 'rector', 'admin'})
+FINANCE_WRITE_ROLES = frozenset({'owner', 'rector', 'admin', 'finance_officer'})
+CASH_WRITE_ROLES = FINANCE_WRITE_ROLES | {'cashier'}
 # Academic administrators and auditors consult the accounts without changing them.
-FINANCE_READ_ROLES = FINANCE_WRITE_ROLES | {'academic_admin', 'auditor'}
+FINANCE_READ_ROLES = CASH_WRITE_ROLES | {'academic_admin', 'auditor'}
 
 # (bucket, last day overdue it covers); anything older falls in the last bucket.
 AGING_LIMITS = (('current', 0), ('1_30', 30), ('31_60', 60), ('61_90', 90))
@@ -180,3 +181,32 @@ def aged_balances(charges, today):
         bucket = next((name for name, limit in AGING_LIMITS if days <= limit), OLDEST_AGING_BUCKET)
         buckets[bucket] += remaining
     return buckets
+
+
+def ensure_manual_payment_method(method, external_reference):
+    if method != 'cash':
+        raise ValueError('finance_provider_confirmation_required')
+    if not external_reference or not external_reference.strip():
+        raise ValueError('finance_cash_reference_required')
+
+
+def may_read_own_finance(account_id, student):
+    return account_id == student.account_id
+
+
+def is_cashier_role(role):
+    return role == 'cashier'
+
+
+def ensure_cash_refund_allowed(receipt, actor, session):
+    if receipt.payment_method != 'cash':
+        raise ValueError('finance_provider_refund_confirmation_required')
+    if receipt.issued_by != actor or not session or session.currency != receipt.currency:
+        raise ValueError('finance_cash_refund_session_required')
+    if receipt.issued_at < session.opened_at:
+        raise ValueError('finance_cash_refund_session_required')
+
+
+def aging_by_currency(charges, today):
+    return {currency: aged_balances(tuple(c for c in charges if c.currency == currency), today)
+            for currency in sorted({c.currency for c in charges})}

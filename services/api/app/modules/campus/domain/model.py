@@ -5,7 +5,7 @@ from enum import StrEnum
 import re
 
 class InstitutionState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'; ARCHIVED='archived'
-class CampusRole(StrEnum): OWNER='owner'; RECTOR='rector'; ADMIN='admin'; ACADEMIC_ADMIN='academic_admin'; FACULTY_ADMIN='faculty_admin'; TEACHER='teacher'; STUDENT='student'; AUDITOR='auditor'
+class CampusRole(StrEnum): OWNER='owner'; RECTOR='rector'; ADMIN='admin'; ACADEMIC_ADMIN='academic_admin'; FACULTY_ADMIN='faculty_admin'; TEACHER='teacher'; STUDENT='student'; AUDITOR='auditor'; CASHIER='cashier'; FINANCE_OFFICER='finance_officer'
 class MembershipState(StrEnum): INVITED='invited'; ACTIVE='active'; SUSPENDED='suspended'; REVOKED='revoked'
 class UnitKind(StrEnum): CAMPUS='campus'; FACULTY='faculty'; DEPARTMENT='department'; PROGRAM='program'
 class PeriodKind(StrEnum): ACADEMIC_YEAR='academic_year'; SEMESTER='semester'; TERM='term'
@@ -112,6 +112,7 @@ class Membership:
     def ensure_role_is_scoped(role,unit_id):
         """A faculty administrator always administers a given unit."""
         if role==CampusRole.FACULTY_ADMIN and not unit_id:raise ValueError('campus_faculty_admin_scope_required')
+        if role in {CampusRole.CASHIER,CampusRole.FINANCE_OFFICER} and unit_id:raise ValueError('campus_finance_role_institution_scope_required')
 
     @staticmethod
     def ensure_not_already_active(existing):

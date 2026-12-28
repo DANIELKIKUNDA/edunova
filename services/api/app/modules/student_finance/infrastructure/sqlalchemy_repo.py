@@ -180,3 +180,24 @@ def _lock_student_account(self, student_id):
 
 SqlStudentFinanceRepository.sponsor_for_update = _sponsor_for_update
 SqlStudentFinanceRepository.lock_student_account = _lock_student_account
+
+
+def _schedules(self,i):
+ with self.sf() as s:
+  return tuple(FeeSchedule(r.id,r.institution_id,r.program_unit_id,r.academic_year_id,r.name,r.currency,ScheduleState(r.state),r.row_version,r.created_by,r.created_at,r.published_at) for r in s.scalars(select(FeeScheduleRow).where(FeeScheduleRow.institution_id==i).order_by(FeeScheduleRow.name)).all())
+def _cash_sessions(self,i,actor=None):
+ with self.sf() as s:
+  q=select(CashSessionRow).where(CashSessionRow.institution_id==i)
+  if actor:q=q.where(CashSessionRow.cashier_id==actor)
+  return tuple(_cash(r) for r in s.scalars(q.order_by(CashSessionRow.opened_at.desc()).limit(100)).all())
+def _sponsors(self,i):
+ with self.sf() as s:return tuple(_sponsor(r) for r in s.scalars(select(SponsorAgreementRow).where(SponsorAgreementRow.institution_id==i).order_by(SponsorAgreementRow.name)).all())
+def _receipts(self,i,sid):
+ with self.sf() as s:return tuple(self._receipt(r) for r in s.scalars(select(FinanceReceiptRow).where(FinanceReceiptRow.institution_id==i,FinanceReceiptRow.student_id==sid).order_by(FinanceReceiptRow.issued_at.desc())).all())
+def _student_plans(self,i,sid):
+ with self.sf() as s:return tuple(_plan(r) for r in s.scalars(select(PaymentPlanRow).where(PaymentPlanRow.institution_id==i,PaymentPlanRow.student_id==sid).order_by(PaymentPlanRow.created_at.desc())).all())
+SqlStudentFinanceRepository.schedules=_schedules
+SqlStudentFinanceRepository.cash_sessions=_cash_sessions
+SqlStudentFinanceRepository.sponsors=_sponsors
+SqlStudentFinanceRepository.receipts=_receipts
+SqlStudentFinanceRepository.student_plans=_student_plans
