@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +10,7 @@ import '../../identity/infrastructure/secure_session_store.dart';
 import '../application/finance_ports.dart';
 import '../domain/finance_models.dart';
 import '../infrastructure/api_finance.dart';
+import '../infrastructure/receipt_file_export.dart';
 
 final _api = Provider<ApiFinance>(
   (ref) => ApiFinance(
@@ -683,12 +683,12 @@ class _FinancePageState extends ConsumerState<FinancePage>
                           receipt['id'] as String,
                         );
                         if (!mounted || generation != epoch || !current) return;
-                        await FilePicker.platform.saveFile(
-                          fileName: name,
-                          type: FileType.custom,
-                          allowedExtensions: ['pdf'],
-                          bytes: confirmed,
-                        );
+                        final saved = await exportReceiptFile(name, confirmed);
+                        if (saved && dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(content: Text('Export du reçu demandé.')),
+                          );
+                        }
                       } catch (e) {
                         if (dialogContext.mounted)
                           ScaffoldMessenger.of(dialogContext)
