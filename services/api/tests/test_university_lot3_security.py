@@ -161,3 +161,60 @@ def test_gradebook_read_board_only_staff_and_own_student_view(teaching_fixture):
     book=g.lock(teacher,inst.id,book.id,book.row_version)
     g.publish(teacher,inst.id,book.id,book.row_version)
     assert q.student_view(applicant.account_id,inst.id,off.id).percent==60
+
+
+def test_cancelled_or_completed_lesson_cannot_be_rewritten(teaching_fixture):
+    _, inst, _, _, _, off, teacher, _, _, _, _ = teaching_fixture
+    t = runtime.teaching_commands
+    t.publish_offering(teacher, inst.id, off.id, off.row_version)
+    now = datetime.now(UTC)
+    first = t.add_session(teacher, inst.id, off.id, title='Annulation fictive',
+                         starts_at=now, ends_at=now+timedelta(hours=1))
+    cancelled = t.cancel_session(teacher,inst.id, first.id, first.row_version)
+    with pytest.raises(ValueError):
+        t.complete_session(teacher,inst.id,first.id,summary='Réécriture',expected_version=cancelled.row_version)
+    assert runtime.teaching_repo.session(inst.id,first.id).state.value == 'cancelled'
+    second = t.add_session(teacher, inst.id, off.id, title='Cours fictif',
+                         starts_at=now+timedelta(hours=1), ends_at=now+timedelta(hours=2))
+    completed = t.complete_session(teacher,inst.id,second.id,summary='Résumé initial',expected_version=second.row_version)
+    with pytest.raises(ValueError):
+        t.complete_session(teacher,inst.id,second.id,summary='Réécriture',expected_version=completed.row_version)
+    assert runtime.teaching_repo.session(inst.id,second.id).summary == 'Résumé initial'
+
+
+def test_teaching_http_contract_with_real_jwt_and_sql_persistence(teaching_fixture):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.identity.application.inputs import RegisterInput
+    owner, inst, _, _, course, off, _, _, _, _, _ = teaching_fixture
+    def actor(role):
+        label = 'lot3jwt-' + uuid4().hex
+        account, tokens = runtime.identity_commands.register(RegisterInput(
+            display_name=label,email=label+'@example.test',phone_number=None,
+            password='Password123!',device_name='pytest'))
+        runtime.campus_commands.invite_member(owner,inst.id,account_id=account.id,role=role)
+        runtime.campus_commands.accept_invitation(account.id,inst.id)
+        return account.id, {'Authorization':'Bearer '+tokens.access_token}
+    teacher, headers = actor(CampusRole.TEACHER)
+    _, auditor = actor(CampusRole.AUDITOR)
+    runtime.teaching_commands.assign_teacher(owner,inst.id,off.id,teacher_account_id=teacher)
+    runtime.academic_delivery_commands.bind_offering(owner,inst.id,off.id,course.id)
+    runtime.teaching_commands.publish_offering(teacher,inst.id,off.id,off.row_version)
+    prefix = f'/v1/teaching/institutions/{inst.id}'
+    client = TestClient(app)
+    resp = client.get(prefix+'/me/offerings',headers=headers)
+    assert resp.status_code == 200 and resp.json()[0]['id'] == off.id
+    assert resp.headers['cache-control']=='no-store'
+    resp = client.get(prefix+f'/offerings/{off.id}',headers=auditor)
+    assert resp.status_code == 403
+    now = datetime.now(UTC)
+    payload = {'title':'Séance HTTP persistée','starts_at':now.isoformat(),'ends_at':(now+timedelta(hours=1)).isoformat()}
+    resp=client.post(prefix+f'/offerings/{off.id}/sessions',headers=headers,json=payload)
+    assert resp.status_code==200,resp.text
+    session=resp.json()
+    assert runtime.teaching_repo.session(inst.id,session['id']).title==payload['title']
+    detail=client.get(prefix+f'/offerings/{off.id}',headers=headers).json()
+    assert detail['sessions'][0]['id']==session['id']
+    assert client.post(prefix+f"/sessions/{session['id']}/cancel",headers=auditor,json={'expected_version':1}).status_code==403
+    assert client.post(prefix+f"/sessions/{session['id']}/cancel",headers=headers,json={'expected_version':1}).status_code==200
+    assert runtime.teaching_repo.session(inst.id,session['id']).state.value=='cancelled'

@@ -1,5 +1,5 @@
 """Rules of access shared by the commands and queries of the gradebook."""
-from app.modules.gradebook.domain.policies import is_academic_staff,is_teacher
+from app.modules.gradebook.domain.policies import is_student, is_academic_staff,is_teacher
 
 
 class GradebookAccess:
@@ -23,7 +23,7 @@ class GradebookAccess:
 
  def published_result(self,a,i,offering_id,gradebook_id):
   member=self.member(a,i)
-  if member.role!='student':raise PermissionError('gradebook_student_required')
+  if not is_student(member.role):raise PermissionError('gradebook_student_required')
   if self.delivery:return self.delivery.assert_published_result_readable(a,i,offering_id,gradebook_id)
   self.student(a,i,offering_id)
   return None

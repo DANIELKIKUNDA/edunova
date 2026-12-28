@@ -32,3 +32,7 @@ def is_academic_staff(role):
 
 def is_teacher(role):
     return role == 'teacher'
+
+
+def is_student(role):
+    return role == 'student'

@@ -49,6 +49,7 @@ import '../features/campus/presentation/campus_workspace_page.dart';
 import '../features/campus/presentation/campus_directory_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
 import '../features/campus_tp/presentation/campus_courses_page.dart';
+import '../features/university_pedagogy/presentation/teaching_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
 
@@ -126,6 +127,8 @@ final edunovaRouter = GoRouter(
       PhysicalLibraryPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/intelligence/:institutionId', builder: (_, state) =>
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),
     GoRoute(path: '/campus/courses/:institutionId', builder: (_, state) =>
       CampusCoursesPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/courses/:institutionId/:offeringId', builder: (_, state) =>

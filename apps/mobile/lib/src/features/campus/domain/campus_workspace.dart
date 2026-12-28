@@ -42,6 +42,7 @@ enum CampusWorkspaceAction {
   memberDirectory,
   academicRooms,
   courses,
+  teachingManagement,
   pedagogicalDashboard,
   institutionalDashboard,
   campusServices,
@@ -128,6 +129,10 @@ class CampusWorkspacePolicy {
       if (role == CampusWorkspaceRole.teacher ||
           role == CampusWorkspaceRole.student)
         CampusWorkspaceAction.courses,
+      if (structuralAdmin ||
+          role == CampusWorkspaceRole.teacher ||
+          role == CampusWorkspaceRole.student)
+        CampusWorkspaceAction.teachingManagement,
       if (role == CampusWorkspaceRole.teacher)
         CampusWorkspaceAction.pedagogicalDashboard,
       if (structuralAdmin || role == CampusWorkspaceRole.auditor)

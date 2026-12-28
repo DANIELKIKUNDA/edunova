@@ -67,3 +67,7 @@ def is_current_registration(registration_state) -> bool:
 def ensure_faculty_scope(role, cohort, allowed_units):
     if role == 'faculty_admin' and (not cohort or cohort.program_unit_id not in allowed_units()):
         raise PermissionError('academic_delivery_faculty_scope_forbidden')
+
+
+def is_student(role):
+    return role == 'student'

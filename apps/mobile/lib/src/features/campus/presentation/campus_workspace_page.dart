@@ -893,6 +893,7 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           'Cours de votre parcours, travaux pratiques et devoirs.',
           'courses',
         ),
+      CampusWorkspaceAction.teachingManagement => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.school_outlined, 'Pédagogie universitaire', 'Cours, horaires et plans selon votre rôle.', 'pedagogy'),
       CampusWorkspaceAction.pedagogicalDashboard => const _Entry(
           CampusWorkspaceGroup.pedagogy,
           Icons.insights_outlined,

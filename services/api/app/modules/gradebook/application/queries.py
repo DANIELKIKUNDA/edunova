@@ -1,7 +1,7 @@
 """Read side of the gradebook: nothing here writes."""
 from app.modules.gradebook.application.access import GradebookAccess
 from app.modules.gradebook.domain.model import *
-from app.modules.gradebook.domain.policies import compute_result
+from app.modules.gradebook.domain.policies import is_student, compute_result
 
 
 class GradebookQueries:
@@ -29,7 +29,7 @@ class GradebookQueries:
           'marks':self.repo.marks(g.id) if g else (), 'sessions':self.repo.sessions_for_gradebook(i,g.id) if g else ()}
  def student_view(self,a,i,o):
   member=self.access.member(a,i)
-  if member.role!='student':raise PermissionError('gradebook_student_required')
+  if not is_student(member.role):raise PermissionError('gradebook_student_required')
   g=self.repo.for_offering(i,o)
   if not g or not g.is_published:raise PermissionError('gradebook_results_not_published')
   return self.result(a,i,g.id)

@@ -1,6 +1,6 @@
 """Read side of academic delivery: never writes."""
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.academic_delivery.domain.policies import (ensure_course_is_active, ensure_offering_bound,
+from app.modules.academic_delivery.domain.policies import (is_student, ensure_course_is_active, ensure_offering_bound,
     is_active_student, is_current_registration, can_administer, ensure_faculty_scope, ensure_cohort_has_curriculum, ensure_published_curriculum, ensure_offering_fits_curriculum)
 
 class AcademicDeliveryQueries:
@@ -23,7 +23,7 @@ class AcademicDeliveryQueries:
         # Eligibility for NEW marks is intentionally different from reading
         # one's immutable published result after a course is validated.
         member=self.campus.active_member(institution_id,account_id)
-        if not member or member.role!='student':
+        if not member or not is_student(member.role):
             raise PermissionError('academic_delivery_result_read_forbidden')
         student=self.students.by_account(institution_id,account_id)
         if not student:
