@@ -125,28 +125,39 @@ class DriftPedagogyRepository implements PedagogyRepository {
       await (_db.delete(_db.localSummaries)..where((t) => t.courseId.equals(courseId))).go();
       await (_db.delete(_db.localFlashcards)..where((t) => t.courseId.equals(courseId))).go();
       await (_db.delete(_db.localQuizQuestions)..where((t) => t.courseId.equals(courseId))).go();
-      for (final item in pack.summaries) {
-        await _db.into(_db.localSummaries).insert(LocalSummariesCompanion.insert(
-              id: item.id, courseId: courseId, kind: item.kind.name, title: item.title, bodyMarkdown: item.bodyMarkdown,
+      // Drift batches reuse prepared statements and avoid one asynchronous
+      // executor call for every item. Keep the replacement transactional:
+      // a malformed pack must never erase a previously downloaded course.
+      await _db.batch((batch) {
+        batch.insertAll(_db.localSummaries, [
+          for (final item in pack.summaries)
+            LocalSummariesCompanion.insert(
+              id: item.id, courseId: courseId, sectionId: Value(item.sectionId),
+              kind: item.kind.name, title: item.title, bodyMarkdown: item.bodyMarkdown,
               estimatedMinutes: Value(item.estimatedMinutes), status: Value(item.status.name),
               sourceRefsJson: refs(item.sources), createdAt: now,
-            ));
-      }
-      // Review history is stored apart, keyed by card id: republishing keeps it.
-      for (final card in pack.flashcards) {
-        await _db.into(_db.localFlashcards).insert(LocalFlashcardsCompanion.insert(
-              id: card.id, courseId: courseId, front: card.front, back: card.back,
+            ),
+        ]);
+        // Review history is stored apart, keyed by card id: republishing keeps it.
+        batch.insertAll(_db.localFlashcards, [
+          for (final card in pack.flashcards)
+            LocalFlashcardsCompanion.insert(
+              id: card.id, courseId: courseId, sectionId: Value(card.sectionId),
+              front: card.front, back: card.back, difficulty: Value(card.difficulty),
               sourceRefsJson: refs(card.sources), createdAt: now,
-            ));
-      }
-      for (final question in pack.questions) {
-        await _db.into(_db.localQuizQuestions).insert(LocalQuizQuestionsCompanion.insert(
-              id: question.id, courseId: courseId, kind: question.kind.name, prompt: question.prompt,
+            ),
+        ]);
+        batch.insertAll(_db.localQuizQuestions, [
+          for (final question in pack.questions)
+            LocalQuizQuestionsCompanion.insert(
+              id: question.id, courseId: courseId, sectionId: Value(question.sectionId),
+              kind: question.kind.name, prompt: question.prompt,
               optionsJson: Value(jsonEncode(question.options.map((option) => option.toJson()).toList())),
               answerJson: question.answerJson, explanation: Value(question.explanation),
-              sourceRefsJson: refs(question.sources), createdAt: now,
-            ));
-      }
+              difficulty: Value(question.difficulty), sourceRefsJson: refs(question.sources), createdAt: now,
+            ),
+        ]);
+      });
       await _access.assertUnchanged(revision, owned: true);
     });
   }

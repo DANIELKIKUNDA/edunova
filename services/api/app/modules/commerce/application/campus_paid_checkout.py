@@ -76,12 +76,24 @@ class CampusPaidCheckoutService:
             ensure_campus_payment(payment)
             order = tx.lock_order_by_payment(payment.id)
             ensure_paid_amount_matches(order, payment, event.amount)
+            if order.is_paid and is_reversal(event.state):
+                # A signed reversal is not a duplicate success. Freeze only
+                # the affected grant and preserve payment history for review.
+                tx.freeze_reversed_license(order.institution_id, order.license_id)
+                order.status = "paid_review"
+                payment.state = PaymentState.REVERSED
+                payment.updated_at = self.now()
+                tx.save_order(order)
+                tx.save_payment_state(payment)
+                return {"accepted": True, "payment_id": payment.id,
+                        "state": order.status, "license_id": order.license_id,
+                        "duplicate": False}
             if order.is_paid:
                 return {"accepted": True, "payment_id": payment.id, "state": "succeeded",
                         "license_id": order.license_id, "duplicate": True}
             if not order.is_pending or payment.state not in UNSETTLED_PAYMENT_STATES:
                 return {"accepted": True, "payment_id": payment.id, "state": order.status,
-                        "license_id": None, "duplicate": True}
+                        "license_id": order.license_id, "duplicate": True}
             now = self.now()
             if is_success(event.state):
                 self._grant(tx, order, payment, now)

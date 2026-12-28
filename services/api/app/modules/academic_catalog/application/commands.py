@@ -6,7 +6,7 @@ from app.modules.academic_catalog.domain.model import *
 from app.modules.academic_catalog.domain.policies import (
     CURRICULUM_EDITOR_ROLES,
     ensure_accepts_prerequisite, ensure_clone_source, ensure_cohort_can_follow,
-    ensure_cohort_unbound, ensure_prerequisite_keeps_graph_acyclic,
+    ensure_cohort_unbound, ensure_cohort_year_compatible, ensure_prerequisite_keeps_graph_acyclic,
 )
 from app.modules.academic_catalog.application.ports import CampusAccess
 from app.modules.academic_catalog.application.queries import AcademicCatalogViewQueries
@@ -18,13 +18,25 @@ class AcademicCatalogViewCommands:
   self.queries = queries
   self.unit_of_work = unit_of_work
   self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
- def _auth(self,a,i):return self.campus.membership(a,i,CURRICULUM_EDITOR_ROLES)
+ def _auth(self,a,i):
+  member=self.campus.membership(a,i,CURRICULUM_EDITOR_ROLES);self.campus.ensure_writable(i);return member
  def _audit(self,a,action,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='academic_curriculum',entity_id=id,metadata=meta or {})
  @transactional
  def create(self,a,i,*,program_unit_id,effective_academic_year_id,code,title,version=1,source_catalog_id=None):
   self._auth(a,i);p=self.structure.unit(i,program_unit_id);y=self.structure.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
   x=CurriculumVersion.draft(uuid4().hex,i,program_unit_id,effective_academic_year_id,code,title,version,source_catalog_id,a,self.now(),program=p,academic_year=y,existing=self.repo.list_curricula(i,program_unit_id));self.repo.save_curriculum(x);self._audit(a,'academic.curriculum.created',x.id);return x
+ @transactional
+ def add_course(self,a,i,cid,*,semester,ue_code,code,title,credits=None,total_hours=None,cycle=None,level=None):
+  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  if not x:raise ValueError('academic_catalog_not_found')
+  x.ensure_draft()
+  existing=self.repo.courses(cid)
+  ordinal=max((c.ordinal for c in existing),default=0)+1
+  course=CurriculumCourse.draft(uuid4().hex,cid,semester=semester,ue_code=ue_code,code=code,title=title,credits=credits,total_hours=total_hours,ordinal=ordinal,cycle=cycle,level=level,existing=existing)
+  # Lock/update version before appending rows; concurrent publish or append fails.
+  self.repo.save_curriculum(replace(x,row_version=x.row_version+1),x.row_version)
+  self.repo.add_courses([course]);self._audit(a,'academic.curriculum.course_added',cid,{'course_id':course.id});return course
  @transactional
  def import_medicine(self,a,i,cid):
   self._auth(a,i);x=self.repo.curriculum(i,cid)
@@ -72,5 +84,12 @@ class AcademicCatalogViewCommands:
  def bind_cohort(self,a,i,cid,cohort_id):
   self._auth(a,i);x=self.repo.curriculum(i,cid);co=self.structure.cohort(i,cohort_id)
   ensure_cohort_can_follow(x,co)
+  effective=self.structure.period(i,x.effective_academic_year_id)
+  period_id=co.academic_period_id;seen=set();periods=[]
+  while period_id and period_id not in seen:
+   seen.add(period_id);period=self.structure.period(i,period_id)
+   if not period:break
+   periods.append(period);period_id=period.parent_id
+  ensure_cohort_year_compatible(effective,periods)
   ensure_cohort_unbound(self.repo.binding_for_cohort(i,cohort_id))
   b=CurriculumCohortBinding(uuid4().hex,cid,cohort_id,a,self.now());self.repo.add_binding(b);self._audit(a,'academic.curriculum.cohort_bound',cid,{'cohort_id':cohort_id});return b

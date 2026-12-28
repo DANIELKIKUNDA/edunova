@@ -50,11 +50,19 @@ class AcademicUnit:
         if kind not in {UnitKind.CAMPUS,UnitKind.FACULTY,UnitKind.PROGRAM}:raise ValueError('campus_parent_required')
 
     @staticmethod
+    def ensure_identity(name,code):
+        if not name.strip() or not code.strip():raise ValueError('campus_unit_identity_required')
+
+    @staticmethod
     def ensure_code_free(unit_with_same_code):
         if unit_with_same_code:raise ValueError('campus_unit_code_exists')
 @dataclass(frozen=True,slots=True)
 class AcademicPeriod:
     id:str; institution_id:str; kind:PeriodKind; name:str; starts_on:date; ends_on:date; parent_id:str|None; active:bool; row_version:int; created_at:datetime
+
+    @staticmethod
+    def ensure_name(name):
+        if not name.strip():raise ValueError('campus_period_name_required')
 
     @staticmethod
     def ensure_valid_dates(starts_on,ends_on):
@@ -113,7 +121,14 @@ class Cohort:
 
     @staticmethod
     def ensure_program_unit(unit):
-        if not unit or unit.kind!=UnitKind.PROGRAM:raise ValueError('campus_program_required')
+        if not unit or unit.kind!=UnitKind.PROGRAM or not unit.active:raise ValueError('campus_program_required')
+
+    @staticmethod
+    def ensure_identity(name,level):
+        if not name.strip() or not level.strip():raise ValueError('campus_cohort_identity_required')
+
+    def ensure_active(self):
+        if not self.active:raise ValueError('campus_cohort_inactive')
 @dataclass(frozen=True,slots=True)
 class Enrollment:
     id:str; institution_id:str; cohort_id:str; student_account_id:str; active:bool; created_at:datetime

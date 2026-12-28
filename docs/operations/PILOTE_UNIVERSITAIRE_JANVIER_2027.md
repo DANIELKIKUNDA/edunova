@@ -9,6 +9,9 @@ pilote n'est pas une autorisation de mise en production générale.
 
 ### Parcours à démontrer
 
+Pour la configuration de l’établissement et le robot institutionnel avant
+l’import des vrais supports, suivre la [recette pilote établissement](RECETTE_PILOTE_ETABLISSEMENT.md).
+
 1. Le responsable sélectionne un cours depuis son ordinateur. Le ZIP de
    médecine reste hors Git et hors des artefacts de CI. L'inventaire local
    permet de distinguer les niveaux et doublons avant toute importation.

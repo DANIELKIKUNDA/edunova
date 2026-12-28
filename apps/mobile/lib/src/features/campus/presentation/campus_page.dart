@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
+import 'campus_membership_actions.dart';
 
 /// Campus entry point. Institution IDs are obtained from the authenticated API,
 /// never from a user-entered arbitrary tenant ID.
@@ -38,9 +39,16 @@ class CampusPage extends ConsumerWidget {
           Text('Votre espace académique institutionnel, connecté à votre université.'),
         ])),
       const SizedBox(height: 18),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.add_business_outlined),
+        label: const Text('Créer un établissement'),
+        onPressed: () => context.push('/campus/setup'),
+      ),
+      const SizedBox(height: 8),
       Text('Mes accès institutionnels', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 10),
       institutions.when(
+        skipLoadingOnRefresh: false,
         loading: () => const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
         error: (e, _) => Card(child: Padding(padding: const EdgeInsets.all(16),
           child: Column(children: [
@@ -70,13 +78,34 @@ class CampusPage extends ConsumerWidget {
                     ListTile(
                       leading: const Icon(Icons.domain_rounded),
                       title: Text((institution['name'] ?? 'Université').toString()),
-                      subtitle: Text('Rôle : $role · ${membership['state'] ?? 'inconnu'}'),
+                      subtitle: Text('${campusRoleLabel(role)} · ${campusStateLabel(membership['state'], institution['state'])}'),
                     ),
+                    if (membership['state'] == 'invited' &&
+                        institution['state'] == 'active' && id.isNotEmpty)
+                      CampusInvitationAction(
+                        key: ValueKey('invitation-$id'),
+                        institutionId: id,
+                        onAccepted: () => ref.invalidate(campusMembershipsProvider),
+                      ),
                     if (active && id.isNotEmpty)
                       _CampusLicenseStatus(institutionId: id),
                     if (active && id.isNotEmpty) Padding(
                       padding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
                       child: Wrap(spacing: 8, children: [
+                        if (const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'}.contains(role)
+                            && (role != 'faculty_admin' || (membership['unit_id'] is String && (membership['unit_id'] as String).isNotEmpty)))
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.settings_outlined),
+                            label: const Text('Organisation académique'),
+                            onPressed: () => context.push('/campus/setup/${Uri.encodeComponent(id)}'),
+                          ),
+                        if (const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'}.contains(role)
+                            && (role != 'faculty_admin' || (membership['unit_id'] is String && (membership['unit_id'] as String).isNotEmpty)))
+                          CampusInviteMemberAction(
+                            key: ValueKey('invite-member-$id'),
+                            institutionId: id,
+                            unitId: role == 'faculty_admin' ? membership['unit_id'] as String : null,
+                          ),
                         if (const {'teacher', 'student'}.contains(role)) OutlinedButton.icon(
                           icon: const Icon(Icons.menu_book_outlined),
                           label: const Text('Cours et TP'),
@@ -112,7 +141,7 @@ class CampusPage extends ConsumerWidget {
                           ),
                         if (canAnalyze) OutlinedButton.icon(
                           icon: const Icon(Icons.insights_outlined),
-                          label: const Text('Intelligence'),
+                          label: Text(role == 'teacher' ? 'Suivi pédagogique' : 'Tableau de bord académique'),
                           onPressed: () => context.push('/campus/intelligence/${Uri.encodeComponent(id)}'),
                         ),
                       ]),

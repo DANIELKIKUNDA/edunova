@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../features/contributions/presentation/shared_papers_page.dart';
 import '../features/commerce/presentation/platform_campus_offers_page.dart';
 import '../features/campus_services/presentation/campus_alumni_page.dart';
@@ -38,6 +39,7 @@ import '../features/analytics/presentation/analytics_page.dart';
 import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
+import '../features/campus/presentation/campus_setup_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
 import '../features/campus_tp/presentation/campus_courses_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
@@ -85,6 +87,10 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+    GoRoute(path: '/campus/setup', builder: (_, __) => const CampusSetupPage()),
+    GoRoute(path: '/campus/setup/:institutionId', builder: (_, state) =>
+      CampusSetupPage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/alumni/:institutionId', builder: (_, state) =>
       CampusAlumniPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/academic-rooms/:institutionId', builder: (_, state) =>

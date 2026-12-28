@@ -111,6 +111,7 @@ jobs:
         run: |
           mkdir -p ../../certification-results/phase21
           python -m pytest -q \
+            tests/test_university_pilot_journey.py \
             tests/test_sync_lot7.py \
             tests/test_platform_governance_owner_isolation.py \
             tests/test_platform_governance_recovery.py \

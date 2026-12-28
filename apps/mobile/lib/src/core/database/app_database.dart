@@ -859,6 +859,9 @@ class LocalAnalyticsRecommendationFeedback extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(connection.openConnection());
 
+  /// Allows a caller to provide an isolated database executor for tests.
+  AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
+
   @override
   int get schemaVersion => 16;
 

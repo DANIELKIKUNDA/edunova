@@ -15,8 +15,17 @@ class CommercialQueries:
     def admin(self,institution_id,actor_id):
         m=self.campus.active_member(institution_id,actor_id)
         if not m or not may_administer_campus_commerce(m.role): raise PermissionError('campus_commerce_admin_required')
+    def license_for_access(self, institution_id, *, now):
+        latest = self.repo.current_license(institution_id)
+        # A future prepaid renewal must not interrupt the currently paid term.
+        # Frozen latest licences remain authoritative: never bypass suspension
+        # or cancellation by falling back to an older active licence.
+        if latest and latest.starts_at > now and not license_is_frozen(latest):
+            return self.repo.latest_started_license(institution_id, now) or latest
+        return latest
     def license_status(self,institution_id):
-        lic=self.repo.current_license(institution_id); active=self.campus.active_student_count(institution_id); now=self.now()
+        now=self.now()
+        lic=self.license_for_access(institution_id, now=now); active=self.campus.active_student_count(institution_id)
         return {'license':lic,'effective_state':lic.effective_state(now).value if lic else None,'active_students':active,'permitted':bool(lic and lic.permits(now,active)),'seat_overage':max(0,active-(lic.seats if lic else 0))}
     def reconcile_provider(self,*,provider,expected_payments,provider_records):
         # expected/provider records: iterable of {'reference': str, 'amount_cdf': int}

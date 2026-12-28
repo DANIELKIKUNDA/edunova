@@ -22,6 +22,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final _semester = TextEditingController();
   final _institution = TextEditingController();
   bool _saving = false;
+  String? _error;
   String? _existingProfileId;
 
   @override
@@ -99,6 +100,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                             controller: _institution,
                             decoration: const InputDecoration(prefixIcon: Icon(Icons.location_city_rounded), labelText: 'Université / établissement (facultatif)'),
                           ),
+                          if (_error != null) Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                          ),
                           const SizedBox(height: 20),
                           SizedBox(
                             width: double.infinity,
@@ -130,8 +135,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() { _saving = true; _error = null; });
     final profile = AcademicProfile(
       id: _existingProfileId ?? const Uuid().v4(),
       faculty: _faculty.text.trim(),
@@ -141,8 +146,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       institution: _institution.text.trim().isEmpty ? null : _institution.text.trim(),
       updatedAt: DateTime.now().toUtc(),
     );
-    await ref.read(academicProfileRepositoryProvider).save(profile);
-    if (!mounted) return;
-    context.go('/home');
+    try {
+      await ref.read(academicProfileRepositoryProvider).save(profile);
+      if (!mounted) return;
+      context.go('/home');
+    } catch (_) {
+      if (mounted) setState(() {
+        _saving = false;
+        _error = 'Impossible d’enregistrer le parcours. Réessayez.';
+      });
+    }
   }
 }

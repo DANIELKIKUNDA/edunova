@@ -77,3 +77,31 @@ def test_renewal_extends_existing_term(flow):
         rows=s.scalars(select(CampusLicenseRow).order_by(CampusLicenseRow.starts_at)).all()
         assert len(rows)==2
         assert rows[1].starts_at==rows[0].ends_at
+
+def test_verified_reversal_after_success_freezes_granted_license_for_review(flow):
+    result = checkout(flow)
+    first = flow[0].verified_event(provider_name=flow[2].name, event=event(flow, result))
+    reversed_event = event(flow, result, PaymentState.REVERSED)
+    reversed_response = flow[0].verified_event(provider_name=flow[2].name, event=reversed_event)
+    assert reversed_response['state'] == 'paid_review'
+    assert reversed_response['license_id'] == first['license_id']
+    with flow[1]() as s:
+        assert s.get(CampusLicenseRow, first['license_id']).state == 'suspended'
+    repeated = flow[0].verified_event(provider_name=flow[2].name, event=reversed_event)
+    assert repeated['duplicate'] is True
+    assert repeated['state'] == 'paid_review'
+    stale_success = flow[0].verified_event(provider_name=flow[2].name, event=event(flow, result))
+    assert stale_success['state'] == 'paid_review'
+    with flow[1]() as s:
+        assert s.query(CampusLicenseRow).count() == 1
+        assert s.get(CampusLicenseRow, first['license_id']).state == 'suspended'
+
+def test_reversal_does_not_rewrite_later_paid_grant(flow):
+    first_order = checkout(flow, 'abcdefgh')
+    first = flow[0].verified_event(provider_name=flow[2].name, event=event(flow, first_order))
+    second_order = checkout(flow, 'ijklmnop')
+    second = flow[0].verified_event(provider_name=flow[2].name, event=event(flow, second_order))
+    flow[0].verified_event(provider_name=flow[2].name, event=event(flow, first_order, PaymentState.REVERSED))
+    with flow[1]() as s:
+        assert s.get(CampusLicenseRow, first['license_id']).state == 'suspended'
+        assert s.get(CampusLicenseRow, second['license_id']).state == 'active'

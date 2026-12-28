@@ -477,6 +477,12 @@ class SqlAlchemyCommercialRepository:
         with self.sf() as s:
             r=s.scalar(select(CampusLicenseRow).where(CampusLicenseRow.institution_id==i).order_by(CampusLicenseRow.ends_at.desc()))
             return None if not r else CampusLicense(r.id,r.institution_id,r.plan_code,LicenseState(r.state),r.seats,r.price_cdf,_utc(r.starts_at),_utc(r.ends_at),_utc(r.grace_until),r.created_by,_utc(r.created_at))
+    def latest_started_license(self, institution_id, now):
+        with self.sf() as s:
+            r=s.scalar(select(CampusLicenseRow).where(CampusLicenseRow.institution_id==institution_id,
+                                                     CampusLicenseRow.starts_at<=now)
+                       .order_by(CampusLicenseRow.ends_at.desc()).limit(1))
+            return None if not r else CampusLicense(r.id,r.institution_id,r.plan_code,LicenseState(r.state),r.seats,r.price_cdf,_utc(r.starts_at),_utc(r.ends_at),_utc(r.grace_until),r.created_by,_utc(r.created_at))
     def append_ledger(self,x):
         with self.sf() as s:
             existing=s.scalar(select(CommercialLedgerRow).where(CommercialLedgerRow.kind==x.kind.value,CommercialLedgerRow.reference_type==x.reference_type,CommercialLedgerRow.reference_id==x.reference_id,CommercialLedgerRow.partner_id==x.partner_id))

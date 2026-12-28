@@ -49,3 +49,36 @@ def test_renewal_plan_rejects_ambiguous_whitespace():
     service, _ = setup()
     with pytest.raises(ValueError, match='invalid_plan_code'):
         service.renew_license(**(KW | {'plan_code': ' campus '}), renewal_reference='valid')
+
+def test_advance_renewal_does_not_interrupt_current_access():
+    service, repo = setup()
+    first = service.create_license(**KW)
+    renewed = service.renew_license(**KW, renewal_reference='prepaid-next-term')
+    status = service.license_status('u')
+    assert status['permitted'] is True
+    assert status['license'].id == first.id
+    # Management still tracks the latest contract, preventing frozen renewals.
+    assert repo.current_license('u').id == renewed.id
+    service.suspend_license(institution_id='u', actor_id='a')
+    assert service.license_status('u')['permitted'] is False
+
+def test_combined_access_preserves_paid_term_and_independent_personal_premium(monkeypatch):
+    from types import SimpleNamespace
+    from app.modules.commerce.api import router
+    from app.modules.campus.domain.model import CampusRole
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    service, repo = setup()
+    # The repository contains two consecutive licences, using actual route time.
+    service.now = lambda: now
+    first = service.create_license(**KW)
+    service.renew_license(**KW, renewal_reference='prepaid-next-term')
+    monkeypatch.setattr(router.runtime.commercial_queries, 'license_for_access', service.license_for_access)
+    monkeypatch.setattr(router.runtime.commerce_queries, 'snapshot', lambda _: SimpleNamespace(premium=False, premium_until=None))
+    monkeypatch.setattr(router.runtime.campus_access, 'active_member', lambda *_: SimpleNamespace(role=CampusRole.STUDENT))
+    monkeypatch.setattr(router.runtime.campus_access, 'is_institution_active', lambda _: True)
+    monkeypatch.setattr(router.runtime.campus_access, 'active_student_count', lambda _: 1)
+    view = router.combined_access('u', SimpleNamespace(account_id='student'))
+    assert view['campus_access'] is True
+    assert view['personal_premium'] is False
+    assert view['campus_access_until'] == first.ends_at.isoformat()

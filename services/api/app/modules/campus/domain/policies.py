@@ -5,6 +5,7 @@ WRITE_ROLES = frozenset({CampusRole.OWNER, CampusRole.RECTOR, CampusRole.ADMIN, 
 # Faculty administrators also manage the academic structure, inside their own unit.
 STRUCTURE_ROLES = WRITE_ROLES | {CampusRole.FACULTY_ADMIN}
 READ_ROLES = frozenset(CampusRole)
+MEMBERSHIP_DIRECTORY_ROLES = STRUCTURE_ROLES | {CampusRole.AUDITOR}
 
 
 def ensure_can_assign_role(actor_role, target_role) -> None:
@@ -26,3 +27,9 @@ def ensure_can_assign_role(actor_role, target_role) -> None:
 def is_limited_to_own_units(role) -> bool:
     """A faculty administrator only acts inside the unit they manage."""
     return role == CampusRole.FACULTY_ADMIN
+
+def ensure_can_manage_member(actor_role, current_role) -> None:
+    """Changing another member must not bypass the grant-role hierarchy."""
+    if actor_role == CampusRole.OWNER:
+        return  # Membership itself enforces immutable owner restrictions.
+    ensure_can_assign_role(actor_role,current_role)

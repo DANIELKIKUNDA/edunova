@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.campus.domain.model import *
-from app.modules.campus.domain.policies import READ_ROLES,ensure_can_assign_role,is_limited_to_own_units
+from app.modules.campus.domain.policies import READ_ROLES,MEMBERSHIP_DIRECTORY_ROLES,ensure_can_assign_role,is_limited_to_own_units
 
 
 class CampusQueries:
@@ -34,7 +34,9 @@ class CampusQueries:
         return m
     def institution(self,actor_id,institution_id):self.membership(actor_id,institution_id,READ_ROLES);return self.repo.institution(institution_id)
     def list_members(self,actor_id,institution_id):
-        actor=self.membership(actor_id,institution_id,READ_ROLES);members=self.repo.list_members(institution_id)
+        actor=self.membership(actor_id,institution_id,READ_ROLES)
+        if actor.role not in MEMBERSHIP_DIRECTORY_ROLES:return (actor,)
+        members=self.repo.list_members(institution_id)
         if not is_limited_to_own_units(actor.role):return members
         allowed=self._descendant_unit_ids(institution_id,actor.unit_id) if actor.unit_id else set()
         return tuple(m for m in members if m.account_id==actor_id or (m.unit_id and m.unit_id in allowed))

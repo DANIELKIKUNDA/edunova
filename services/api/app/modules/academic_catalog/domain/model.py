@@ -2,6 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from math import isfinite
 
 class CurriculumState(StrEnum): DRAFT='draft'; PUBLISHED='published'; RETIRED='retired'
 @dataclass(frozen=True,slots=True)
@@ -35,6 +36,18 @@ class CurriculumVersion:
   return replace(self,state=CurriculumState.RETIRED,row_version=self.row_version+1,retired_at=now)
 @dataclass(frozen=True,slots=True)
 class CurriculumCourse:
+ @staticmethod
+ def draft(id,curriculum_id,*,semester,ue_code,code,title,credits,total_hours,ordinal,cycle=None,level=None,existing=()):
+  ue_code=ue_code.strip().upper();code=code.strip().upper();title=title.strip()
+  cycle=cycle.strip() if cycle else None;level=level.strip() if level else None
+  if not 1<=semester<=100:raise ValueError('academic_catalog_invalid_semester')
+  if not ue_code or len(ue_code)>80 or not code or len(code)>80 or not title or len(title)>320:raise ValueError('academic_catalog_course_identity_required')
+  if credits is not None and (not isfinite(credits) or credits<0):raise ValueError('academic_catalog_invalid_credits')
+  if total_hours is not None and (total_hours<0 or total_hours>2147483647):raise ValueError('academic_catalog_invalid_hours')
+  if any(v and len(v)>80 for v in (cycle,level)):raise ValueError('academic_catalog_invalid_course_level')
+  if any(c.semester==semester and c.code and c.code.strip().upper()==code for c in existing):raise ValueError('academic_catalog_course_code_exists')
+  return CurriculumCourse(id,curriculum_id,semester,ue_code,code,title,credits,total_hours,ordinal,cycle,level)
+
  id:str; curriculum_id:str; semester:int; ue_code:str; code:str|None; title:str; credits:float|None; total_hours:int|None; ordinal:int; cycle:str|None=None; level:str|None=None; ue_declared_credits:float|None=None; cmi:int|None=None; tp_td:int|None=None; tpe:int|None=None; percent:float|None=None
 @dataclass(frozen=True,slots=True)
 class Prerequisite:

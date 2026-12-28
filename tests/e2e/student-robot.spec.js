@@ -239,7 +239,7 @@ test('a new student signs up, studies and pays Premium like a real person', asyn
   expect(browserErrors, JSON.stringify(browserErrors)).toHaveLength(0);
 });
 
-test('a returning student signs in on a new phone like a real person', async ({ page, request }) => {
+test('a returning account signs in on a new phone and configures a university in the interface', async ({ page, request }) => {
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   const email = `robot-return-${suffix}@example.test`;
   const password = `Robot-${suffix}!`;
@@ -260,11 +260,94 @@ test('a returning student signs in on a new phone like a real person', async ({ 
     (response) => response.url().endsWith('/v1/identity/login') && response.request().method() === 'POST',
   );
   await tap(page, 'Se connecter');
-  expect((await login).status()).toBe(200);
+  const loginResponse = await login;
+  expect(loginResponse.status()).toBe(200);
+  const auth = { Authorization: `Bearer ${(await loginResponse.json()).access_token}` };
   note('returning-login');
 
   // No academic path on this phone yet: onboarding comes first.
   await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
   await expect(shown(page, 'Configure ton parcours')).toBeVisible();
   await snap(page, '11-returning-student-onboarding');
+  await type(page, 'Faculté / domaine', 'Sciences');
+  await type(page, 'Filière / programme', 'Informatique');
+  await type(page, 'Niveau', 'BAC1');
+  await type(page, 'Semestre', 'S1');
+  await tap(page, 'Continuer');
+  await expect(page).toHaveURL(/#\/home/, { timeout: 60000 });
+
+  // University setup, through the real UI and the same API/database as the
+  // student robot. No terminal, mocked response, or direct DB write.
+  await page.goto('/#/campus', { waitUntil: 'domcontentloaded' });
+  await enableSemantics(page);
+  await tap(page, 'Créer un établissement');
+  await expect(page).toHaveURL(/#\/campus\/setup$/);
+  await expect(shown(page, 'Nouveau Campus')).toBeVisible();
+  await tap(page, 'Créer un établissement');
+  const institutionName = 'Universite fictive robot ' + suffix;
+  const facultyName = 'Faculte Robot Sciences';
+  await type(page, 'Nom officiel', institutionName);
+  await type(page, 'Identifiant court (ex. institut-demo)', 'gui-' + suffix);
+  await type(page, 'Ville', 'Lubumbashi');
+  const createInstitution = page.waitForResponse(response =>
+    response.url().endsWith('/v1/campus/institutions') && response.request().method() === 'POST');
+  await tap(page, 'Enregistrer');
+  const institutionResponse = await createInstitution;
+  expect(institutionResponse.status()).toBe(200);
+  const institution = await institutionResponse.json();
+  expect(institution.name).toBe(institutionName);
+  await expect(shown(page, institutionName)).toBeVisible();
+  await expect(shown(page, '1. Structure académique')).toBeVisible();
+  await snap(page, '12-campus-created');
+
+  await tap(page, 'Faculté');
+  await type(page, 'Nom', facultyName);
+  await type(page, 'Code court', 'SCI');
+  const unitsPath = `/v1/campus/institutions/${institution.id}/units`;
+  const createFaculty = page.waitForResponse(response =>
+    response.url().endsWith(unitsPath) && response.request().method() === 'POST');
+  await tap(page, 'Enregistrer');
+  const facultyResponse = await createFaculty;
+  expect(facultyResponse.status()).toBe(200);
+  const faculty = await facultyResponse.json();
+  expect(faculty.name).toBe(facultyName);
+  expect(faculty.kind).toBe('faculty');
+  await expect(shown(page, facultyName)).toBeVisible();
+  await snap(page, '13-campus-faculty-created');
+
+  // Re-open the institution link and verify persistence from the API, not
+  // merely the pre-reload screen or the POST response.
+  const campusSetup = `/#/campus/setup/${institution.id}`;
+  await page.goto(campusSetup, { waitUntil: 'domcontentloaded' });
+  await enableSemantics(page);
+  await expect(shown(page, institutionName)).toBeVisible();
+  await expect(shown(page, facultyName)).toBeVisible();
+  const persisted = await request.get(apiBase + unitsPath, { headers: auth });
+  expect(persisted.status()).toBe(200);
+  expect((await persisted.json()).some(row => row.id === faculty.id && row.name === facultyName)).toBe(true);
+  await snap(page, '14-campus-persisted');
+  note('campus-setup-persisted', { institution: true, faculty: true });
+
+  // Another genuine synthetic institution, not a fabricated missing ID:
+  // a deep link must not expose its name or its administrative actions.
+  const other = await request.post(`${apiBase}/v1/identity/register`, {
+    data: { display_name: 'Robot Autre', email: `robot-other-${suffix}@example.test`,
+      password, device_name: 'robot-other-device' },
+  });
+  expect(other.status()).toBe(201);
+  const otherAuth = { Authorization: `Bearer ${(await other.json()).access_token}` };
+  const otherCampusResponse = await request.post(`${apiBase}/v1/campus/institutions`, {
+    headers: otherAuth, data: { name: 'Campus prive fictif', slug: 'other-' + suffix, country_code: 'CD' },
+  });
+  expect(otherCampusResponse.status()).toBe(200);
+  const otherCampus = await otherCampusResponse.json();
+  const denied = await request.get(`${apiBase}/v1/campus/institutions/${otherCampus.id}/units`, { headers: auth });
+  expect(denied.status()).toBe(403);
+  await page.goto(`/#/campus/setup/${otherCampus.id}`, { waitUntil: 'domcontentloaded' });
+  await enableSemantics(page);
+  await expect(shown(page, /Accès refusé ou session modifiée/)).toBeVisible();
+  await expect(shown(page, otherCampus.name)).toHaveCount(0);
+  await expect(control(page, 'Faculté')).toHaveCount(0);
+  await snap(page, '15-campus-unauthorized');
+  note('campus-setup-other-tenant-denied', { status: denied.status() });
 });

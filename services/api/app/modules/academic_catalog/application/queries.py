@@ -5,6 +5,8 @@ from app.modules.academic_catalog.application.ports import CampusAccess
 
 class AcademicCatalogViewQueries:
  def __init__(self,repo,campus,structure:CampusAccess,source_catalog,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
+ def list(self,a,i,program_unit_id=None):
+  self.campus.membership(a,i);return self.repo.list_curricula(i,program_unit_id)
  def validate(self,a,i,cid):
   self.campus.membership(a,i);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')

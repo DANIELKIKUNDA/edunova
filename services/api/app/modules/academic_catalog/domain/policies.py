@@ -48,3 +48,16 @@ def ensure_cohort_can_follow(curriculum, cohort):
 def ensure_cohort_unbound(binding):
     if binding:
         raise ValueError('academic_catalog_cohort_already_bound')
+
+def ensure_cohort_year_compatible(effective, ancestors):
+    """The version applies from its effective year onward, including terms/semesters."""
+    if not effective or effective.kind != 'academic_year' or effective.starts_on is None:
+        raise ValueError('academic_catalog_cohort_year_mismatch')
+    for period in ancestors:
+        if not period.active:
+            break
+        if period.kind == 'academic_year':
+            if period.starts_on is not None and period.starts_on >= effective.starts_on:
+                return
+            break
+    raise ValueError('academic_catalog_cohort_year_mismatch')
