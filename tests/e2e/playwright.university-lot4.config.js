@@ -4,12 +4,14 @@ const executablePath = process.env.EDUNOVA_ROBOT_CHROME_EXECUTABLE;
 module.exports = defineConfig({
   testDir: '.',
   testMatch: /university-lot4-robot\.spec\.js/,
-  timeout: 1200000,
+  timeout: 720000,
   expect: { timeout: 45000 },
   workers: 1,
   retries: 0, // A second attempt would reuse accounts/database and mask real failures.
   outputDir: '../../university-lot4-results/test-output',
   use: {
+    actionTimeout: 20000,
+    navigationTimeout: 120000,
     baseURL: process.env.EDUNOVA_ROBOT_APP_URL || 'http://127.0.0.1:8080',
     ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
     viewport: { width: 1440, height: 1000 },

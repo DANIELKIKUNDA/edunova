@@ -11,6 +11,7 @@ const journal = [];
 fs.mkdirSync(evidence, { recursive: true });
 function note(step, detail = {}) {
   journal.push({ at: new Date().toISOString(), step, ...detail });
+  fs.writeFileSync(evidence+'/journal-progress.json',JSON.stringify({synthetic:true,journal},null,2));
 }
 async function shot(page, name) {
   await page.screenshot({ path: `${evidence}/${name}.png`, fullPage: false });
@@ -30,6 +31,9 @@ async function semantics(page) {
   if (await placeholder.count()) await placeholder.evaluate(element => element.click());
 }
 async function goto(page, path, reload = false) {
+  // Contexts are created manually, so apply bounded action defaults to each page.
+  page.setDefaultTimeout(20000);
+  page.setDefaultNavigationTimeout(120000);
   // Native-style GoRouter push can leave the old hash in the browser.
   // Reload when opening the same hash, rather than accidentally asserting
   // against the previous pushed page.
@@ -202,7 +206,7 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   const own=await api(request,'GET',base+'/my-finance',fixture.student.auth);
   expect(own.balances_by_currency.CDF).toBe(175000);
   await shot(studentPage,'04-student-own-mobile-receipt');
-  const pdfWait=studentPage.waitForResponse(r=>new URL(r.url()).pathname===base+'/receipts/'+receipt.id+'/pdf');
+  const pdfWait=studentPage.waitForResponse(r=>new URL(r.url()).pathname===base+'/receipts/'+receipt.id+'/pdf',{timeout:45000});
   await tap(studentPage,'Ouvrir le reçu PDF');
   const pdf=await pdfWait;
   expect(pdf.status()).toBe(200);
@@ -216,6 +220,7 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   expect(downloaded.suggestedFilename()).toContain(receipt.reference);
   const pdfFile=await downloaded.path();
   expect(fs.readFileSync(pdfFile).subarray(0,5).toString()).toBe('%PDF-');
+  note('receipt-downloaded', { filename: downloaded.suggestedFilename(), byteLength: fs.statSync(pdfFile).size });
   await tap(studentPage,'Fermer');
   await goto(studentPage, route, true);
   await see(studentPage,receipt.reference);
@@ -236,10 +241,16 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
     ['Année académique','Année de recette',true],['Devise','Franc congolais (CDF)',true]
   ],'POST',base+'/schedules','Confirmer en ligne');
   await see(officer,'Barème robot complémentaire');
-  await shown(officer,'Barème robot complémentaire',true).click();
+  // Flutter ListTile exposes a single button named title + status/currency.
+  // Select that actual rendered control and require the real detail request.
+  const draftDetail=await requiredResponse(officer,'GET',base+'/schedules/'+schedule.id,'Barème robot complémentaire Brouillon · CDF');
+  expect(draftDetail.schedule.id).toBe(schedule.id);
+  expect(draftDetail.schedule.state).toBe('draft');
+  note('fee-schedule-selected', { schedule: schedule.id });
   await uiForm(officer,'Ajouter un frais',[['Code','ROB'],['Libellé','Frais robot'],['Montant','500'],['Échéance AAAA-MM-JJ','2027-02-01']], 'POST',base+'/schedules/'+schedule.id+'/items','Confirmer en ligne');
   await uiForm(officer,'Publier le barème',[], 'POST',base+'/schedules/'+schedule.id+'/publish','Confirmer en ligne');
   await see(officer,'Frais robot');
+  note('fee-schedule-published', { schedule: schedule.id });
   await shot(officer,'05a-published-fee-schedule');
   await tap(officer,'Recouvrement');
   await see(officer,'FICTIF Élève');
@@ -251,6 +262,7 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   ], 'POST',base+'/payment-plans','Confirmer en ligne');
   expect(plan.plan.currency).toBe('CDF');
   expect(plan.lines.map(x=>x.amount_minor)).toEqual([125000,100000]);
+  note('payment-plan-created', { plan: plan.plan.id, amounts: plan.lines.map(x=>x.amount_minor) });
   await see(officer,'Échéancier robot');
   await shot(officer,'05b-payment-plan');
   await tap(officer,'Mobile Money');
