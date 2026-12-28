@@ -13,6 +13,8 @@ String campusRoleLabel(String role) => const {
   'teacher': 'Enseignant',
   'student': 'Étudiant',
   'auditor': 'Auditeur',
+  'cashier': 'Caissier',
+  'finance_officer': 'Responsable financier',
 }[role] ?? 'Rôle non reconnu';
 
 String campusStateLabel(Object? membership, Object? institution) {

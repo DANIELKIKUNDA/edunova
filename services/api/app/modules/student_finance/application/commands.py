@@ -70,7 +70,7 @@ class StudentFinanceCommands:
   if old:
    ensure_external_reference_replay(old,student_id,amount_minor,currency,method)
    return old
-  if method=='cash':ensure_cash_can_be_taken(self.repo.open_cash_session(i,a),currency)
+  if method=='cash':ensure_cash_can_be_taken(self.repo.open_cash_session_for_update(i,a),currency)
   # SQL-backed finance posts the receipt, allocations and ledger atomically.
   # In-memory test repositories retain the legacy interface.
   if callable(getattr(type(self.repo),'post_payment_atomic',None)):
@@ -95,9 +95,10 @@ class StudentFinanceCommands:
  def refund(self,a,i,receipt_id,reason):
   self._auth(a,i);r=self.repo.receipt(receipt_id)
   if not r or r.institution_id!=i:raise ValueError('finance_receipt_not_found')
+  session=self.repo.open_cash_session_for_update(i,a)
   self.repo.lock_student_account(r.student_id);r=self.repo.receipt(receipt_id)
   r.ensure_refundable(reason)
-  ensure_cash_refund_allowed(r,a,self.repo.open_cash_session(i,a))
+  ensure_cash_refund_allowed(r,a,session)
   # Refund is append-only: original payment remains; offset entries reopen allocated charges.
   payments=[e for e in self.repo.ledger(r.student_id) if e.reference==r.reference and e.kind==TxKind.PAYMENT]
   for e in payments:
@@ -111,7 +112,7 @@ class StudentFinanceCommands:
   x=CashSession(uuid4().hex,i,a,currency,opening_float_minor,CashState.OPEN,self.now(),None,None,None,None,None);self.repo.add_cash_session(x);self._audit(a,'finance.cash.opened',x.id);return x
  @transactional
  def close_cash(self,a,i,counted_minor,note=None):
-  self._cash_auth(a,i);x=self.repo.open_cash_session(i,a)
+  self._cash_auth(a,i);x=self.repo.open_cash_session_for_update(i,a)
   ensure_cash_session_open(x)
   x.ensure_valid_count(counted_minor)
   now=self.now();cash=sum(r.amount_minor for r in self.repo.cash_receipts(i,a,x.opened_at,now))

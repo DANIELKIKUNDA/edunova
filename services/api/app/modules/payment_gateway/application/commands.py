@@ -62,6 +62,7 @@ class PaymentGatewayCommands:
   return x
  @transactional
  def cancel(self,a,i,intent_id,reason):
+  self.campus.ensure_writable(i);self.campus.membership(a,i)
   x=self.repo.get(intent_id)
   if x and a!=x.created_by:self.campus.membership(a,i,FINANCE_WRITE)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')

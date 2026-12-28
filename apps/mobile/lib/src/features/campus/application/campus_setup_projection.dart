@@ -83,7 +83,7 @@ List<String> campusAssignableRoles(Object? actorRole) => switch (actorRole) {
           'faculty_admin',
           'teacher',
           'student',
-          'auditor',
+          'auditor', 'cashier', 'finance_officer',
         ],
       'rector' => const [
           'admin',
@@ -91,9 +91,10 @@ List<String> campusAssignableRoles(Object? actorRole) => switch (actorRole) {
           'faculty_admin',
           'teacher',
           'student',
-          'auditor',
+          'auditor', 'cashier', 'finance_officer',
         ],
-      'admin' || 'academic_admin' => const [
+      'admin' => const ['faculty_admin','teacher','student','auditor','cashier','finance_officer'],
+      'academic_admin' => const [
           'faculty_admin',
           'teacher',
           'student',

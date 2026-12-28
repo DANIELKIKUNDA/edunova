@@ -1,8 +1,8 @@
-from sqlalchemy import String,Integer,DateTime,Date,Boolean,UniqueConstraint,select,func
+from sqlalchemy import String,Integer,DateTime,Date,Boolean,UniqueConstraint,select,func,Index,text
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.student_finance.domain.model import *
-from app.modules.student_finance.domain.policies import allocate_payment_by_due_date, ensure_external_reference_replay
+from app.modules.student_finance.domain.policies import allocate_payment_by_due_date, ensure_external_reference_replay, reject_concurrent_cash_open
 class FeeScheduleRow(Base):
  __tablename__='student_fee_schedules';__table_args__=(UniqueConstraint('institution_id','program_unit_id','academic_year_id','name',name='uq_fee_schedule_scope'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);program_unit_id:Mapped[str]=mapped_column(String(64),index=True);academic_year_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(160));currency:Mapped[str]=mapped_column(String(8));state:Mapped[str]=mapped_column(String(20),index=True);row_version:Mapped[int]=mapped_column(Integer);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True));published_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True)
@@ -55,6 +55,7 @@ class SqlStudentFinanceRepository:
   with self.sf() as s:r=s.get(FinanceReceiptRow,rid);r.reversed=True;s.commit()
 class CashSessionRow(Base):
  __tablename__='student_finance_cash_sessions'
+ __table_args__=(Index('uq_finance_one_open_cash','institution_id','cashier_id',unique=True,sqlite_where=text("state='open'"),postgresql_where=text("state='open'")),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);cashier_id:Mapped[str]=mapped_column(String(64),index=True);currency:Mapped[str]=mapped_column(String(8));opening_float_minor:Mapped[int]=mapped_column(Integer);state:Mapped[str]=mapped_column(String(20),index=True);opened_at:Mapped[object]=mapped_column(DateTime(timezone=True));closed_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True);expected_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);counted_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);variance_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);close_note:Mapped[str|None]=mapped_column(String(1000),nullable=True)
 class SponsorAgreementRow(Base):
  __tablename__='student_finance_sponsor_agreements';__table_args__=(UniqueConstraint('institution_id','reference',name='uq_sponsor_agreement_ref'),)
@@ -74,8 +75,20 @@ SqlStudentFinanceRepository.open_cash_session=lambda self,i,a: (lambda r:_cash(r
 def _scalar(self,q):
  with self.sf() as s:return s.scalar(q)
 SqlStudentFinanceRepository._scalar=_scalar
+def _open_cash_for_update(self,i,a):
+ with self.sf() as s:
+  row=s.scalar(select(CashSessionRow).where(CashSessionRow.institution_id==i,CashSessionRow.cashier_id==a,CashSessionRow.state==CashState.OPEN.value).with_for_update())
+  return _cash(row) if row else None
+SqlStudentFinanceRepository.open_cash_session_for_update=_open_cash_for_update
 def _add_cash(self,x):
- with self.sf() as s:s.add(CashSessionRow(**{**x.__dict__,'state':x.state.value}));s.commit()
+ from sqlalchemy.exc import IntegrityError
+ try:
+  with self.sf() as s:
+   s.add(CashSessionRow(**{**x.__dict__,'state':x.state.value}))
+   s.flush()
+   s.commit()
+ except IntegrityError:
+  reject_concurrent_cash_open()
 SqlStudentFinanceRepository.add_cash_session=_add_cash
 def _close_cash(self,x):
  with self.sf() as s:r=s.get(CashSessionRow,x.id);[setattr(r,k,(v.value if hasattr(v,'value') else v)) for k,v in x.__dict__.items()];s.commit()

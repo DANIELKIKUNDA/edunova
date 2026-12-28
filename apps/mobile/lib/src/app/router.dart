@@ -53,6 +53,7 @@ import '../features/university_pedagogy/presentation/teaching_page.dart';
 import '../features/university_pedagogy/presentation/attendance_page.dart';
 import '../features/university_pedagogy/presentation/assessment_page.dart';
 import '../features/university_pedagogy/presentation/jury_page.dart';
+import '../features/university_finance/presentation/finance_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
 
@@ -130,6 +131,7 @@ final edunovaRouter = GoRouter(
       PhysicalLibraryPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/intelligence/:institutionId', builder: (_, state) =>
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/finance/:institutionId', builder: (_, s) => FinancePage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/jury/:institutionId', builder: (_, s) => JuryPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/jury/:institutionId/:sessionId', builder: (_, s) => JurySessionPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),

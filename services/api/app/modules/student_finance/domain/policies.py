@@ -224,3 +224,7 @@ def recovery_by_student(charges, today):
         if charge.due_on and charge.due_on < today:
             currency["overdue_minor"] += outstanding
     return result
+
+
+def reject_concurrent_cash_open():
+    raise ValueError("finance_cash_session_already_open")

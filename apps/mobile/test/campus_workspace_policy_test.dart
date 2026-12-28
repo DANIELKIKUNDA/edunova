@@ -32,6 +32,7 @@ void main() {
   };
   const academicAdmin = {
     ...common,
+    CampusWorkspaceAction.finance,
     CampusWorkspaceAction.teachingManagement,
     CampusWorkspaceAction.organization,
     CampusWorkspaceAction.admissions,
@@ -43,7 +44,7 @@ void main() {
   };
 
   test(
-    'all eight server roles offer only implemented role-appropriate actions',
+    'all ten server roles offer only implemented role-appropriate actions',
     () {
       final expected = {
         CampusWorkspaceRole.owner: {
@@ -82,6 +83,7 @@ void main() {
         },
         CampusWorkspaceRole.student: {
           ...common,
+          CampusWorkspaceAction.finance,
           CampusWorkspaceAction.jury,
           CampusWorkspaceAction.courses,
           CampusWorkspaceAction.teachingManagement,
@@ -89,8 +91,14 @@ void main() {
         },
         CampusWorkspaceRole.auditor: {
           ...common,
+          CampusWorkspaceAction.finance,
           CampusWorkspaceAction.memberDirectory,
           CampusWorkspaceAction.institutionalDashboard,
+        },
+        CampusWorkspaceRole.cashier: {...common, CampusWorkspaceAction.finance},
+        CampusWorkspaceRole.financeOfficer: {
+          ...common,
+          CampusWorkspaceAction.finance,
         },
       };
       expect(expected.keys.toSet(), CampusWorkspaceRole.values.toSet());

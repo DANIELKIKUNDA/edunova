@@ -11,7 +11,9 @@ enum CampusWorkspaceRole {
   facultyAdmin,
   teacher,
   student,
-  auditor;
+  auditor,
+  cashier,
+  financeOfficer;
 
   static CampusWorkspaceRole? fromWire(Object? value) => switch (value) {
         'owner' => owner,
@@ -22,11 +24,14 @@ enum CampusWorkspaceRole {
         'teacher' => teacher,
         'student' => student,
         'auditor' => auditor,
+        'cashier' => cashier,
+        'finance_officer' => financeOfficer,
         _ => null,
       };
 
   String get wireValue => switch (this) {
         academicAdmin => 'academic_admin',
+        financeOfficer => 'finance_officer',
         facultyAdmin => 'faculty_admin',
         _ => name,
       };
@@ -51,9 +56,10 @@ enum CampusWorkspaceAction {
   events,
   alumni,
   renewLicense,
+  finance,
 }
 
-enum CampusWorkspaceGroup { organization, pedagogy, services, license }
+enum CampusWorkspaceGroup { organization, pedagogy, finance, services, license }
 
 /// Fresh, transient, account-bound server projection. There is intentionally
 /// no local storage representation for this model.
@@ -149,6 +155,10 @@ class CampusWorkspacePolicy {
       CampusWorkspaceAction.physicalLibrary,
       CampusWorkspaceAction.events,
       CampusWorkspaceAction.alumni,
+      if (const {CampusWorkspaceRole.owner,CampusWorkspaceRole.rector,CampusWorkspaceRole.admin,
+        CampusWorkspaceRole.academicAdmin,CampusWorkspaceRole.auditor,CampusWorkspaceRole.cashier,
+        CampusWorkspaceRole.financeOfficer,CampusWorkspaceRole.student}.contains(role))
+        CampusWorkspaceAction.finance,
       if (_license.contains(role)) CampusWorkspaceAction.renewLicense,
     ]);
   }

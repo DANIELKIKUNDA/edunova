@@ -361,6 +361,7 @@ String _groupLabel(CampusWorkspaceGroup? group) => switch (group) {
       null => 'Vue d’ensemble',
       CampusWorkspaceGroup.organization => 'Organisation',
       CampusWorkspaceGroup.pedagogy => 'Pédagogie',
+      CampusWorkspaceGroup.finance => 'Finances',
       CampusWorkspaceGroup.services => 'Services & vie universitaire',
       CampusWorkspaceGroup.license => 'Licence Campus',
     };
@@ -368,6 +369,7 @@ IconData _groupIcon(CampusWorkspaceGroup? group) => switch (group) {
       null => Icons.dashboard_outlined,
       CampusWorkspaceGroup.organization => Icons.account_tree_outlined,
       CampusWorkspaceGroup.pedagogy => Icons.school_outlined,
+      CampusWorkspaceGroup.finance => Icons.account_balance_wallet_outlined,
       CampusWorkspaceGroup.services => Icons.apartment_outlined,
       CampusWorkspaceGroup.license => Icons.verified_outlined,
     };
@@ -593,6 +595,7 @@ class _WorkspaceContent extends StatelessWidget {
   static String _sectionHeading(CampusWorkspaceGroup group) => switch (group) {
         CampusWorkspaceGroup.organization => 'Gestion de l’établissement',
         CampusWorkspaceGroup.pedagogy => 'Enseignement et apprentissage',
+        CampusWorkspaceGroup.finance => 'Frais, caisse et recouvrement',
         CampusWorkspaceGroup.services => 'Vie et services du campus',
         CampusWorkspaceGroup.license => 'Abonnement institutionnel',
       };
@@ -893,6 +896,7 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           'Cours de votre parcours, travaux pratiques et devoirs.',
           'courses',
         ),
+      CampusWorkspaceAction.finance => const _Entry(CampusWorkspaceGroup.finance, Icons.account_balance_wallet_outlined, 'Finances universitaires', 'Frais, paiements, reçus et recouvrement selon votre rôle.', 'finance'),
       CampusWorkspaceAction.jury => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.gavel_outlined, 'Jury et délibérations', 'Sessions, décisions officielles selon votre rôle.', 'jury'),
       CampusWorkspaceAction.teachingManagement => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.school_outlined, 'Pédagogie universitaire', 'Cours, horaires et plans selon votre rôle.', 'pedagogy'),
       CampusWorkspaceAction.pedagogicalDashboard => const _Entry(
