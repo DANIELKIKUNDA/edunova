@@ -13,6 +13,9 @@ class MatriculateIn(BaseModel):review_id:str;cohort_id:str
 class StateIn(BaseModel):expected_version:int;state:str;note:str|None=None
 @router.post('/institutions/{iid}/students')
 def matriculate(iid:str,req:MatriculateIn,auth:AuthContext=Depends(current_auth)):return so(w(lambda:runtime.student_record_commands.matriculate(auth.account_id,iid,req.review_id,req.cohort_id)))
+@router.get('/institutions/{iid}/students')
+def list_students(iid:str,auth:AuthContext=Depends(current_auth)):
+ return [{'id':x.id,'matricule':x.matricule,'given_names':x.given_names,'family_name':x.family_name,'program_unit_id':x.program_unit_id,'cohort_id':x.cohort_id,'state':x.state.value} for x in w(lambda:runtime.student_record_queries.list(auth.account_id,iid))]
 @router.get('/institutions/{iid}/students/me')
 def me(iid:str,auth:AuthContext=Depends(current_auth)):return dossier(w(lambda:runtime.student_record_queries.my_dossier(auth.account_id,iid)))
 @router.get('/institutions/{iid}/students/{sid}')

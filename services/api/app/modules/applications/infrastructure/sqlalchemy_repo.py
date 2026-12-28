@@ -20,8 +20,8 @@ class ApplicationConsentRow(Base):
  __tablename__='candidate_application_consents'
  id:Mapped[str]=mapped_column(String(64),primary_key=True);application_id:Mapped[str]=mapped_column(String(64),index=True);kind:Mapped[str]=mapped_column(String(40));policy_version:Mapped[str]=mapped_column(String(80));accepted_at:Mapped[object]=mapped_column(DateTime(timezone=True));evidence_hash:Mapped[str]=mapped_column(String(64))
 class SubmissionSnapshotRow(Base):
- __tablename__='candidate_submission_snapshots'
- id:Mapped[str]=mapped_column(String(64),primary_key=True);application_id:Mapped[str]=mapped_column(String(64),index=True,unique=True);row_version:Mapped[int]=mapped_column(Integer);payload_sha256:Mapped[str]=mapped_column(String(64));document_manifest_sha256:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
+ __tablename__='candidate_submission_snapshots';__table_args__=(UniqueConstraint('application_id','row_version',name='uq_application_snapshot_version'),)
+ id:Mapped[str]=mapped_column(String(64),primary_key=True);application_id:Mapped[str]=mapped_column(String(64),index=True);row_version:Mapped[int]=mapped_column(Integer);payload_sha256:Mapped[str]=mapped_column(String(64));document_manifest_sha256:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 class SqlApplicationRepository:
  def __init__(self,sf):self.sf=sf
  def _a(self,r):return CandidateApplication(r.id,r.account_id,r.institution_id,r.campaign_id,ApplicationState(r.state),r.given_names,r.family_name,r.birth_date,r.nationality_code,r.gender,r.address,r.city,r.country_code,r.phone_number,r.email,r.row_version,r.created_at,r.updated_at,r.submitted_at,r.withdrawn_at)
@@ -69,6 +69,9 @@ class SqlApplicationRepository:
  def complete_upload(self,uid,at):
   with self.sf() as s:s.execute(update(CandidateUploadSessionRow).where(CandidateUploadSessionRow.id==uid,CandidateUploadSessionRow.completed_at.is_(None)).values(completed_at=at));s.commit()
 
+ def submitted_for_institution(self,i):
+  with self.sf() as s:
+   return tuple(self._a(x) for x in s.scalars(select(CandidateApplicationRow).where(CandidateApplicationRow.institution_id==i,CandidateApplicationRow.state=='submitted').order_by(CandidateApplicationRow.submitted_at.desc())).all())
  def list_by_account(self,a):
   with self.sf() as s:return tuple(self._a(r) for r in s.scalars(select(CandidateApplicationRow).where(CandidateApplicationRow.account_id==a).order_by(CandidateApplicationRow.created_at.desc())).all())
  def add_consent(self,x):
@@ -77,8 +80,11 @@ class SqlApplicationRepository:
   with self.sf() as s:return tuple(ApplicationConsent(r.id,r.application_id,ConsentKind(r.kind),r.policy_version,r.accepted_at,r.evidence_hash) for r in s.scalars(select(ApplicationConsentRow).where(ApplicationConsentRow.application_id==aid)).all())
  def add_snapshot(self,x):
   with self.sf() as s:s.add(SubmissionSnapshotRow(**x.__dict__));s.commit()
- def snapshot(self,aid):
+ def snapshots(self,aid):
   with self.sf() as s:
-   r=s.scalar(select(SubmissionSnapshotRow).where(SubmissionSnapshotRow.application_id==aid));return SubmissionSnapshot(**{k:getattr(r,k) for k in SubmissionSnapshot.__dataclass_fields__}) if r else None
+   rows=s.scalars(select(SubmissionSnapshotRow).where(SubmissionSnapshotRow.application_id==aid).order_by(SubmissionSnapshotRow.row_version)).all()
+   return tuple(SubmissionSnapshot(**{k:getattr(r,k) for k in SubmissionSnapshot.__dataclass_fields__}) for r in rows)
+ def snapshot(self,aid):
+  rows=self.snapshots(aid);return rows[-1] if rows else None
  def delete_document(self,did):
   with self.sf() as s:s.execute(update(ApplicationDocumentRow).where(ApplicationDocumentRow.id==did).values(state='deleted'));s.commit()

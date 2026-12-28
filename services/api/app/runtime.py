@@ -462,6 +462,7 @@ class Runtime:
         self.admission_center_commands = AdmissionCenterCommands(self.admission_center_queries, self.sessions, self.admission_review_repo, self.applications_queries, self.campus_queries, _now, audit=self.audit)
         self.admission_center_queries.catalog = self.admission_center_commands.catalog = self.admissions_catalog_repo
         self.admission_center_commands.application_commands = self.applications_commands
+        self.applications_commands.admission_final = self.admission_center_queries.is_application_final
         self.student_record_repo = SqlStudentRecordRepository(self.sessions)
         self.academic_delivery_repo = SqlAcademicDeliveryRepository(self.sessions, SqlCourseRegistrationAdapter(self.sessions))
         self.academic_delivery_queries = AcademicDeliveryQueries(self.academic_delivery_repo, self.campus_access, self.teaching_repo, self.academic_catalog_repo, self.student_record_repo, _now, audit=self.audit)

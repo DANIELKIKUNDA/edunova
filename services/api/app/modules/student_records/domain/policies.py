@@ -67,3 +67,9 @@ def can_manage_records(role):
 
 def sees_only_own_dossier(role):
     return role == 'student'
+
+
+def ensure_dossier_access(role, actor_id, student_account_id):
+    """Full identity/administrative history is not the academic directory."""
+    if not can_manage_records(role) and not (sees_only_own_dossier(role) and actor_id == student_account_id):
+        raise PermissionError('student_record_forbidden')

@@ -7,10 +7,11 @@ from uuid import uuid4
 from pathlib import PurePath
 from app.modules.applications.domain.model import *
 from app.modules.applications.domain.policies import (ensure_campaign_is_open, ensure_can_be_reopened, ensure_content_matches_declared_type,
-    ensure_document_is_expected, ensure_document_size_is_allowed, ensure_document_type_is_allowed, ensure_dossier_complete, ensure_required_consents)
+    ensure_document_is_expected, ensure_document_size_is_allowed, ensure_document_type_is_allowed, ensure_dossier_complete, ensure_required_consents, ensure_application_withdrawable_after_review)
 
 
 class ApplicationCommands(ApplicationPolicy):
+ admission_final = None  # wired to the admission read port by the composition root
  def __init__(self, queries, unit_of_work, repo,catalog_repo,campus_repo,storage,now,audit=None,scanner=None):self.queries=queries;self.unit_of_work=unit_of_work;self.repo=repo;self.catalog_repo=catalog_repo;self.campus_repo=campus_repo;self.storage=storage;self.now=now;self.audit=audit;self.scanner=scanner
  def _audit(self,a,action,x,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='candidate_application',entity_id=x,metadata=meta or {})
@@ -70,6 +71,7 @@ class ApplicationCommands(ApplicationPolicy):
  @transactional
  def withdraw(self,account,aid,expected_version):
   x=self.queries.owned(account,aid)
+  if self.admission_final is not None:ensure_application_withdrawable_after_review(self.admission_final(aid))
   x.ensure_version(expected_version)
   y=x.withdrawn(self.now());self.repo.save(y,x.row_version);self._audit(account,'application.withdrawn',aid);return y
  @transactional

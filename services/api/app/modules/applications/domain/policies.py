@@ -53,3 +53,8 @@ def ensure_dossier_complete(ready) -> None:
 def ensure_required_consents(accepted_kinds) -> None:
     if {ConsentKind.PRIVACY, ConsentKind.APPLICATION_DECLARATION} - accepted_kinds:
         raise ValueError('application_consents_required')
+
+
+def ensure_application_withdrawable_after_review(admission_final: bool) -> None:
+    if admission_final:
+        raise ValueError('application_admission_final')

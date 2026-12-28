@@ -13,6 +13,22 @@ class ApplicationQueries(ApplicationPolicy):
  def __init__(self,repo,catalog_repo,campus_repo,storage,now,audit=None,scanner=None):self.repo=repo;self.catalog_repo=catalog_repo;self.campus_repo=campus_repo;self.storage=storage;self.now=now;self.audit=audit;self.scanner=scanner
  def get(self,aid):return self.repo.get(aid)
  def documents(self,aid):return self.repo.documents(aid)
+ def submitted_for_institution(self,i):return self.repo.submitted_for_institution(i)
+ def review_document_content(self,aid,did):
+  application=self.repo.get(aid)
+  if not application or not application.is_submitted:raise ValueError('application_not_submitted')
+  document=next((d for d in self.repo.documents(aid) if d.id==did and d.is_uploaded),None)
+  if not document:raise ValueError('application_document_not_found')
+  content=self.storage.read(document.storage_key)
+  if len(content)!=document.size_bytes or sha256(content).hexdigest()!=document.sha256:
+   raise ValueError('application_document_integrity_failed')
+  return document,content
+ def own_requirements(self,account,aid):
+  application=self.owned(account,aid)
+  return self.catalog_repo.requirements(application.campaign_id)
+ def own_consents(self,account,aid):
+  self.owned(account,aid)
+  return self.repo.consents(aid)
  def owned(self,account,aid):
   x=self.repo.get(aid)
   if not x or x.account_id!=account:raise ValueError('application_not_found')
