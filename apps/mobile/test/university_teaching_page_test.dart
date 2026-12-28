@@ -13,8 +13,9 @@ class _Workspace implements CampusWorkspaceReadPort {
   bool online = true;
   @override
   Future<CampusWorkspace> load(String institutionId) async {
-    if (!online)
+    if (!online) {
       throw const CampusWorkspaceException(CampusWorkspaceFailure.unavailable);
+    }
     return CampusWorkspace(
         institutionId: institutionId,
         institutionName: 'Institut test',

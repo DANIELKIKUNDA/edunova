@@ -68,6 +68,26 @@ class CampusOperationsQueries:
   except Exception:return False
  def roster(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id);return self.repo.records(sid)
+ def attendance_board(self,a,i,teaching_session_id):
+  member=self.member(a,i)
+  lesson=self.teaching.session(i,teaching_session_id)
+  if not lesson:raise ValueError('teaching_session_not_found')
+  offering=self.teaching.offering(i,lesson.offering_id)
+  if not offering:raise ValueError('teaching_offering_not_found')
+  session=self.repo.attendance_for_teaching_session(i,teaching_session_id)
+  if is_student(member.role):
+   if not offering.is_published or offering.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('attendance_enrollment_required')
+   return {'session':session,'roster':[],'record':self.repo.record(session.id,a) if session else None}
+  self.staff(a,i,offering.id)
+  roster=[]
+  for student in self.campus.cohort_student_ids(offering.cohort_id):
+   recorded=self.repo.record(session.id,student) if session else None
+   if not recorded and self.delivery:
+    try:self.delivery.assert_student_eligible(student,i,offering.id)
+    except (ValueError,PermissionError):continue
+   person=self.people(i,student) if getattr(self,'people',None) else {}
+   roster.append({'account_id':student,'display_name':person.get('display_name'),'matricule':person.get('matricule'),'record':recorded})
+  return {'session':session,'roster':roster,'record':None}
  def absence_requests(self,a,i):
   m=self.member(a,i)
   if not can_read_absence_requests(m.role):raise PermissionError('absence_read_forbidden')

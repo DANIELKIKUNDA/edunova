@@ -218,3 +218,31 @@ def test_teaching_http_contract_with_real_jwt_and_sql_persistence(teaching_fixtu
     assert client.post(prefix+f"/sessions/{session['id']}/cancel",headers=auditor,json={'expected_version':1}).status_code==403
     assert client.post(prefix+f"/sessions/{session['id']}/cancel",headers=headers,json={'expected_version':1}).status_code==200
     assert runtime.teaching_repo.session(inst.id,session['id']).state.value=='cancelled'
+
+
+def test_attendance_board_has_named_roster_and_only_own_student_record(teaching_fixture):
+    owner, inst, applicant, _, course, off, teacher, other_teacher, _, other_admin, auditor = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner,inst.id,off.id,course.id)
+    t=runtime.teaching_commands
+    t.publish_offering(teacher,inst.id,off.id,off.row_version)
+    now=datetime.now(UTC)
+    lesson=t.add_session(teacher,inst.id,off.id,title='Présences fictives',starts_at=now,ends_at=now+timedelta(hours=1))
+    q=runtime.campus_operations_queries
+    a=runtime.campus_operations_commands
+    session=a.create_attendance(teacher,inst.id,lesson.id)
+    board=q.attendance_board(teacher,inst.id,lesson.id)
+    assert board['session'].id==session.id
+    assert board['roster'][0]['account_id']==applicant.account_id
+    assert board['roster'][0]['display_name'] and board['roster'][0]['matricule']
+    assert board['roster'][0]['record'] is None
+    own=q.attendance_board(applicant.account_id,inst.id,lesson.id)
+    assert own['roster']==[] and own['record'] is None
+    for actor in (other_teacher, other_admin, auditor):
+        with pytest.raises(PermissionError):
+            q.attendance_board(actor,inst.id,lesson.id)
+    opened=a.open(teacher,inst.id,session.id,session.row_version)
+    a.close(teacher,inst.id,session.id,opened.row_version)
+    board=q.attendance_board(teacher,inst.id,lesson.id)
+    assert board['roster'][0]['record'].status.value=='absent'
+    own=q.attendance_board(applicant.account_id,inst.id,lesson.id)
+    assert own['roster']==[] and own['record'].status.value=='absent'

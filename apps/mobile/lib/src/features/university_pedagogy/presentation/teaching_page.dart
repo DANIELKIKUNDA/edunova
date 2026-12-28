@@ -172,42 +172,12 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
   }
 
   Future<List<String>?> _fields(String title, List<String> labels,
-      {List<String>? initial}) async {
-    final controllers = List.generate(
-        labels.length, (i) => TextEditingController(text: initial?[i]));
-    final result = await showDialog<List<String>>(
+          {List<String>? initial}) =>
+      showDialog<List<String>>(
         context: context,
-        builder: (ctx) => AlertDialog(
-                title: Text(title),
-                content: SizedBox(
-                    width: 420,
-                    child: SingleChildScrollView(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      for (var i = 0; i < labels.length; i++)
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: TextField(
-                              controller: controllers[i],
-                              decoration: InputDecoration(
-                                  labelText: labels[i],
-                                  border: const OutlineInputBorder()),
-                            )),
-                    ]))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Annuler')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(
-                          ctx, controllers.map((c) => c.text.trim()).toList()),
-                      child: const Text('Valider')),
-                ]));
-    for (final c in controllers) {
-      c.dispose();
-    }
-    return result;
-  }
+        builder: (_) =>
+            _TeachingFormDialog(title: title, labels: labels, initial: initial),
+      );
 
   Future<bool> _confirm(String text) async =>
       await showDialog<bool>(
@@ -550,4 +520,56 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                 '/campus/courses/${Uri.encodeComponent(_i)}/${Uri.encodeComponent(_o)}')),
     ];
   }
+}
+
+/// Controllers live until the dialog route has actually unmounted, including
+/// its exit animation.
+class _TeachingFormDialog extends StatefulWidget {
+  const _TeachingFormDialog(
+      {required this.title, required this.labels, this.initial});
+  final String title;
+  final List<String> labels;
+  final List<String>? initial;
+  @override
+  State<_TeachingFormDialog> createState() => _TeachingFormDialogState();
+}
+
+class _TeachingFormDialogState extends State<_TeachingFormDialog> {
+  late final controllers = List.generate(widget.labels.length,
+      (i) => TextEditingController(text: widget.initial?[i]));
+  @override
+  void dispose() {
+    for (final controller in controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < widget.labels.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: TextField(
+                      controller: controllers[i],
+                      decoration: InputDecoration(
+                          labelText: widget.labels[i],
+                          border: const OutlineInputBorder())),
+                ),
+            ]))),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler')),
+          FilledButton(
+              onPressed: () => Navigator.pop(
+                  context, controllers.map((c) => c.text.trim()).toList()),
+              child: const Text('Valider')),
+        ],
+      );
 }
