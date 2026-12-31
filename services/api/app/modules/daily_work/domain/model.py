@@ -7,6 +7,8 @@ from datetime import date
 REQUESTS_ON_FIRST_SCREEN = 5
 REQUESTS_IN_QUEUE = 100
 STUDENTS_ON_FIRST_SCREEN = 5
+LESSONS_ON_FIRST_SCREEN = 5
+DAYS_AHEAD = 7
 _MOST_SERIOUS_FIRST = {'high': 0, 'medium': 1, 'low': 2}
 
 
@@ -62,3 +64,18 @@ def request_counts(counts):
     counts = Counter(counts)
     return {'new': counts['submitted'], 'in_review': counts['in_review'],
             'waiting_student': counts['action_required'], 'to_prepare': counts['approved']}
+
+
+def lesson_line(lesson, courses):
+    return {'id': lesson.id, 'offering_id': lesson.offering_id, 'course': courses[lesson.offering_id],
+            'title': lesson.title, 'starts_at': lesson.starts_at, 'ends_at': lesson.ends_at}
+
+
+def marks_to_complete(marked, students_of):
+    """A test some students are marked for, and others not. One not started yet is no reproach."""
+    tests = {}
+    for offering, component, title, student in marked:
+        tests.setdefault((offering, component, title), set()).add(student)
+    lines = [{'offering_id': offering, 'title': title, 'missing': len(students_of.get(offering, frozenset()) - done)}
+             for (offering, _, title), done in tests.items()]
+    return sorted((line for line in lines if line['missing']), key=lambda x: (-x['missing'], x['title']))

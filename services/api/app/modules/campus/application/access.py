@@ -43,6 +43,13 @@ class CampusAccessQueries:
             if e.active and (institution_id is None or e.institution_id == institution_id)
         )
 
+    def students_by_cohort(self, institution_id: str, cohort_ids) -> dict[str, frozenset[str]]:
+        found: dict[str, set[str]] = {}
+        for enrollment in self.repository.enrollments_for_cohorts(institution_id, cohort_ids):
+            if enrollment.active:
+                found.setdefault(enrollment.cohort_id, set()).add(enrollment.student_account_id)
+        return {cohort: frozenset(students) for cohort, students in found.items()}
+
     def is_institution_active(self, institution_id: str) -> bool:
         institution = self.repository.institution(institution_id)
         if not institution:

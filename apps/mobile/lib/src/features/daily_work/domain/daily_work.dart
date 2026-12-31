@@ -91,15 +91,64 @@ class FollowUpWork {
   final List<ContactStudent> items;
 }
 
+class Lesson {
+  const Lesson(this.id, this.offeringId, this.course, this.title, this.starts,
+      this.ends);
+  final String id, offeringId, course, title;
+  final DateTime starts, ends;
+}
+
+class CopiesToGrade {
+  const CopiesToGrade(this.assignmentId, this.course, this.title, this.copies);
+  final String assignmentId, course, title;
+  final int copies;
+}
+
+class MarksToComplete {
+  const MarksToComplete(this.offeringId, this.course, this.title, this.missing);
+  final String offeringId, course, title;
+  final int missing;
+}
+
+class AbsencesToDecide {
+  const AbsencesToDecide(this.lessonId, this.course, this.requests);
+  final String lessonId, course;
+  final int requests;
+}
+
+/// A teacher's own courses. A list is null when the box behind it is unticked.
+class TeachingWork {
+  const TeachingWork(this.lessons,
+      {this.reports, this.copies, this.marks, this.absences});
+  final List<Lesson> lessons;
+  final List<Lesson>? reports;
+  final List<CopiesToGrade>? copies;
+  final List<MarksToComplete>? marks;
+  final List<AbsencesToDecide>? absences;
+}
+
 class DayOfWork {
   const DayOfWork(
-      {this.admissions, this.requests, this.registrations, this.followUp});
+      {this.teaching,
+      this.admissions, this.requests, this.registrations, this.followUp});
+  final TeachingWork? teaching;
   final AdmissionWork? admissions;
   final RequestQueue? requests;
   final RegistrationWork? registrations;
   final FollowUpWork? followUp;
 
+  bool get isEmpty =>
+      teaching == null &&
+      admissions == null &&
+      requests == null &&
+      registrations == null &&
+      followUp == null;
+
   static const permissions = {
+    'courses.logbook',
+    'work.validate',
+    'marks.enter',
+    'attendance.absences_decide',
     'admissions.view',
     'requests.view',
     'records.view',

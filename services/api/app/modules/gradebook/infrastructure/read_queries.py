@@ -55,3 +55,13 @@ class SqlGradebookReads:
             criteria.append(MarkRow.institution_id == institution_id)
         with self.sessions() as s:
             return tuple(_view(GradeMarkView, row) for row in s.scalars(select(MarkRow).where(*criteria)).all())
+
+    def marked_students(self, institution_id, offering_ids):
+        """(course, component, title, student) for each mark of a book still open to entry."""
+        with self.sessions() as s:
+            return tuple(s.execute(select(
+                GradebookRow.offering_id, ComponentRow.id, ComponentRow.title, MarkRow.student_account_id)
+                .join(ComponentRow, ComponentRow.gradebook_id == GradebookRow.id)
+                .join(MarkRow, MarkRow.component_id == ComponentRow.id)
+                .where(GradebookRow.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids),
+                       GradebookRow.state == 'open', MarkRow.state != 'void')).tuples().all())

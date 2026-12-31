@@ -102,6 +102,8 @@ class SqlAlchemyCampusRepository:
  def enrollments_for_cohort(self,c):
   with self.sf() as s:
    rows=s.scalars(select(EnrollmentRow).where(EnrollmentRow.cohort_id==c)).all();return tuple(Enrollment(r.id,r.institution_id,r.cohort_id,r.student_account_id,r.active,_utc(r.created_at)) for r in rows)
+ def enrollments_for_cohorts(self,i,cohort_ids):
+  with self.sf() as s:return tuple(Enrollment(r.id,r.institution_id,r.cohort_id,r.student_account_id,r.active,_utc(r.created_at)) for r in s.scalars(select(EnrollmentRow).where(EnrollmentRow.institution_id==i,EnrollmentRow.cohort_id.in_(cohort_ids))).all())
  def enrollments_for_student(self,i,a):
   with self.sf() as s:
    rows=s.scalars(select(EnrollmentRow).where(EnrollmentRow.institution_id==i,EnrollmentRow.student_account_id==a)).all();return tuple(Enrollment(r.id,r.institution_id,r.cohort_id,r.student_account_id,r.active,_utc(r.created_at)) for r in rows)

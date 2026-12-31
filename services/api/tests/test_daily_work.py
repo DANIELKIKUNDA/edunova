@@ -1,5 +1,5 @@
 """The day of work: what waits, for whom, and nothing a member may not see."""
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace as Obj
 from uuid import uuid4
 
@@ -11,11 +11,14 @@ from app.main import app
 from app.modules.admissions_center.domain.model import ReviewState
 from app.modules.admissions_center.domain.policies import review_stage
 from app.modules.campus.domain.model import CampusRole
-from app.modules.daily_work.domain.model import applications_waiting, registrations_waiting, students_to_contact
+from app.modules.daily_work.domain.model import (
+    applications_waiting, marks_to_complete, registrations_waiting, students_to_contact)
 from app.modules.service_desk.domain.model import RequestKind
 from app.runtime import runtime
 from test_student_finance_phase6 import finance_student
 from test_student_overview import staff
+from test_university_lot2_security import member
+from test_university_lot3_security import teaching_fixture  # noqa: F401 (fixture)
 
 client = TestClient(app)
 
@@ -127,3 +130,66 @@ def test_the_day_costs_the_same_whatever_the_number_of_requests():
     one = cost()
     ask(6)
     assert cost() == one <= 25
+
+
+def test_a_test_nobody_is_marked_for_is_no_reproach():
+    marked = [('c', 'k1', 'Interrogation', 's1')]
+    assert marks_to_complete(marked, {'c': frozenset({'s1', 's2', 's3'})}) == [
+        {'offering_id': 'c', 'title': 'Interrogation', 'missing': 2}]
+    assert marks_to_complete(marked, {'c': frozenset({'s1'})}) == marks_to_complete([], {'c': frozenset({'s1'})}) == []
+
+
+def test_the_teacher_s_day_speaks_only_of_their_own_courses(teaching_fixture):
+    owner, inst, applicant, cohort, course, offering, teacher, colleague, _, _, _ = teaching_fixture
+    day = lambda who: runtime.daily_work_queries.today(who, inst.id).get('teaching')
+    assert day(teacher) is None  # the course is not published yet
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    now, hour = datetime.now(UTC), timedelta(hours=1)
+    lesson = lambda title, start: runtime.teaching_commands.add_session(
+        teacher, inst.id, offering.id, title=title, starts_at=start, ends_at=start + hour)
+    past, soon = lesson('Hier', now - 24 * hour), lesson('Demain', now + 24 * hour)
+    lesson('Dans un mois', now + 720 * hour)
+
+    work = runtime.assignments_commands.create(teacher, inst.id, offering.id, title='TP 1', due_at=now + hour, max_attempts=2)
+    runtime.assignments_commands.publish(teacher, inst.id, work.id, work.row_version)
+    for text in ('Premier essai', 'Second essai'):
+        copy = runtime.assignments_commands.submit(applicant.account_id, inst.id, work.id, text_content=text)
+    call = runtime.campus_operations_commands.create_attendance(teacher, inst.id, past.id)
+    absence = runtime.campus_operations_commands.submit_absence(applicant.account_id, inst.id, call.id, 'Malade')
+
+    found = day(teacher)
+    assert found['courses'] == 1 and found['marks'] == []
+    assert [x['title'] for x in found['lessons']] == ['Demain'] and found['lessons'][0]['course'] == 'Cours fictif'
+    assert [x['id'] for x in found['reports']] == [past.id]
+    assert [(x['title'], x['copies']) for x in found['copies']] == [('TP 1', 1)]  # two attempts, one student
+    assert found['absences'] == [{'lesson_id': past.id, 'course': 'Cours fictif', 'requests': 1}]
+    assert day(colleague) is None and day(owner) is None
+
+    book = runtime.gradebook_commands.create(teacher, inst.id, offering.id)
+    test = runtime.gradebook_commands.add_component(
+        teacher, inst.id, book.id, title='Interrogation', kind='test', weight_percent=100, max_score=20)
+    book = runtime.gradebook_commands.open(teacher, inst.id, book.id, book.row_version)
+    classmate = member(owner, inst, CampusRole.STUDENT)
+    runtime.campus_commands.enroll(owner, inst.id, cohort_id=cohort.id, student_account_id=classmate)
+    assert day(teacher)['marks'] == []
+    runtime.gradebook_commands.set_mark(teacher, inst.id, book.id, test.id, applicant.account_id, score=12)
+    assert day(teacher)['marks'] == [
+        {'offering_id': offering.id, 'title': 'Interrogation', 'missing': 1, 'course': 'Cours fictif'}]
+
+    runtime.assignments_commands.validate_grade(teacher, inst.id, copy.id, final_score=14)
+    runtime.teaching_commands.complete_session(teacher, inst.id, past.id, summary='Chapitre 1', expected_version=past.row_version)
+    runtime.campus_operations_commands.decide_absence(teacher, inst.id, absence.id, 'approved', 'Certificat', absence.row_version)
+    done = day(teacher)
+    assert done['copies'] == done['reports'] == done['absences'] == []
+
+
+def test_a_box_unticked_leaves_the_teacher_s_day(teaching_fixture):
+    owner, inst, _, _, course, offering, teacher, *_ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    role = next(p for p in runtime.access_queries.settings(owner, inst.id)['profiles'] if p['key'] == 'teacher')
+    runtime.access_commands.change_profile(owner, inst.id, 'teacher', role['title'], [
+        p for p in role['permissions'] if not p.startswith('marks.')], role['row_version'])
+    found = runtime.daily_work_queries.today(teacher, inst.id)['teaching']
+    assert 'marks' not in found and 'copies' in found

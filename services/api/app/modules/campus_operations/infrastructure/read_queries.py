@@ -1,11 +1,11 @@
 from dataclasses import fields
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.modules.campus_operations.application.read_models import (
     AttendanceRecordView, AttendanceSessionView, CalendarEventView)
 from app.modules.campus_operations.infrastructure.sqlalchemy_repo import (
-    AttendanceRecordRow, AttendanceSessionRow, CalendarEventRow)
+    AbsenceRequestRow, AttendanceRecordRow, AttendanceSessionRow, CalendarEventRow)
 from app.shared.infrastructure.views import chunks, view, views
 
 
@@ -46,6 +46,17 @@ class SqlAttendanceReads:
                 AttendanceSessionRow.institution_id == institution_id,
                 AttendanceSessionRow.offering_id.in_(offering_ids),
                 AttendanceSessionRow.state == 'closed')).all())
+
+    def absences_to_decide(self, institution_id, offering_ids):
+        """(course, lesson, how many explanations wait for an answer)."""
+        with self.sessions() as s:
+            return tuple(s.execute(select(
+                AttendanceSessionRow.offering_id, AttendanceSessionRow.teaching_session_id, func.count(AbsenceRequestRow.id))
+                .join(AbsenceRequestRow, AbsenceRequestRow.attendance_session_id == AttendanceSessionRow.id)
+                .where(AttendanceSessionRow.institution_id == institution_id,
+                       AttendanceSessionRow.offering_id.in_(offering_ids), AbsenceRequestRow.state == 'pending')
+                .group_by(AttendanceSessionRow.offering_id, AttendanceSessionRow.teaching_session_id)
+                .order_by(AttendanceSessionRow.teaching_session_id)).tuples().all())
 
     def records_of(self, session_ids, institution_id=None):
         if not session_ids:

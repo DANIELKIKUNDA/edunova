@@ -10,6 +10,7 @@ import '../application/daily_work_ports.dart';
 import '../domain/daily_work.dart';
 import '../infrastructure/api_daily_work.dart';
 import 'daily_work_labels.dart';
+import 'teaching_work.dart';
 
 final _api = Provider<ApiDailyWork>((ref) => ApiDailyWork(
     ref.watch(apiClientProvider), ref.watch(identityRepositoryProvider)));
@@ -98,8 +99,39 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
 
   List<Widget> _content(DayOfWork day) {
     final requests = day.requests, followUp = day.followUp;
-    final registrations = day.registrations;
+    final registrations = day.registrations, teaching = day.teaching;
+    final mine = teaching == null
+        ? null
+        : TeachingWorkLines(teaching, _id, DateTime.now());
+    if (day.isEmpty) {
+      return const [
+        EmptyStateCard(
+            icon: Icons.check_circle_outline,
+            title: 'Rien ne vous attend',
+            message: 'Votre travail du jour apparaîtra ici.')
+      ];
+    }
     return [
+      if (mine != null) ...[
+        _section(
+            'Vos prochains cours',
+            mine.lessons.isEmpty
+                ? const [
+                    ListTile(title: Text('Aucun cours prévu dans les 7 jours.'))
+                  ]
+                : mine.lessons.map(_line).toList()),
+        _section(
+            'À faire dans vos cours',
+            mine.toDo.isEmpty
+                ? const [
+                    ListTile(
+                        leading: Icon(Icons.check_circle_outline,
+                            color: EduNovaColors.success),
+                        title: Text('Tout est à jour.'))
+                  ]
+                : mine.toDo.map(_line).toList()),
+        const SizedBox(height: 20),
+      ],
       _tiles(day),
       if (requests != null && requests.items.isNotEmpty)
         _section('Demandes au guichet', [
@@ -146,6 +178,13 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
       const SizedBox(height: 8),
     ];
   }
+
+  Widget _line(WorkLine line) => ListTile(
+      leading: Icon(line.icon),
+      title: Text(line.title),
+      subtitle: Text(line.subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _go(line.path));
 
   Widget _tiles(DayOfWork day) {
     final admissions = day.admissions, requests = day.requests?.counts;
@@ -194,6 +233,7 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
             '',
             null),
     ];
+    if (tiles.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(builder: (context, box) {
       final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
       final columns = box.maxWidth >= 900 && !large

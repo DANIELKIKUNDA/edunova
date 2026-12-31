@@ -38,3 +38,12 @@ class SubmissionView:
     row_version: Any
     created_at: Any
     updated_at: Any
+
+
+@dataclass(frozen=True)
+class CopiesToGradeView:
+    assignment_id: Any
+    offering_id: Any
+    title: Any
+    copies: Any
+    oldest_at: Any

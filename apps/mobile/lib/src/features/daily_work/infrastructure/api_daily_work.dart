@@ -92,11 +92,13 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
 
 DayOfWork dayOfWorkFrom(WorkJson x) {
   WorkJson? part(String key) => x[key] == null ? null : _row(x[key]);
-  final admissions = part('admissions'),
+  final teaching = part('teaching'),
+      admissions = part('admissions'),
       requests = part('requests'),
       registrations = part('registrations'),
       followUp = part('follow_up');
   return DayOfWork(
+      teaching: teaching == null ? null : _teaching(teaching),
       admissions: admissions == null
           ? null
           : AdmissionWork(admissions['to_check'] as int,
@@ -120,6 +122,33 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                       urgent: c['severity'] == 'high'))
                   .toList()));
 }
+
+TeachingWork _teaching(WorkJson x) {
+  List<T>? lines<T>(String key, T Function(WorkJson) read) =>
+      x[key] == null ? null : _rows(x[key]).map(read).toList();
+  return TeachingWork(lines('lessons', _lesson)!,
+      reports: lines('reports', _lesson),
+      copies: lines(
+          'copies',
+          (c) => CopiesToGrade(c['assignment_id'] as String,
+              c['course'] as String, c['title'] as String, c['copies'] as int)),
+      marks: lines(
+          'marks',
+          (m) => MarksToComplete(m['offering_id'] as String,
+              m['course'] as String, m['title'] as String, m['missing'] as int)),
+      absences: lines(
+          'absences',
+          (a) => AbsencesToDecide(a['lesson_id'] as String,
+              a['course'] as String, a['requests'] as int)));
+}
+
+Lesson _lesson(WorkJson x) => Lesson(
+    x['id'] as String,
+    x['offering_id'] as String,
+    x['course'] as String,
+    x['title'] as String,
+    DateTime.parse(x['starts_at'] as String),
+    DateTime.parse(x['ends_at'] as String));
 
 RequestQueue _queue(WorkJson counts, Object? items) => RequestQueue(
     RequestCounts(

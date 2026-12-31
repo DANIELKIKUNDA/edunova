@@ -28,3 +28,31 @@ String contactReasonLabel(String category) => switch (category) {
 
 String counted(int count, String one, String many) =>
     count <= 1 ? one : many;
+
+/// « Aujourd’hui », « Demain », or the day of the week and its date.
+String dayLabel(DateTime date, DateTime now) {
+  final day = date.toLocal(), today = now.toLocal();
+  final distance = DateTime.utc(day.year, day.month, day.day)
+      .difference(DateTime.utc(today.year, today.month, today.day))
+      .inDays;
+  const names = [
+    'Lundi',
+    'Mardi',
+    'Mercredi',
+    'Jeudi',
+    'Vendredi',
+    'Samedi',
+    'Dimanche'
+  ];
+  String two(int n) => n.toString().padLeft(2, '0');
+  return switch (distance) {
+    0 => 'Aujourd’hui',
+    1 => 'Demain',
+    _ => '${names[day.weekday - 1]} ${two(day.day)}/${two(day.month)}'
+  };
+}
+
+String hourLabel(DateTime date) {
+  final hour = date.toLocal();
+  return '${hour.hour.toString().padLeft(2, '0')}:${hour.minute.toString().padLeft(2, '0')}';
+}

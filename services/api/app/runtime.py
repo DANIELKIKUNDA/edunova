@@ -160,6 +160,7 @@ from app.modules.admissions_catalog.infrastructure.read_queries import SqlCampai
 from app.modules.admissions_center.infrastructure.read_queries import SqlAdmissionFileReads
 from app.modules.applications.infrastructure.read_queries import SqlApplicationReads
 from app.modules.daily_work.application.queries import DailyWorkQueries
+from app.modules.daily_work.application.teaching import TeacherDayQueries
 from app.modules.student_success.infrastructure.read_queries import SqlFollowUpReads
 from app.modules.student_holds.application.commands import StudentHoldCommands
 from app.modules.student_holds.application.queries import StudentHoldQueries
@@ -558,7 +559,9 @@ class Runtime:
         self.daily_work_queries = DailyWorkQueries(
             self.campus_access, SqlApplicationReads(self.sessions), SqlAdmissionFileReads(self.sessions),
             SqlCampaignReads(self.sessions), SqlStudentRequestReads(self.sessions), SqlStudentFileReads(self.sessions),
-            SqlFollowUpReads(self.sessions), self.access_queries, _now)
+            SqlFollowUpReads(self.sessions), self.access_queries, _now, TeacherDayQueries(
+                self.campus_access, SqlTeachingReads(self.sessions), SqlAssignmentReads(self.sessions),
+                SqlGradebookReads(self.sessions), SqlAttendanceReads(self.sessions)))
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.
