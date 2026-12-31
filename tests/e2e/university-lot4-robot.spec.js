@@ -275,5 +275,24 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   expect(final.payment_plans[0].plan.id).toBe(plan.plan.id);
   expect(final.receipts).toHaveLength(1);
   await officerCtx.close();
+
+  // The registrar finds the student, reads the file, and never receives an amount.
+  const registrarCtx=await browser.newContext({viewport:desktop,locale:'fr-FR',timezoneId:'Africa/Lubumbashi'});
+  const registrar=await registrarCtx.newPage();
+  await login(registrar,fixture.registrar);
+  const file=await api(request,'GET','/v1/student-overview/institutions/'+fixture.institution.id+'/students/'+fixture.student_record,fixture.registrar.auth);
+  expect(Object.keys(file.finance)).toEqual(['up_to_date']);
+  await goto(registrar,'/campus/student-search/'+fixture.institution.id);
+  await type(registrar,'Nom, matricule ou téléphone',fixture.matricule);
+  await tap(registrar,'Lancer la recherche');
+  await see(registrar,'FICTIF');
+  await shot(registrar,'06-registrar-search');
+  await goto(registrar,'/campus/student-search/'+fixture.institution.id+'/student/'+fixture.student_record);
+  await see(registrar,fixture.matricule);
+  await see(registrar,'Crédits validés');
+  await shot(registrar,'07-registrar-student-overview');
+  await tap(registrar,'Frais');
+  await see(registrar,'réservés aux finances');
+  await registrarCtx.close();
   fs.writeFileSync(evidence+'/journal.json',JSON.stringify({synthetic:true,balance_minor:225000,receipts:1,journal},null,2));
 });

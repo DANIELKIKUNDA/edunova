@@ -105,7 +105,7 @@ class EduNovaShell extends StatelessWidget {
               if (extended)
                 const Padding(
                   padding: EdgeInsets.fromLTRB(0, 6, 0, 14),
-                  child: SizedBox(width: 196, child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 320, child: BrandSignature()))),
+                  child: SizedBox(width: 196, child: FittedBox(fit: BoxFit.scaleDown, child: BrandSignature())),
                 )
               else
                 const SizedBox(height: 14),

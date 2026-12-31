@@ -18,7 +18,7 @@ def account(role):
     a,_=runtime.identity_commands.register(RegisterInput(display_name=f"Robot {role}",password=password,email=email,device_name="Fixture Lot 4"))
     return {"role":role,"email":email,"password":password,"id":a.id}
 
-owner,cashier,student,officer=[account(r) for r in ("owner","cashier","student","finance_officer")]
+owner,cashier,student,officer,registrar=[account(r) for r in ("owner","cashier","student","finance_officer","registrar")]
 a=owner["id"]; st=student["id"]; t=cashier["id"]
 c=runtime.campus_commands; ac=runtime.academic_catalog_commands
 i=c.create_institution(a,name="Institut financier fictif",slug=f"lot4-{key}",city="Lubumbashi")
@@ -46,7 +46,7 @@ r.review_document(a,i.id,review.id,d.id,"accepted")
 review=r.mark_complete(a,i.id,review.id,review.row_version)
 review=r.decide(a,i.id,review.id,review.row_version,"admitted")
 record=runtime.student_record_commands.matriculate(a,i.id,review.id,co.id)
-for user,role in [(cashier,CampusRole.CASHIER),(officer,CampusRole.FINANCE_OFFICER)]:
+for user,role in [(cashier,CampusRole.CASHIER),(officer,CampusRole.FINANCE_OFFICER),(registrar,CampusRole.REGISTRAR)]:
     c.invite_member(a,i.id,account_id=user["id"],role=role)
     c.accept_invitation(user["id"],i.id)
 finance=runtime.student_finance_commands
@@ -58,5 +58,5 @@ finance.publish(a,i.id,schedule.id)
 finance.assess(a,i.id,schedule.id,record.id,reg.id)
 intent=runtime.payment_gateway_commands.initiate(st,i.id,record.id,10000,"CDF","sandbox","+243810000000","lot4-"+key)
 other=c.create_institution(a,name="Autre institut fictif",slug=f"lot4-other-{key}")
-out={"owner":owner,"cashier":cashier,"student":student,"officer":officer,"institution":{"id":i.id,"name":i.name},"other":other.id,"student_record":record.id,"matricule":record.matricule,"intent":intent.id,"academic_year":y.id,"registration":reg.id}
+out={"owner":owner,"cashier":cashier,"student":student,"officer":officer,"registrar":registrar,"institution":{"id":i.id,"name":i.name},"other":other.id,"student_record":record.id,"matricule":record.matricule,"intent":intent.id,"academic_year":y.id,"registration":reg.id}
 with open(sys.argv[1],"w",encoding="utf-8") as target:json.dump(out,target)
