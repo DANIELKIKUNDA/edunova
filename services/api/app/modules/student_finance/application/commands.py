@@ -2,7 +2,8 @@
 from dataclasses import replace
 from uuid import uuid4
 
-from app.modules.student_finance.application.access import CASH_WRITE, FINANCE_WRITE, student_of
+from app.modules.student_finance.application.access import CASH_WRITE, FINANCE_WRITE, require_right, student_of
+from app.modules.access_control.application.ports import AccessRights
 from app.modules.student_finance.application.ports import CampusAccess
 from app.modules.student_finance.domain.model import *
 from app.modules.student_finance.domain.policies import (
@@ -16,11 +17,11 @@ from app.shared.application.ports.unit_of_work import transactional
 
 
 class StudentFinanceCommands:
- def __init__(self,repo,campus,structure:CampusAccess,student_repo,unit_of_work,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
+ def __init__(self,repo,campus,structure:CampusAccess,student_repo,unit_of_work,now,rights:AccessRights,audit=None):self.rights=rights;self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
  def _auth(self,a,i):
-  self.campus.ensure_writable(i);return self.campus.membership(a,i,FINANCE_WRITE)
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,FINANCE_WRITE)
  def _cash_auth(self,a,i):
-  self.campus.ensure_writable(i);return self.campus.membership(a,i,CASH_WRITE)
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,CASH_WRITE)
  def _student(self,i,sid):return student_of(self.student_repo,i,sid)
  def _balance(self,student_id,currency):
   # Locked first: two concurrent credits cannot both spend the same balance.

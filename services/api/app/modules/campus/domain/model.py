@@ -7,7 +7,7 @@ import re
 class InstitutionState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'; ARCHIVED='archived'
 class CampusRole(StrEnum): OWNER='owner'; RECTOR='rector'; ADMIN='admin'; ACADEMIC_ADMIN='academic_admin'; FACULTY_ADMIN='faculty_admin'; TEACHER='teacher'; STUDENT='student'; AUDITOR='auditor'; CASHIER='cashier'; FINANCE_OFFICER='finance_officer'; REGISTRAR='registrar'
 class MembershipState(StrEnum): INVITED='invited'; ACTIVE='active'; SUSPENDED='suspended'; REVOKED='revoked'
-class UnitKind(StrEnum): CAMPUS='campus'; FACULTY='faculty'; DEPARTMENT='department'; PROGRAM='program'
+class UnitKind(StrEnum): CAMPUS='campus'; SECTION='section'; FACULTY='faculty'; DEPARTMENT='department'; PROGRAM='program'
 class PeriodKind(StrEnum): ACADEMIC_YEAR='academic_year'; SEMESTER='semester'; TERM='term'
 
 def is_active_institution(state) -> bool:
@@ -66,12 +66,13 @@ class AcademicUnit:
         return replace(self, name=corrected_name(name,240), row_version=self.row_version+1, updated_at=now)
 
     def ensure_can_contain(self,kind):
-        valid={UnitKind.CAMPUS:{UnitKind.FACULTY},UnitKind.FACULTY:{UnitKind.DEPARTMENT,UnitKind.PROGRAM},UnitKind.DEPARTMENT:{UnitKind.PROGRAM},UnitKind.PROGRAM:set()}
+        below={UnitKind.FACULTY,UnitKind.DEPARTMENT,UnitKind.PROGRAM}
+        valid={UnitKind.CAMPUS:{UnitKind.SECTION,UnitKind.FACULTY},UnitKind.SECTION:below,UnitKind.FACULTY:{UnitKind.DEPARTMENT,UnitKind.PROGRAM},UnitKind.DEPARTMENT:{UnitKind.PROGRAM},UnitKind.PROGRAM:set()}
         if kind not in valid[self.kind]:raise ValueError('campus_invalid_unit_hierarchy')
 
     @staticmethod
     def ensure_can_be_root(kind):
-        if kind not in {UnitKind.CAMPUS,UnitKind.FACULTY,UnitKind.PROGRAM}:raise ValueError('campus_parent_required')
+        if kind not in {UnitKind.CAMPUS,UnitKind.SECTION,UnitKind.FACULTY,UnitKind.PROGRAM}:raise ValueError('campus_parent_required')
 
     @staticmethod
     def ensure_identity(name,code):

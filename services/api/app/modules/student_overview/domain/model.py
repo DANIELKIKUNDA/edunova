@@ -10,7 +10,7 @@ REQUESTS_SHOWN = 20
 @dataclass(frozen=True)
 class AttentionPoint:
     code: str
-    blocking: bool
+    blocks: tuple[str, ...] = ()  # what cannot happen until it is settled
     due_on: date | None = None
 
 
@@ -35,21 +35,21 @@ def is_registered(registrations, is_open_year):
     return any(r.state == 'enrolled' and is_open_year(r.academic_year_id) for r in registrations)
 
 
-def attention_points(*, student_state, registered_this_year, balances, requests):
-    """Most serious first. A debt is a reminder: only the institution may decide it blocks anything."""
+def attention_points(*, student_state, registered_this_year, balances, requests, stopped=()):
+    """Most serious first. A debt only blocks what the institution decided (`stopped`)."""
     points = []
     if student_state != 'active':
-        points.append(AttentionPoint(f'student_{student_state}', True))
+        points.append(AttentionPoint(f'student_{student_state}', ('registration',)))
     elif not registered_this_year:
-        points.append(AttentionPoint('registration_missing', True))
+        points.append(AttentionPoint('registration_missing', ('courses', 'exams')))
     if any(r.state == 'action_required' for r in requests):
-        points.append(AttentionPoint('request_waiting_for_student', False))
-    if is_overdue(balances):
-        points.append(AttentionPoint('payment_overdue', False))
+        points.append(AttentionPoint('request_waiting_for_student'))
+    if is_overdue(balances) or stopped:
+        points.append(AttentionPoint('payment_overdue', tuple(sorted(stopped))))
     else:
         due = [b.next_due_on for b in balances if b.remaining_minor > 0 and b.next_due_on]
         if due:
-            points.append(AttentionPoint('payment_due', False, min(due)))
+            points.append(AttentionPoint('payment_due', (), min(due)))
     return tuple(points)
 
 

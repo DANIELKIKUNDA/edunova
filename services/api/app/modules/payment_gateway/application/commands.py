@@ -6,7 +6,7 @@ from json import dumps
 from uuid import uuid4
 from app.modules.payment_gateway.domain.model import *
 from app.modules.payment_gateway.domain.policies import callback_already_settled, ensure_pollable, ensure_same_event, ensure_same_request
-from app.modules.student_finance.application.access import FINANCE_READ,FINANCE_WRITE
+from app.modules.student_finance.application.access import FINANCE_ONLINE,FINANCE_WRITE,require_right
 
 
 class PaymentGatewayCommands:
@@ -17,7 +17,7 @@ class PaymentGatewayCommands:
   st=self.student_repo.get(student_id)
   if not st or st.institution_id!=i:raise ValueError('payment_student_not_found')
   self.campus.ensure_writable(i);self.campus.membership(a,i)
-  if a!=st.account_id:self.campus.membership(a,i,FINANCE_WRITE)
+  if a!=st.account_id:require_right(self.campus,self.finance_queries.rights,i,a,FINANCE_WRITE)
   PaymentIntent.ensure_valid_request(amount_minor,currency,provider,idempotency_key,payer_msisdn)
   # A sandbox intent may only exist where its signed callback is configured.
   if provider not in self.secrets:raise PermissionError('payment_provider_not_configured')
@@ -64,11 +64,11 @@ class PaymentGatewayCommands:
  def cancel(self,a,i,intent_id,reason):
   self.campus.ensure_writable(i);self.campus.membership(a,i)
   x=self.repo.get(intent_id)
-  if x and a!=x.created_by:self.campus.membership(a,i,FINANCE_WRITE)
+  if x and a!=x.created_by:require_right(self.campus,self.finance_queries.rights,i,a,FINANCE_WRITE)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   y=x.cancelled(reason,self.now());self.repo.save(y);self.repo.add_attempt(PaymentAttempt(uuid4().hex,x.id,x.provider,'cancel',self.repo.next_attempt_no(x.id),'cancelled',reason.strip()[:500],self.now()));self._audit(a,'payment.cancelled',x.id,{'reason':reason});return y
  def record_poll(self,a,i,intent_id,provider_status,provider_reference=None,detail=None):
-  self.campus.ensure_writable(i);self.campus.membership(a,i,FINANCE_WRITE);x=self.repo.get(intent_id)
+  self.campus.ensure_writable(i);require_right(self.campus,self.finance_queries.rights,i,a,FINANCE_WRITE);x=self.repo.get(intent_id)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   ensure_pollable(x,provider_status)
   at=PaymentAttempt(uuid4().hex,x.id,x.provider,'poll',self.repo.next_attempt_no(x.id),provider_status,(detail or '')[:500] or None,self.now());self.repo.add_attempt(at);self._audit(a,'payment.provider_polled',x.id,{'provider_status':provider_status})
@@ -76,7 +76,7 @@ class PaymentGatewayCommands:
   return at
  @transactional
  def reconcile(self,a,i,intent_id,provider_status,provider_reference=None,note=None):
-  self.campus.ensure_writable(i);self.campus.membership(a,i,FINANCE_WRITE);x=self.repo.get(intent_id)
+  self.campus.ensure_writable(i);require_right(self.campus,self.finance_queries.rights,i,a,FINANCE_WRITE);x=self.repo.get(intent_id)
   if not x or x.institution_id!=i:raise ValueError('payment_intent_not_found')
   matched=x.agrees_with_provider(provider_status)
   r=ReconciliationRecord(uuid4().hex,x.id,x.provider,provider_reference or x.provider_reference,provider_status,x.status.value,matched,(note or '')[:500] or None,a,self.now());self.repo.add_reconciliation(r);self._audit(a,'payment.reconciled',x.id,{'matched':matched,'provider_status':provider_status,'local_status':x.status.value});return r

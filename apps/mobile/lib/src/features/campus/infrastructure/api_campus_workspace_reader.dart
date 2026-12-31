@@ -81,6 +81,10 @@ class ApiCampusWorkspaceReader implements CampusWorkspaceReadPort {
         unitId: unitId as String?,
         verifiedAt: clock().toLocal(),
         sessionRevision: revision,
+        titles: [...?(membership['titles'] as List?)?.cast<String>()],
+        permissions: (membership['permissions'] as List?)
+            ?.cast<String>()
+            .toSet(),
       );
     } on CampusWorkspaceException {
       rethrow;

@@ -74,8 +74,8 @@ class _FinancePageState extends ConsumerState<FinancePage>
       workspace != null &&
       workspace!.sessionRevision == SecureSessionStore.sessionRevision;
   CampusWorkspaceRole? get role => workspace?.role;
-  bool get manage => role != null && FinancePolicy.manage(role!);
-  bool get cash => role != null && FinancePolicy.cashier(role!);
+  bool get manage => workspace != null && FinancePolicy.manageIn(workspace!);
+  bool get cash => workspace != null && FinancePolicy.cashierIn(workspace!);
   bool get student => role == CampusWorkspaceRole.student;
   @override
   void initState() {
@@ -129,7 +129,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
     });
     try {
       final w = await ref.read(campusWorkspaceQueryProvider)(iid);
-      if (!FinancePolicy.read(w.role)) throw const FinanceFailure('forbidden');
+      if (!FinancePolicy.readIn(w)) throw const FinanceFailure('forbidden');
       final own = w.role == CampusWorkspaceRole.student;
       final b = own ? null : await read.board(iid);
       final d = own
@@ -142,7 +142,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
           : await read.schedule(iid, selectedSchedule!);
       final u = own ? <FinanceRow>[] : await read.units(iid);
       final p = own ? <FinanceRow>[] : await read.periods(iid);
-      final o = FinancePolicy.reconciliation(w.role)
+      final o = FinancePolicy.reconciliationIn(w)
           ? await read.operations(iid)
           : <FinanceRow>[];
       final fresh = await ref.read(campusWorkspaceQueryProvider)(iid);
@@ -388,7 +388,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                           (1, 'Barèmes', Icons.list_alt),
                           (2, 'Caisse', Icons.point_of_sale_outlined),
                           (3, 'Aides', Icons.handshake_outlined),
-                          if (FinancePolicy.reconciliation(role!))
+                          if (FinancePolicy.reconciliationIn(workspace!))
                             (4, 'Mobile Money', Icons.phone_android),
                         ])
                           ChoiceChip(

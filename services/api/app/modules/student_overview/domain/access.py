@@ -1,4 +1,4 @@
-"""Who sees which part of a student's file. One table, so it can be read and discussed."""
+"""Which part of a student's file each permission opens."""
 from enum import StrEnum
 
 
@@ -14,30 +14,22 @@ class Section(StrEnum):
     HISTORY = 'history'
 
 
-_GOVERNANCE = frozenset(Section)
-_MONEY = frozenset({Section.IDENTITY, Section.CONTACTS, Section.FINANCE, Section.FINANCE_STATUS})
-
-SECTIONS_BY_ROLE = {
-    'owner': _GOVERNANCE,
-    'rector': _GOVERNANCE,
-    'admin': _GOVERNANCE,
-    'academic_admin': _GOVERNANCE,
-    # The registrar follows the whole file, but amounts belong to the finance staff.
-    'registrar': _GOVERNANCE - {Section.FINANCE},
-    'finance_officer': _MONEY,
-    'cashier': _MONEY - {Section.CONTACTS},
-}
+def readable_sections(permissions, *, own_file):
+    """A student reads all of their own file; staff read what their functions allow."""
+    if own_file:
+        return frozenset(Section)
+    if 'student.open' not in permissions:
+        return frozenset()
+    return frozenset(s for s in Section if s == Section.IDENTITY or f'student.{s}' in permissions)
 
 
-def readable_sections(role, *, own_file):
-    """A student reads all of their own file and nothing of anyone else's."""
-    if own_file and role == 'student':
-        return _GOVERNANCE
-    return SECTIONS_BY_ROLE.get(role, frozenset())
-
-
-def ensure_readable(role, *, own_file=False):
-    sections = readable_sections(role, own_file=own_file)
+def ensure_readable(sections):
     if not sections:
         raise PermissionError('student_overview_forbidden')
     return sections
+
+
+def ensure_may_search(units):
+    """`units` is None without any limit, and empty when no student may be read."""
+    if units is not None and not units:
+        raise PermissionError('student_overview_forbidden')

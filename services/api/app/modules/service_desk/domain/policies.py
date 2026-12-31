@@ -2,9 +2,9 @@
 from app.modules.service_desk.domain.model import RequestState
 
 
-def ensure_valid_assignee(member, staff_roles):
-    """A request can only be handed to an active staff member."""
-    if not member or member.role not in staff_roles:
+def ensure_valid_assignee(may_handle):
+    """A request can only be handed to someone who may treat it."""
+    if not may_handle:
         raise ValueError('service_request_assignee_invalid')
 
 
@@ -13,11 +13,9 @@ def ensure_valid_queue_page(limit, offset):
         raise ValueError('service_request_pagination_invalid')
 
 
-STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'registrar'})
-
-
-def is_staff(role) -> bool:
-    return role in STAFF_ROLES
+def ensure_staff(may_handle):
+    if not may_handle:
+        raise PermissionError('service_desk_staff_required')
 
 
 def only_requester_may_apply(target) -> bool:

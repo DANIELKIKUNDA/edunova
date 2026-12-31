@@ -166,10 +166,9 @@ def schedule_installments(lines, charges, new_id):
     return normalized
 
 
-FINANCE_WRITE_ROLES = frozenset({'owner', 'rector', 'admin', 'finance_officer'})
-CASH_WRITE_ROLES = FINANCE_WRITE_ROLES | {'cashier'}
-# Academic administrators and auditors consult the accounts without changing them.
-FINANCE_READ_ROLES = CASH_WRITE_ROLES | {'academic_admin', 'auditor'}
+def ensure_finance_right(allowed):
+    if not allowed:
+        raise PermissionError('campus_role_forbidden')
 
 # (bucket, last day overdue it covers); anything older falls in the last bucket.
 AGING_LIMITS = (('current', 0), ('1_30', 30), ('31_60', 60), ('61_90', 90))
@@ -201,8 +200,9 @@ def may_read_own_finance(account_id, student):
     return account_id == student.account_id
 
 
-def is_cashier_role(role):
-    return role == 'cashier'
+def sees_only_own_drawer(may_collect, may_manage):
+    """A cashier counts their own drawer; whoever manages or only reviews sees them all."""
+    return may_collect and not may_manage
 
 
 def ensure_cash_refund_allowed(receipt, actor, session):

@@ -131,6 +131,28 @@ void main() {
     },
   );
 
+  test('the boxes ticked by the institution decide, not the role', () {
+    final workspace = CampusWorkspace(
+      institutionId: 'i1',
+      institutionName: 'Institut',
+      accountId: 'a1',
+      role: CampusWorkspaceRole.teacher,
+      unitId: null,
+      verifiedAt: DateTime(2026, 12, 28),
+      titles: const ['Chef de section soir'],
+      permissions: const {'student.open', 'settings.holds'},
+    );
+    final actions = CampusWorkspacePolicy.actions(workspace);
+    expect(actions, contains(CampusWorkspaceAction.studentSearch));
+    expect(actions, contains(CampusWorkspaceAction.accessSettings));
+    expect(actions, isNot(contains(CampusWorkspaceAction.finance)));
+    expect(actions, isNot(contains(CampusWorkspaceAction.studentRecords)));
+    expect(actions.length, actions.toSet().length);
+    expect(
+        workspace.sameAuthorization(_context(CampusWorkspaceRole.teacher)),
+        isFalse);
+  });
+
   test('faculty administrator without a unit fails closed', () async {
     final reader = _Reader(_context(CampusWorkspaceRole.facultyAdmin));
     expect(CampusWorkspacePolicy.actions(reader.answer), isEmpty);

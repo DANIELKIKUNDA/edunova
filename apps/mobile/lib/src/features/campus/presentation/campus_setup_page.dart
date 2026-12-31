@@ -347,12 +347,16 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
   List<CampusRow> get _years =>
       _periods.where((r) => r['kind'] == 'academic_year').toList();
   List<CampusRow> get _programParents => _units
-      .where((r) => r['kind'] == 'department' || r['kind'] == 'faculty')
+      .where((r) => const {'department', 'faculty', 'section'}.contains(r['kind']))
       .toList();
   List<CampusRow> get _campuses =>
       _units.where((r) => r['kind'] == 'campus').toList();
-  List<CampusRow> get _faculties =>
-      _units.where((r) => r['kind'] == 'faculty').toList();
+  List<CampusRow> get _facultyParents => _units
+      .where((r) => r['kind'] == 'campus' || r['kind'] == 'section')
+      .toList();
+  List<CampusRow> get _departmentParents => _units
+      .where((r) => r['kind'] == 'faculty' || r['kind'] == 'section')
+      .toList();
 
   Future<void> _createInstitution() => _form(
         'Créer un établissement',
@@ -1051,6 +1055,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
 
   IconData _entityIcon(CampusRow row) => switch (row['kind']) {
         'campus' => Icons.location_city_outlined,
+        'section' => Icons.wb_twilight_outlined,
         'faculty' => Icons.account_balance_outlined,
         'department' => Icons.apartment_outlined,
         'program' => Icons.school_outlined,
@@ -1232,7 +1237,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
                 const SizedBox(height: 8),
                 _section(
                   '1. Structure académique',
-                  'Facultés, départements et programmes.',
+                  'Sections, facultés, départements et programmes.',
                   [
                     if (!_facultyOnly)
                       _action(
@@ -1244,25 +1249,35 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
                           rootAllowed: true,
                         ),
                       ),
+                    if (!_facultyOnly)
+                      _action(
+                        'Section',
+                        () => _createUnit(
+                          'section',
+                          'une section (ex. section du soir)',
+                          _campuses,
+                          rootAllowed: true,
+                        ),
+                      ),
                     _action(
                       'Faculté',
-                      !_facultyOnly || _campuses.isNotEmpty
+                      !_facultyOnly || _facultyParents.isNotEmpty
                           ? () => _createUnit(
                                 'faculty',
                                 'une faculté',
-                                _campuses,
+                                _facultyParents,
                                 rootAllowed: !_facultyOnly,
                               )
                           : null,
                     ),
                     _action(
                       'Département',
-                      _faculties.isEmpty
+                      _departmentParents.isEmpty
                           ? null
                           : () => _createUnit(
                                 'department',
                                 'un département',
-                                _faculties,
+                                _departmentParents,
                               ),
                     ),
                     _action(

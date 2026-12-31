@@ -29,8 +29,12 @@ def unit(x):return {'id':x.id,'institution_id':x.institution_id,'kind':x.kind.va
 def period(x):return {'id':x.id,'kind':x.kind.value,'name':x.name,'starts_on':x.starts_on.isoformat(),'ends_on':x.ends_on.isoformat(),'parent_id':x.parent_id,'active':x.active,'row_version':x.row_version}
 def member(x):return {'id':x.id,'account_id':x.account_id,'role':x.role.value,'state':x.state.value,'unit_id':x.unit_id,'joined_at':x.joined_at.isoformat() if x.joined_at else None,'row_version':x.row_version}
 def cohort(x):return {'id':x.id,'program_unit_id':x.program_unit_id,'academic_period_id':x.academic_period_id,'name':x.name,'level':x.level,'active':x.active,'row_version':x.row_version}
+def granted(account_id,iid):
+ """The names and permissions this institution gives the member, in the same answer."""
+ try:return runtime.access_queries.mine(account_id,iid)
+ except PermissionError:return {'titles':[],'permissions':[]}
 @router.get('/me/institutions')
-def mine(auth:AuthContext=Depends(current_auth)):return [{'institution':inst(i),'membership':member(m)} for i,m in runtime.campus_queries.my_institutions(auth.account_id)]
+def mine(auth:AuthContext=Depends(current_auth)):return [{'institution':inst(i),'membership':{**member(m),**granted(auth.account_id,i.id)}} for i,m in runtime.campus_queries.my_institutions(auth.account_id)]
 @router.post('/institutions')
 def create(req:InstitutionIn,auth:AuthContext=Depends(current_auth)):return inst(wrap(lambda:runtime.campus_commands.create_institution(auth.account_id,**req.model_dump())))
 @router.get('/institutions/{iid}')

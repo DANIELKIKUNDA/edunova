@@ -96,7 +96,8 @@ StudentOverview studentOverviewFrom(OverviewJson x) {
       student: _card(_row(x['student'])),
       attention: _rows(x['attention'])
           .map((p) => AttentionPoint(p['code'] as String,
-              blocking: p['blocking'] == true, dueOn: p['due_on'] as String?))
+              blocking: p['blocking'] == true, dueOn: p['due_on'] as String?,
+              blocks: [...?(p['blocks'] as List?)?.cast<String>()]))
           .toList(),
       registrations: _rows(x['registrations'])
           .map((r) => OverviewRegistration(r['state'] as String,

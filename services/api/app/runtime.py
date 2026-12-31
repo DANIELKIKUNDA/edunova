@@ -152,6 +152,12 @@ from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStuden
 from app.modules.student_finance.infrastructure.receipt_pdf import render_receipt
 from app.modules.student_finance.infrastructure.read_queries import SqlStudentBalanceReads
 from app.modules.student_overview.application.queries import StudentOverviewQueries
+from app.modules.access_control.application.commands import AccessCommands
+from app.modules.access_control.application.queries import AccessQueries
+from app.modules.access_control.infrastructure.sqlalchemy_repo import SqlAccessRepository
+from app.modules.student_holds.application.commands import StudentHoldCommands
+from app.modules.student_holds.application.queries import StudentHoldQueries
+from app.modules.student_holds.infrastructure.sqlalchemy_repo import SqlStudentHoldRepository
 from app.modules.student_records.infrastructure.read_queries import SqlStudentFileReads
 from app.modules.service_desk.infrastructure.read_queries import SqlStudentRequestReads
 from app.modules.official_documents.infrastructure.read_queries import SqlIssuedDocumentReads
@@ -248,6 +254,13 @@ class Runtime:
         self.campus_commands = CampusCommands(self.campus_queries, self.sessions, self.campus_repo, _now, audit=self.audit)
         from app.modules.campus.application.access import CampusAccessQueries
         self.campus_access = CampusAccessQueries(self.campus_repo)
+        # What each function allows, as every institution sets it.
+        self.access_repo = SqlAccessRepository(self.sessions)
+        self.access_queries = AccessQueries(self.access_repo, self.campus_access, self._person_name)
+        self.access_commands = AccessCommands(self.access_queries, self.sessions, self.access_repo, self.campus_access, _now, self.audit)
+        self.student_hold_repo = SqlStudentHoldRepository(self.sessions)
+        self.student_hold_queries = StudentHoldQueries(self.student_hold_repo, SqlStudentBalanceReads(self.sessions), self.access_queries, _now)
+        self.student_hold_commands = StudentHoldCommands(self.student_hold_queries, self.sessions, self.student_hold_repo, _now, self.audit)
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
         self.academic_catalog_queries = AcademicCatalogViewQueries(self.academic_catalog_repo, self.campus_queries, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
         self.academic_catalog_commands = AcademicCatalogViewCommands(self.academic_catalog_queries, self.sessions, self.academic_catalog_repo, self.campus_queries, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
@@ -487,12 +500,12 @@ class Runtime:
         self.pedagogical_intelligence_queries = PedagogicalIntelligenceQueries(self.pedagogical_intelligence_repo, self.campus_access, TeachingAccessQueries(self.teaching_repo, self.teaching_queries))
         self.pedagogical_intelligence_commands = PedagogicalIntelligenceCommands(self.pedagogical_intelligence_queries, self.sessions, self.pedagogical_intelligence_repo, self.campus_access, TeachingAccessQueries(self.teaching_repo, self.teaching_queries))
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
-        self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo)
+        self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo,self.access_queries)
         self.service_desk_commands = ServiceDeskCommands(self.service_desk_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions, SqlRequestFulfilment())
         self.jury_repo = SqlJuryRepository(self.sessions)
-        self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
-        self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.access_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.student_hold_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions))
         self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),renderers={'grille':render_grid,'palmares':render_honours_list})
         self.gradebook_commands.delivery = self.academic_delivery_commands
@@ -500,8 +513,8 @@ class Runtime:
         self.student_record_commands = StudentRecordCommands(
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus_queries, self.campus_commands, _now),
             AdmissionQueries(self.admission_review_repo, self.applications_queries, self.admissions_catalog_repo),
-            self.academic_catalog_access, self.sessions, _now, audit=self.audit)
-        self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access)
+            self.academic_catalog_access, self.sessions, _now, self.access_queries, self.student_hold_queries, audit=self.audit)
+        self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access, self.access_queries)
 
         # TP and course documents end to end: files in the staging storage (virus
         # scanned in production), students told at once, names shown to teachers.
@@ -526,12 +539,13 @@ class Runtime:
         grading_provider = pick_grading_provider(providers, profiles) if ai_grading_on else None
         self.assignments_commands.ai_grader = LlmGradingAssistant(grading_provider) if grading_provider else None
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
-        self.student_finance_commands = StudentFinanceCommands(self.student_finance_repo, self.campus_queries, self.campus_access, self.student_record_repo, self.sessions, _now, audit=self.audit)
-        self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus_queries, self.student_record_repo, _now, render_receipt)
+        self.student_finance_commands = StudentFinanceCommands(self.student_finance_repo, self.campus_queries, self.campus_access, self.student_record_repo, self.sessions, _now, self.access_queries, audit=self.audit)
+        self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus_queries, self.student_record_repo, _now, self.access_queries, render_receipt)
         self.student_overview_queries = StudentOverviewQueries(
             self.campus_access, SqlStudentFileReads(self.sessions), SqlAcademicDeliveryReads(self.sessions),
             SqlAttendanceReads(self.sessions), SqlStudentBalanceReads(self.sessions),
-            SqlStudentRequestReads(self.sessions), SqlIssuedDocumentReads(self.sessions), _now)
+            SqlStudentRequestReads(self.sessions), SqlIssuedDocumentReads(self.sessions), _now,
+            self.access_queries, self.student_hold_queries)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.
@@ -624,5 +638,10 @@ class Runtime:
         self.knowledge_graph_commands = KnowledgeGraphCommands(self.knowledge_graph_queries, self.sessions, self.knowledge_graph_repository,_now)
         self.editorial_graph_commands = EditorialGraphCommands(self.knowledge_graph_commands, self.editorial_queries)
         self.editorial_graph_queries = EditorialGraphQueries(self.knowledge_graph_queries, self.knowledge_graph_commands, self.editorial_queries)
+
+    def _person_name(self, institution_id: str, account_id: str) -> str:
+        account = self.accounts.get(account_id)
+        return account.display_name if account else account_id
+
 
 runtime = Runtime()

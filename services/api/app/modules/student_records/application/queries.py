@@ -1,21 +1,23 @@
 """Read side of the student records: nothing here writes."""
-from app.modules.student_records.domain.policies import ensure_dossier_access, can_manage_records
+from app.modules.student_records.domain.policies import ensure_dossier_access, ensure_may_list
+from app.modules.access_control.application.contracts import Permission
+from app.modules.access_control.application.ports import AccessRights
 
 
 class StudentRecordQueries:
- def __init__(self,repo,access):self.repo=repo;self.access=access
+ def __init__(self,repo,access,rights:AccessRights):self.repo=repo;self.access=access;self.rights=rights
  def _member(self,a,i):
   m=self.access.active_member(i,a)
   if not m:raise PermissionError('campus_membership_required')
   return m
  def list(self,a,i):
-  member=self._member(a,i)
-  if not can_manage_records(member.role):raise PermissionError('student_record_forbidden')
-  return self.repo.list_by_institution(i)
+  self._member(a,i);units=self.rights.rights_of(i,a).units_for(Permission.RECORDS_VIEW)
+  ensure_may_list(units)
+  return [s for s in self.repo.list_by_institution(i) if units is None or s.program_unit_id in units]
  def dossier(self,a,i,sid):
-  m=self._member(a,i);s=self.repo.get(sid)
+  self._member(a,i);s=self.repo.get(sid)
   if not s or s.institution_id!=i:raise ValueError('student_record_not_found')
-  ensure_dossier_access(m.role,a,s.account_id)
+  ensure_dossier_access(self.rights.rights_of(i,a).allows_for(Permission.RECORDS_VIEW,s.program_unit_id),a,s.account_id)
   registrations=self.repo.registrations(sid)
   labels={}
   for registration in registrations:

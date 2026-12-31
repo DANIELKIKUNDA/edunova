@@ -10,6 +10,7 @@ from sqlalchemy import event
 from app.main import app
 from app.modules.campus.domain.model import CampusRole
 from app.modules.identity.application.inputs import RegisterInput
+from app.modules.access_control.application.contracts import default_rights
 from app.modules.student_overview.domain.access import Section, ensure_readable, readable_sections
 from app.modules.student_overview.domain.model import (
     Balance, attendance_percent, attention_points, distinct_courses, progress, search_text)
@@ -19,27 +20,31 @@ from test_student_finance_phase6 import finance_student
 client = TestClient(app)
 
 
-def test_the_registrar_sees_the_file_but_never_the_amounts():
-    seen = readable_sections('registrar', own_file=False)
+def sections(role):
+    return readable_sections(default_rights(role).permissions_for('any'), own_file=False)
+
+
+def test_the_starting_point_lets_the_registrar_see_the_file_but_not_the_amounts():
+    seen = sections('registrar')
     assert Section.ACADEMICS in seen and Section.FINANCE_STATUS in seen and Section.FINANCE not in seen
-    cashier = readable_sections('cashier', own_file=False)
+    cashier = sections('cashier')
     assert Section.FINANCE in cashier and not cashier & {Section.ACADEMICS, Section.CONTACTS, Section.HISTORY}
 
 
-@pytest.mark.parametrize('role', ['teacher', 'auditor', 'faculty_admin', 'student', 'unknown'])
+@pytest.mark.parametrize('role', ['teacher', 'auditor', 'student', 'unknown'])
 def test_other_roles_cannot_open_someone_else_s_file(role):
     with pytest.raises(PermissionError):
-        ensure_readable(role)
+        ensure_readable(sections(role))
 
 
-def test_only_a_student_owns_a_file():
-    assert readable_sections('student', own_file=True) == frozenset(Section)
-    assert not readable_sections('teacher', own_file=True)
+def test_a_student_reads_all_of_their_own_file():
+    assert readable_sections((), own_file=True) == frozenset(Section)
 
 
-def points(state='active', registered=True, balances=(), requests=()):
-    return [(p.code, p.blocking) for p in attention_points(
-        student_state=state, registered_this_year=registered, balances=balances, requests=requests)]
+def points(state='active', registered=True, balances=(), requests=(), stopped=()):
+    return [(p.code, bool(p.blocks)) for p in attention_points(
+        student_state=state, registered_this_year=registered, balances=balances, requests=requests,
+        stopped=stopped)]
 
 
 def test_attention_points_say_what_blocks_and_what_only_reminds():
@@ -51,6 +56,7 @@ def test_attention_points_say_what_blocks_and_what_only_reminds():
     assert points(balances=[owed]) == [('payment_due', False)]
     assert points(balances=[owed, late], requests=[Obj(state='action_required')]) == [
         ('request_waiting_for_student', False), ('payment_overdue', False)]
+    assert points(balances=[late], stopped=['transcript']) == [('payment_overdue', True)]
 
 
 def test_courses_copied_by_a_new_year_count_once_at_their_best():
@@ -100,8 +106,9 @@ def test_the_same_file_read_by_different_roles_over_http():
     assert money['finance']['balances'][0]['remaining_minor'] == 300000
     assert not {'academics', 'contacts', 'history', 'documents', 'requests'} & money.keys()
 
-    for url in (base + '?q=student', f'{base}/{student.id}', f'{base}/{uuid4().hex}', f'{base}/me'):
+    for url in (base + '?q=student', f'{base}/{student.id}', f'{base}/{uuid4().hex}'):
         assert client.get(url, headers=teacher).status_code == 403
+    assert client.get(f'{base}/me', headers=teacher).status_code == 404
     assert client.get(f'{base}/{uuid4().hex}', headers=registrar).status_code == 404
 
     own = runtime.student_overview_queries.my_overview(applicant.account_id, inst.id)

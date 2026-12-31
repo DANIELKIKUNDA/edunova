@@ -51,6 +51,8 @@ from app.modules.applications.api.router import router as applications_router
 from app.modules.admissions_center.api.router import router as admissions_center_router
 from app.modules.student_records.api.router import router as student_records_router
 from app.modules.student_overview.api.router import router as student_overview_router
+from app.modules.access_control.api.router import router as access_router
+from app.modules.student_holds.api.router import router as student_holds_router
 from app.modules.student_finance.api.router import router as student_finance_router
 from app.modules.payment_gateway.api.router import router as payment_gateway_router
 from app.modules.placements.api.router import router as placements_router
@@ -163,6 +165,8 @@ app.include_router(admissions_center_router, prefix="/v1/admission-center", tags
 
 app.include_router(student_records_router, prefix="/v1/student-records", tags=["student-records-enrollment"])
 app.include_router(student_overview_router, prefix="/v1/student-overview", tags=["student-overview"])
+app.include_router(access_router, prefix="/v1/access", tags=["access"])
+app.include_router(student_holds_router, prefix="/v1/student-holds", tags=["student-holds"])
 app.include_router(student_finance_router, prefix="/v1/student-finance", tags=["student-finance"])
 
 app.include_router(payment_gateway_router, prefix="/v1/payments", tags=["mobile-money-payments"])

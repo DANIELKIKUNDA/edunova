@@ -1,7 +1,9 @@
 """The whole file of a student on one screen. Read side only: this context has no commands."""
+from app.modules.access_control.application.contracts import Permission
+from app.modules.access_control.application.ports import AccessRights
 from app.modules.student_overview.application.ports import (
-    Attendance, CampusAccess, Documents, Money, PublishedResults, Requests, StudentFiles)
-from app.modules.student_overview.domain.access import Section, ensure_readable
+    Attendance, CampusAccess, Documents, Money, PublishedResults, Requests, StopRules, StudentFiles)
+from app.modules.student_overview.domain.access import Section, ensure_may_search, ensure_readable, readable_sections
 from app.modules.student_overview.domain.model import (
     EVENTS_SHOWN, REQUESTS_SHOWN, SEARCH_LIMIT, Balance, attendance_percent, attention_points, distinct_courses,
     is_overdue, is_registered, progress, search_text)
@@ -9,7 +11,8 @@ from app.modules.student_overview.domain.model import (
 
 class StudentOverviewQueries:
     def __init__(self, campus: CampusAccess, files: StudentFiles, results: PublishedResults, attendance: Attendance,
-                 money: Money, requests: Requests, documents: Documents, now):
+                 money: Money, requests: Requests, documents: Documents, now,
+                 rights: AccessRights, stops: StopRules):
         self.campus = campus
         self.files = files
         self.results = results
@@ -18,34 +21,36 @@ class StudentOverviewQueries:
         self.requests = requests
         self.documents = documents
         self.now = now
+        self.rights = rights
+        self.stops = stops
 
-    def _role(self, actor, institution):
-        member = self.campus.active_member(institution, actor)
-        if not member:
+    def _rights(self, actor, institution):
+        if not self.campus.active_member(institution, actor):
             raise PermissionError('campus_membership_required')
-        return member.role
+        return self.rights.rights_of(institution, actor)
 
     def search(self, actor, institution, text):
-        ensure_readable(self._role(actor, institution))
-        found = self.files.search(institution, search_text(text), SEARCH_LIMIT + 1)
+        units = self._rights(actor, institution).units_for(Permission.STUDENT_OPEN)
+        ensure_may_search(units)
+        found = self.files.search(institution, search_text(text), SEARCH_LIMIT + 1, units)
         return {'students': [self._card(institution, s) for s in found[:SEARCH_LIMIT]],
                 'truncated': len(found) > SEARCH_LIMIT}
 
     def overview(self, actor, institution, student_id):
-        role = self._role(actor, institution)
+        rights = self._rights(actor, institution)
         student = self.files.file(institution, student_id)
-        sections = ensure_readable(role, own_file=bool(student) and student.account_id == actor)
         if not student:
+            ensure_may_search(rights.units_for(Permission.STUDENT_OPEN))
             raise ValueError('student_record_not_found')
-        return self._assemble(institution, student, sections)
+        return self._assemble(institution, student, ensure_readable(readable_sections(
+            rights.permissions_for(student.program_unit_id), own_file=student.account_id == actor)))
 
     def my_overview(self, actor, institution):
-        role = self._role(actor, institution)
-        sections = ensure_readable(role, own_file=True)
+        self._rights(actor, institution)
         student = self.files.file_of_account(institution, actor)
         if not student:
             raise ValueError('student_record_not_found')
-        return self._assemble(institution, student, sections)
+        return self._assemble(institution, student, readable_sections((), own_file=True))
 
     def _card(self, institution, student):
         cohort = self.campus.cohort_label(institution, student.cohort_id)
@@ -76,8 +81,8 @@ class StudentOverviewQueries:
             view['documents'] = [d.__dict__ for d in self.documents.of_student(institution, student.id)]
         if Section.HISTORY in sections:
             view['history'] = [e.__dict__ for e in self.files.recent_events(student.id, EVENTS_SHOWN)]
-        view['attention'] = [p.__dict__ for p in attention_points(
-            student_state=student.state, balances=balances, requests=requests,
+        view['attention'] = [{**p.__dict__, 'blocking': bool(p.blocks)} for p in attention_points(
+            student_state=student.state, balances=balances, stopped=self.stops.stopped(institution, student.id), requests=requests,
             registered_this_year=is_registered(registrations, lambda year: self.campus.is_open_period(
                 institution, year, self.now().date())))]
         return view

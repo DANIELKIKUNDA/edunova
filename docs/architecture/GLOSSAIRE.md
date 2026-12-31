@@ -34,6 +34,8 @@ Les noms du code restent en anglais pour le moment. Les écrans destinés aux ut
 | `library` | bibliothèque |
 | `official_documents` | documents officiels |
 | `student_overview` | vue d’ensemble de l’étudiant (lecture seule) |
+| `access_control` | fonctions et permissions de chaque établissement |
+| `student_holds` | ce qu’un paiement en retard bloque |
 | `operations` | exploitation |
 | `payment_gateway` | passerelle de paiement |
 | `pedagogical_intelligence` | intelligence pédagogique |

@@ -30,10 +30,11 @@ class StudentSearchResult {
 }
 
 class AttentionPoint {
-  const AttentionPoint(this.code, {required this.blocking, this.dueOn});
+  const AttentionPoint(this.code, {required this.blocking, this.dueOn, this.blocks = const []});
   final String code;
   final bool blocking;
   final String? dueOn;
+  final List<String> blocks;
 }
 
 class OverviewRegistration {

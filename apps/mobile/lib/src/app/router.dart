@@ -56,6 +56,7 @@ import '../features/university_pedagogy/presentation/jury_page.dart';
 import '../features/university_finance/presentation/finance_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
+import '../features/access_control/presentation/access_settings_page.dart';
 import '../features/student_overview/presentation/student_overview_page.dart';
 
 final edunovaRouter = GoRouter(
@@ -108,6 +109,7 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/campus/student-records/:institutionId', builder: (_, s) => StudentRecordsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-records/:institutionId/dossier/:studentId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
     GoRoute(path: '/campus/my-student-record/:institutionId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/access-settings/:institutionId', builder: (_, s) => AccessSettingsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-search/:institutionId', builder: (_, s) => StudentSearchPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-search/:institutionId/student/:studentId', builder: (_, s) => StudentOverviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
     GoRoute(path: '/campus/my-student-overview/:institutionId', builder: (_, s) => StudentOverviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),

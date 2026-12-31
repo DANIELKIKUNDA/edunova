@@ -339,7 +339,9 @@ class _InstitutionHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
-                Text(campusRoleLabel(workspace.role.wireValue)),
+                Text(workspace.titles.isEmpty
+                    ? campusRoleLabel(workspace.role.wireValue)
+                    : workspace.titles.join(' · ')),
                 if (workspace.role == CampusWorkspaceRole.facultyAdmin)
                   const Text('Périmètre de votre faculté'),
                 const SizedBox(height: 4),
@@ -863,6 +865,12 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           'Trouver un étudiant',
           'Tout le dossier d’un étudiant sur un seul écran.',
           'student-search'),
+      CampusWorkspaceAction.accessSettings => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.admin_panel_settings_outlined,
+          'Rôles et règles',
+          'Nommer les fonctions, cocher les permissions, régler les blocages.',
+          'access-settings'),
       CampusWorkspaceAction.studentRecords => const _Entry(
           CampusWorkspaceGroup.organization,
           Icons.badge_outlined,

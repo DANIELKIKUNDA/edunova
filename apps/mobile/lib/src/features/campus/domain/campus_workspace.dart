@@ -61,6 +61,7 @@ enum CampusWorkspaceAction {
   alumni,
   renewLicense,
   finance,
+  accessSettings,
 }
 
 enum CampusWorkspaceGroup { organization, pedagogy, finance, services, license }
@@ -76,6 +77,8 @@ class CampusWorkspace {
     required this.unitId,
     required this.verifiedAt,
     this.sessionRevision = 0,
+    this.titles = const [],
+    this.permissions,
   });
 
   final String institutionId, institutionName, accountId;
@@ -83,6 +86,14 @@ class CampusWorkspace {
   final String? unitId;
   final DateTime verifiedAt;
   final int sessionRevision;
+
+  /// The names this institution gives to the member's functions.
+  final List<String> titles;
+
+  /// What the institution ticked for this member. Null with an older server.
+  final Set<String>? permissions;
+
+  bool may(String permission) => permissions?.contains(permission) ?? false;
 
   bool get hasValidScope =>
       role != CampusWorkspaceRole.facultyAdmin ||
@@ -95,7 +106,10 @@ class CampusWorkspace {
       accountId == other.accountId &&
       sessionRevision == other.sessionRevision &&
       role == other.role &&
-      unitId == other.unitId;
+      unitId == other.unitId &&
+      (permissions == null) == (other.permissions == null) &&
+      (permissions ?? const {}).length == (other.permissions ?? const {}).length &&
+      (permissions ?? const {}).containsAll(other.permissions ?? const {});
 }
 
 /// Pure navigation projection, kept out of Flutter widgets. Matches the
@@ -117,11 +131,25 @@ class CampusWorkspacePolicy {
 
   static List<CampusWorkspaceAction> actions(CampusWorkspace workspace) {
     if (!workspace.hasValidScope) return const [];
-    return _forRole(workspace.role);
+    final byRole = _forRole(workspace.role);
+    final ticked = workspace.permissions;
+    if (ticked == null) return byRole;
+    final student = workspace.role == CampusWorkspaceRole.student;
+    return List.unmodifiable([
+      for (final action in byRole)
+        if (student || !_byPermission.containsKey(action)) action,
+      for (final entry in _byPermission.entries)
+        if (!student && entry.value.any(ticked.contains)) entry.key,
+    ]);
   }
 
-  static bool offers(CampusWorkspaceRole role, CampusWorkspaceAction action) =>
-      _forRole(role).contains(action);
+  /// Entries that follow the boxes ticked by the institution, not the role.
+  static const _byPermission = {
+    CampusWorkspaceAction.studentSearch: {'student.open'},
+    CampusWorkspaceAction.studentRecords: {'records.view'},
+    CampusWorkspaceAction.finance: {'finance.view'},
+    CampusWorkspaceAction.accessSettings: {'settings.access', 'settings.holds'},
+  };
 
   static List<CampusWorkspaceAction> _forRole(CampusWorkspaceRole role) {
     final registrar = role == CampusWorkspaceRole.registrar;

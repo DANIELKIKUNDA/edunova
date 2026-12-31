@@ -26,11 +26,13 @@ class SqlStudentFileReads:
     def file_of_account(self, institution_id, account_id):
         return self._one(StudentRecordRow.institution_id == institution_id, StudentRecordRow.account_id == account_id)
 
-    def search(self, institution_id, text, limit):
+    def search(self, institution_id, text, limit, units=None):
         """Every word must match a name, the matricule or the phone number."""
         fields = (StudentRecordRow.given_names, StudentRecordRow.family_name,
                   StudentRecordRow.matricule, StudentRecordRow.phone_number)
         words = [or_(*(_contains(field, word) for field in fields)) for word in text.split()]
+        if units is not None:
+            words.append(StudentRecordRow.program_unit_id.in_(units))
         with self.sessions() as s:
             return views(StudentFileView, s.scalars(select(StudentRecordRow).where(
                 StudentRecordRow.institution_id == institution_id, *words).order_by(

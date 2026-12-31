@@ -1,12 +1,13 @@
 """Read side of student finance: nothing here writes."""
-from app.modules.student_finance.application.access import FINANCE_READ, student_of
-from app.modules.student_finance.domain.policies import aged_balances, totals_by_currency, may_read_own_finance, aging_by_currency, is_cashier_role, recovery_by_student
+from app.modules.student_finance.application.access import CASH_WRITE, FINANCE_READ, FINANCE_WRITE, require_right, student_of
+from app.modules.access_control.application.ports import AccessRights
+from app.modules.student_finance.domain.policies import aged_balances, totals_by_currency, may_read_own_finance, aging_by_currency, sees_only_own_drawer, recovery_by_student
 
 
 class StudentFinanceQueries:
- def __init__(self,repo,campus,student_repo,now,receipt_renderer=None):self.repo=repo;self.campus=campus;self.student_repo=student_repo;self.now=now;self.receipt_renderer=receipt_renderer
+ def __init__(self,repo,campus,student_repo,now,rights:AccessRights,receipt_renderer=None):self.rights=rights;self.repo=repo;self.campus=campus;self.student_repo=student_repo;self.now=now;self.receipt_renderer=receipt_renderer
  def _auth(self,a,i):
-  self.campus.ensure_writable(i);return self.campus.membership(a,i,FINANCE_READ)
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,FINANCE_READ)
  def _student(self,i,sid):return student_of(self.student_repo,i,sid)
  def statement(self,a,i,student_id):
   st=self._student(i,student_id)
@@ -22,7 +23,7 @@ class StudentFinanceQueries:
   actor=self._auth(a,i)
   return {'students':self.student_repo.list_by_institution(i),
           'recovery':recovery_by_student(self.repo.institution_charges(i),self.now().date()),
-          'schedules':self.repo.schedules(i),'cash_sessions':self.repo.cash_sessions(i,a if is_cashier_role(actor.role) else None),
+          'schedules':self.repo.schedules(i),'cash_sessions':self.repo.cash_sessions(i,a if sees_only_own_drawer(actor.allows(CASH_WRITE),actor.allows(FINANCE_WRITE)) else None),
           'sponsors':self.repo.sponsors(i),'open_cash_session':self.repo.open_cash_session(i,a)}
 
  def schedule_detail(self,a,i,sid):

@@ -232,6 +232,7 @@ def test_finance_external_reference_cannot_be_reused_for_another_student():
         student_repo=student_repo,
         unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
+        rights=Mock(),
     )
 
     with pytest.raises(ValueError, match="finance_external_reference_conflict"):
@@ -269,6 +270,7 @@ def test_finance_external_reference_replay_returns_matching_receipt():
         student_repo=student_repo,
         unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
+        rights=Mock(),
     )
 
     result = finance.payment(
@@ -336,6 +338,7 @@ def test_reversed_receipt_cannot_satisfy_provider_replay():
         student_repo=student_repo,
         unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
+        rights=Mock(),
     )
 
     with pytest.raises(ValueError, match="finance_external_reference_reversed"):
@@ -373,6 +376,7 @@ def test_fallback_finance_payment_does_not_post_against_voided_charge():
         student_repo=student_repo,
         unit_of_work=MagicMock(),
         now=lambda: datetime(2026, 10, 30, tzinfo=UTC),
+        rights=Mock(),
     )
 
     with pytest.raises(ValueError, match="finance_no_open_charges"):

@@ -32,6 +32,7 @@ class MemberStatus(StrEnum):
 
 class UnitType(StrEnum):
     CAMPUS = "campus"
+    SECTION = "section"
     FACULTY = "faculty"
     DEPARTMENT = "department"
     PROGRAM = "program"

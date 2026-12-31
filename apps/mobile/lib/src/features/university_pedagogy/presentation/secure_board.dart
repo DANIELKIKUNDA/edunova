@@ -79,6 +79,7 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
   String get title;
   bool allowed(CampusWorkspaceRole role) =>
       pedagogicalStaff(role) || role == CampusWorkspaceRole.student;
+  bool allowedIn(CampusWorkspace workspace) => allowed(workspace.role);
   Future<T> readBoard(CampusWorkspace workspace);
   List<Widget> content(T board, CampusWorkspace workspace);
   CampusWorkspace? workspace;
@@ -136,7 +137,7 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
     });
     try {
       final w = await ref.read(campusWorkspaceQueryProvider)(institution);
-      if (!allowed(w.role)) throw const TeachingFailure('forbidden');
+      if (!allowedIn(w)) throw const TeachingFailure('forbidden');
       final b = await readBoard(w);
       if (!mounted || gen != _generation) return;
       final after = await ref.read(campusWorkspaceQueryProvider)(institution);

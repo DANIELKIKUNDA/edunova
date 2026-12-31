@@ -17,8 +17,8 @@ final studentOverviewReadProvider = Provider<StudentOverviewReadPort>((ref) =>
     ApiStudentOverview(
         ref.watch(apiClientProvider), ref.watch(identityRepositoryProvider)));
 
-bool _may(CampusWorkspaceRole role, CampusWorkspaceAction action) =>
-    CampusWorkspacePolicy.offers(role, action);
+bool _may(CampusWorkspace workspace, CampusWorkspaceAction action) =>
+    CampusWorkspacePolicy.actions(workspace).contains(action);
 
 /// Find a student by name, matricule or phone. Nothing is listed before a search.
 class StudentSearchPage extends ConsumerStatefulWidget {
@@ -37,8 +37,8 @@ class _StudentSearchState
   @override
   String get title => 'Trouver un étudiant';
   @override
-  bool allowed(CampusWorkspaceRole role) =>
-      _may(role, CampusWorkspaceAction.studentSearch);
+  bool allowedIn(CampusWorkspace workspace) =>
+      _may(workspace, CampusWorkspaceAction.studentSearch);
   @override
   Future<StudentSearchResult> readBoard(CampusWorkspace workspace) async =>
       canSearchStudents(_asked)
@@ -122,8 +122,8 @@ class _StudentOverviewState
   @override
   String get title => _own ? 'Mon dossier' : 'Dossier étudiant';
   @override
-  bool allowed(CampusWorkspaceRole role) => _may(
-      role,
+  bool allowedIn(CampusWorkspace workspace) => _may(
+      workspace,
       _own
           ? CampusWorkspaceAction.myStudentRecord
           : CampusWorkspaceAction.studentSearch);
@@ -147,7 +147,7 @@ class _StudentOverviewState
     ];
     final manage = _own
         ? '/campus/my-student-record/$institution'
-        : _may(workspace.role, CampusWorkspaceAction.studentRecords)
+        : _may(workspace, CampusWorkspaceAction.studentRecords)
             ? '/campus/student-records/$institution/dossier/${widget.studentId}'
             : null;
     return [
@@ -368,7 +368,9 @@ class _Attention extends StatelessWidget {
                       if (point.dueOn != null)
                         'avant le ${shortDate(point.dueOn!)}'
                     ].join(' ')),
-                    subtitle: Text(attentionText(point.code).effect)))
+                    subtitle: Text(point.blocks.isEmpty
+                        ? attentionText(point.code).effect
+                        : 'Bloque : ${point.blocks.map(blockedLabel).join(', ')}.')))
         ]);
 }
 

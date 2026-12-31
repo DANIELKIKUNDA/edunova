@@ -9,6 +9,7 @@ class StudentFileView:
     account_id: Any
     matricule: Any
     cohort_id: Any
+    program_unit_id: Any
     given_names: Any
     family_name: Any
     email: Any

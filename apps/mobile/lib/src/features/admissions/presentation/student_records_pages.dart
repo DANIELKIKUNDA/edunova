@@ -77,6 +77,8 @@ class _StudentDossierState
   @override
   String get institution => widget.id;
   bool get _own => widget.studentId == null;
+  bool _may(String permission) =>
+      workspace?.permissions?.contains(permission) ?? true;
   @override
   CampusWorkspaceAction get capability => _own
       ? CampusWorkspaceAction.myStudentRecord
@@ -237,16 +239,16 @@ class _StudentDossierState
             if (d.email != null) Text('E-mail : ${d.email}'),
             if (d.phone != null) Text('Téléphone : ${d.phone}'),
             if (!_own) ...[
-              OutlinedButton.icon(
+              if (_may('records.correct')) OutlinedButton.icon(
                   onPressed: () => _edit(d),
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Corriger l’identité')),
-              if (d.allowed.isNotEmpty)
+              if (d.allowed.isNotEmpty && _may('records.state'))
                 OutlinedButton.icon(
                     onPressed: () => _state(d),
                     icon: const Icon(Icons.rule_outlined),
                     label: const Text('Modifier l’état du dossier')),
-              FilledButton.icon(
+              if (_may('records.enrol')) FilledButton.icon(
                   onPressed: () => _register(d),
                   icon: const Icon(Icons.event_repeat_outlined),
                   label: const Text('Réinscrire à une année')),
@@ -270,7 +272,7 @@ class _StudentDossierState
                                   admissionStatus(reg.state),
                                   'Inscrit le ${reg.at.split('T').first}',
                                 ].join(' · '))),
-                            if (!_own && reg.allowed.isNotEmpty)
+                            if (!_own && reg.allowed.isNotEmpty && _may('records.state'))
                               OutlinedButton.icon(
                                   onPressed: () => _registration(d, reg),
                                   icon:

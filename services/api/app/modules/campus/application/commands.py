@@ -128,8 +128,17 @@ class CampusCommands:
         actor=self.queries.membership(actor_id,institution_id,STRUCTURE_ROLES);self.queries.ensure_writable(institution_id);c=self.repo.cohort(institution_id,cohort_id);m=self.repo.membership(institution_id,student_account_id)
         if not c:raise ValueError('campus_cohort_not_found')
         self.queries.assert_scope(actor,institution_id,c.program_unit_id)
-        c.ensure_active()
+        return self._place(actor_id,institution_id,c,m)
+
+    def place_student(self,actor_id,institution_id,*,cohort_id,student_account_id):
+        self.queries.membership(actor_id,institution_id);self.queries.ensure_writable(institution_id);c=self.repo.cohort(institution_id,cohort_id)
+        if not c:raise ValueError('campus_cohort_not_found')
+        return self._place(actor_id,institution_id,c,self.repo.membership(institution_id,student_account_id))
+
+    def _place(self,actor_id,institution_id,c,m):
+        cohort_id=c.id;c.ensure_active()
         Membership.ensure_active_student(m)
+        student_account_id=m.account_id
         old=self.repo.enrollment(cohort_id,student_account_id)
         if old and old.active:return old
         x=Enrollment(old.id if old else uuid4().hex,institution_id,cohort_id,student_account_id,True,old.created_at if old else self.now());self.repo.save_enrollment(x);self._audit(actor_id,'campus.student.enrolled','campus_enrollment',x.id);return x
@@ -171,4 +180,5 @@ class CampusStudentCommands:
         Membership.ensure_active_student(membership)
 
     def enroll_student(self, actor_id: str, institution_id: str, *, account_id: str, cohort_id: str) -> None:
-        self.campus.enroll(actor_id, institution_id, cohort_id=cohort_id, student_account_id=account_id)
+        """The records context has already checked that the actor may enrol this student."""
+        self.campus.place_student(actor_id, institution_id, cohort_id=cohort_id, student_account_id=account_id)

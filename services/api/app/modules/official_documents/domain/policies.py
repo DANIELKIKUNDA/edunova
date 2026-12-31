@@ -137,9 +137,20 @@ def could_be_verification_token(token) -> bool:
     return len(token) >= MIN_VERIFICATION_TOKEN_CHARS
 
 
-# Issuing is daily registrar work; the models and a revocation engage the institution.
-DOCUMENT_GOVERNANCE_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+def ensure_document_staff(allowed):
+    if not allowed:
+        raise PermissionError('official_document_staff_required')
 
 
-def can_govern_documents(role):
-    return role in DOCUMENT_GOVERNANCE_ROLES
+def ensure_document_governance(allowed):
+    """Models and revocations engage the institution, issuing is daily work."""
+    if not allowed:
+        raise PermissionError('official_document_governance_required')
+
+
+_HELD_KINDS = {'transcript': 'transcript', 'diploma': 'diploma'}
+
+
+def held_process(kind):
+    """The process an unpaid debt may stop, if any."""
+    return _HELD_KINDS.get(str(kind))

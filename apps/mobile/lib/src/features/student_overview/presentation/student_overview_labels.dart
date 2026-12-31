@@ -6,7 +6,7 @@
         ),
       'payment_overdue' => (
           title: 'Paiement en retard',
-          effect: 'À rappeler. Aucun blocage automatique.'
+          effect: 'À rappeler. L’établissement n’a choisi aucun blocage.'
         ),
       'payment_due' => (
           title: 'Solde à payer',
@@ -21,6 +21,15 @@
           effect: 'Le dossier n’est pas actif : aucune nouvelle inscription.'
         ),
       _ => (title: 'Point à vérifier', effect: 'Ouvrez le dossier complet.')
+    };
+
+String blockedLabel(String process) => switch (process) {
+      'registration' => 'la réinscription',
+      'transcript' => 'le relevé de cotes',
+      'diploma' => 'le diplôme',
+      'courses' => 'les cours',
+      'exams' => 'les examens',
+      _ => 'une démarche'
     };
 
 String studentStateLabel(String state) => switch (state) {

@@ -32,7 +32,7 @@ Map<String, dynamic> _file({bool amounts = false}) => {
         'cohort': 'Bac 1'
       },
       'attention': [
-        {'code': 'registration_missing', 'blocking': true, 'due_on': null},
+        {'code': 'registration_missing', 'blocking': true, 'due_on': null, 'blocks': ['courses', 'exams']},
         {'code': 'payment_due', 'blocking': false, 'due_on': '2027-01-15'}
       ],
       'registrations': [
@@ -111,6 +111,7 @@ void main() {
         const StudentOverviewPage(id: 'i', studentId: 's'));
     expect(find.text('Aline Fictive'), findsOneWidget);
     expect(find.text('Pas d’inscription pour l’année en cours'), findsOneWidget);
+    expect(find.text('Bloque : les cours, les examens.'), findsOneWidget);
     expect(find.text('Solde à payer avant le 15/01/2027'), findsOneWidget);
     expect(find.text('30 sur 60'), findsOneWidget);
     expect(find.text('91 %'), findsOneWidget);

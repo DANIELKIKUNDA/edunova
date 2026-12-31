@@ -1,18 +1,15 @@
 """Read side of official documents: never writes."""
 import hashlib
-from app.modules.official_documents.domain.policies import can_govern_documents, could_be_verification_token
+from app.modules.official_documents.domain.policies import could_be_verification_token, ensure_document_governance, ensure_document_staff
 from app.modules.official_documents.application.ports import CampusAccess
-from app.modules.service_desk.application.access import STAFF
+from app.modules.access_control.application.contracts import Permission
+from app.modules.access_control.application.ports import AccessRights
 
 
 class OfficialDocumentQueries:
- def __init__(self,repo,service_desk,campus:CampusAccess,students,now,jury=None,audit=None,academic_delivery_repo=None):self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
- def _staff(self,a,i):
-  m=self.campus.active_member(i,a)
-  if not m or m.role not in STAFF:raise PermissionError('official_document_staff_required')
- def _governance(self,a,i):
-  m=self.campus.active_member(i,a)
-  if not m or not can_govern_documents(m.role):raise PermissionError('official_document_governance_required')
+ def __init__(self,repo,service_desk,campus:CampusAccess,students,now,rights:AccessRights,jury=None,audit=None,academic_delivery_repo=None):self.rights=rights;self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
+ def _staff(self,a,i):ensure_document_staff(self.rights.rights_of(i,a).allows(Permission.DOCUMENTS_ISSUE))
+ def _governance(self,a,i,permission):ensure_document_governance(self.rights.rights_of(i,a).allows(permission))
  def get(self,a,i,d):
   doc=self.repo.get(i,d)
   if not doc:raise ValueError('official_document_not_found')
