@@ -10,6 +10,7 @@ import '../application/daily_work_ports.dart';
 import '../domain/daily_work.dart';
 import '../infrastructure/api_daily_work.dart';
 import 'daily_work_labels.dart';
+import 'learning_work.dart';
 import 'teaching_work.dart';
 
 final _api = Provider<ApiDailyWork>((ref) => ApiDailyWork(
@@ -25,7 +26,9 @@ class TodayPanel extends ConsumerStatefulWidget {
   final CampusWorkspace workspace;
 
   static bool concerns(CampusWorkspace workspace) =>
-      workspace.permissions?.any(DayOfWork.permissions.contains) ?? false;
+      workspace.permissions != null &&
+      (workspace.role == CampusWorkspaceRole.student ||
+          workspace.permissions!.any(DayOfWork.permissions.contains));
 
   @override
   ConsumerState<TodayPanel> createState() => _TodayPanelState();
@@ -77,7 +80,10 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   Widget build(BuildContext context) {
     final day = _day;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Bonjour, voici le travail du jour',
+      Text(
+          _workspace.role == CampusWorkspaceRole.student
+              ? 'Bonjour, voici votre journée'
+              : 'Bonjour, voici le travail du jour',
           style: Theme.of(context)
               .textTheme
               .headlineSmall
@@ -110,6 +116,9 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
             title: 'Rien ne vous attend',
             message: 'Votre travail du jour apparaîtra ici.')
       ];
+    }
+    if (day.learning != null) {
+      return _learning(LearningWorkLines(day.learning!, _id, DateTime.now()));
     }
     return [
       if (mine != null) ...[
@@ -178,6 +187,33 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
       const SizedBox(height: 8),
     ];
   }
+
+  List<Widget> _learning(LearningWorkLines day) => [
+        if (day.attention.isNotEmpty)
+          _section('À régler', day.attention.map(_line).toList()),
+        _section(
+            'Travaux à remettre',
+            day.works.isEmpty
+                ? const [
+                    ListTile(
+                        leading: Icon(Icons.check_circle_outline,
+                            color: EduNovaColors.success),
+                        title: Text('Tout est remis.'))
+                  ]
+                : day.works.map(_line).toList()),
+        _section(
+            'Vos prochains cours',
+            day.lessons.isEmpty
+                ? const [
+                    ListTile(title: Text('Aucun cours prévu dans les 7 jours.'))
+                  ]
+                : day.lessons.map(_line).toList()),
+        if (day.exams.isNotEmpty)
+          _section('Vos prochains examens', day.exams.map(_line).toList()),
+        if (day.results.isNotEmpty)
+          _section('Nouvelles cotes', day.results.map(_line).toList()),
+        const SizedBox(height: 8),
+      ];
 
   Widget _line(WorkLine line) => ListTile(
       leading: Icon(line.icon),

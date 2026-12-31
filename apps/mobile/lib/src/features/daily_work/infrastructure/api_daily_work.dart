@@ -4,6 +4,8 @@ import '../../../core/network/api_client.dart';
 import '../../identity/application/identity_repository.dart';
 import '../../identity/infrastructure/secure_session_store.dart';
 import '../../university_pedagogy/application/teaching_ports.dart';
+import '../../student_overview/infrastructure/api_student_overview.dart'
+    show attentionPointsFrom;
 import '../application/daily_work_ports.dart';
 import '../domain/daily_work.dart';
 
@@ -92,12 +94,14 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
 
 DayOfWork dayOfWorkFrom(WorkJson x) {
   WorkJson? part(String key) => x[key] == null ? null : _row(x[key]);
-  final teaching = part('teaching'),
+  final learning = part('learning'),
+      teaching = part('teaching'),
       admissions = part('admissions'),
       requests = part('requests'),
       registrations = part('registrations'),
       followUp = part('follow_up');
   return DayOfWork(
+      learning: learning == null ? null : _learning(learning),
       teaching: teaching == null ? null : _teaching(teaching),
       admissions: admissions == null
           ? null
@@ -122,6 +126,27 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                       urgent: c['severity'] == 'high'))
                   .toList()));
 }
+
+LearningWork _learning(WorkJson x) => LearningWork(
+    lessons: _rows(x['lessons']).map(_lesson).toList(),
+    works: _rows(x['works'])
+        .map((w) => WorkToHandIn(
+            w['assignment_id'] as String,
+            w['offering_id'] as String,
+            w['course'] as String,
+            w['title'] as String,
+            DateTime.parse(w['due_at'] as String)))
+        .toList(),
+    exams: _rows(x['exams'])
+        .map((e) => ExamAhead(e['offering_id'] as String, e['course'] as String,
+            e['title'] as String, DateTime.parse(e['starts_at'] as String),
+            room: e['room'] as String?))
+        .toList(),
+    results: _rows(x['results'])
+        .map((r) => NewResult(r['offering_id'] as String, r['course'] as String,
+            (r['percent'] as num).toDouble()))
+        .toList(),
+    attention: attentionPointsFrom(x['attention']));
 
 TeachingWork _teaching(WorkJson x) {
   List<T>? lines<T>(String key, T Function(WorkJson) read) =>

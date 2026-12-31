@@ -3,18 +3,20 @@ from app.modules.access_control.application.contracts import Permission as P
 from app.modules.access_control.application.ports import AccessRights
 from app.modules.daily_work.application.ports import (
     AdmissionFiles, Applications, Campaigns, CampusAccess, FollowUp, Requests, StudentFiles)
+from app.modules.daily_work.application.learning import StudentDayQueries
 from app.modules.daily_work.application.teaching import TeacherDayQueries
 from app.modules.daily_work.domain.model import (
     REQUESTS_IN_QUEUE, REQUESTS_ON_FIRST_SCREEN, STUDENTS_ON_FIRST_SCREEN, applications_waiting,
-    ensure_may_open_queue, ensure_member, registrations_waiting, request_counts, somewhere,
+    ensure_may_open_queue, ensure_member, is_learner, registrations_waiting, request_counts, somewhere,
     students_to_contact)
 
 
 class DailyWorkQueries:
     def __init__(self, campus: CampusAccess, applications: Applications, admissions: AdmissionFiles,
                  campaigns: Campaigns, requests: Requests, files: StudentFiles, follow_up: FollowUp,
-                 rights: AccessRights, now, teaching: TeacherDayQueries):
+                 rights: AccessRights, now, teaching: TeacherDayQueries, learning: StudentDayQueries):
         self.teaching = teaching
+        self.learning = learning
         self.campus = campus
         self.applications = applications
         self.admissions = admissions
@@ -25,15 +27,23 @@ class DailyWorkQueries:
         self.rights = rights
         self.now = now
 
+    def _member(self, actor, institution):
+        member = self.campus.active_member(institution, actor)
+        ensure_member(member)
+        return member
+
     def _rights(self, actor, institution):
-        ensure_member(self.campus.active_member(institution, actor))
+        self._member(actor, institution)
         return self.rights.rights_of(institution, actor)
 
     def today(self, actor, institution):
         """Only what the member may treat is read; a subject they may not see is absent."""
-        rights, now = self._rights(actor, institution), self.now()
+        now = self.now()
         day = now.date()
         view = {'date': day}
+        if is_learner(self._member(actor, institution).role):
+            return {**view, 'learning': self.learning.of(actor, institution, now)}
+        rights = self._rights(actor, institution)
         if teaching := self.teaching.of(actor, institution, rights, now):
             view['teaching'] = teaching
         if somewhere(units := rights.units_for(P.ADMISSIONS_VIEW)):

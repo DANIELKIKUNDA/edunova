@@ -303,6 +303,8 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await tap(t,'Envoyer le TP à la promotion');const tpRes=await tpPromise;expect(tpRes.status()).toBe(200);const tp=await tpRes.json();expect((await publishedPromise).status()).toBe(200);
     note('verified-write',{stepName:'TP create-rubric-publish',assignment:tp.id});
     const tpRoute='/campus/tp/'+i+'/'+tp.id+'?offering='+o.id;
+    // On a phone, the student's day shows the work to hand in, and one tap opens it.
+    await goto(s,'/campus/workspace/'+i,true);await see(s,'Bonjour, voici votre journée');await see(s,'TP matrices fictif');await shot(s,'05b-journee-etudiant');
     await goto(s,tpRoute,true);await see(s,'TP matrices fictif');
     const answer=s.getByRole('textbox',{name:/Écrivez votre réponse ici/}).or(s.getByLabel(/Écrivez votre réponse ici/)).first();
     await reveal(s,answer,'Réponse du TP');await answer.click();await s.keyboard.type('Résultat fictif : 2 + 3 = 5.');
@@ -334,6 +336,7 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await confirm3(t,'Verrouiller le carnet',grade+'/gradebooks/'+g.id+'/lock');
     await confirm3(t,'Publier les résultats',grade+'/gradebooks/'+g.id+'/publish');
     await goto(s,assessmentRoute,true);await see(s,'86.00 %');await shot(s,'09-resultat-officiel-mobile');
+    await goto(s,'/campus/workspace/'+i,true);await see(s,'Tout est remis');await see(s,'Nouvelles cotes');await see(s,'17,2 / 20');await shot(s,'09b-journee-etudiant');
     await shot(t,'10-carnet-publie');
     // Jury evaluates the canonical ECUE, then votes, locks, generates and publishes.
     await goto(a,'/campus/jury/'+i);await tap(a,'Créer une session de jury');await choose(a,'Promotion de recette • Année de recette • Programme de recette');

@@ -53,6 +53,28 @@ class StudentOverviewQueries:
             raise ValueError('student_record_not_found')
         return self._assemble(institution, student, readable_sections((), own_file=True), own_file=True)
 
+    def my_attention(self, actor, institution):
+        """Only what the student has to settle, without opening the whole file. None without a file."""
+        self._rights(actor, institution)
+        student = self.files.file_of_account(institution, actor)
+        if not student:
+            return None
+        situations = self.stops.situations(institution, student)
+        return {'student_id': student.id, 'marks_hidden': marks_are_stopped(situations),
+                'points': self._attention(
+                    institution, student, self.files.registrations(institution, student.id), situations,
+                    self._balances(institution, student),
+                    self.requests.of_student(institution, student.id, REQUESTS_SHOWN))}
+
+    def _balances(self, institution, student):
+        return [Balance(*row) for row in self.money.balances(institution, student.id, self.now().date())]
+
+    def _attention(self, institution, student, registrations, situations, balances, requests):
+        return [{**p.__dict__, 'blocking': bool(p.blocks)} for p in attention_points(
+            student_state=student.state, balances=balances, requests=requests, situations=situations,
+            registered_this_year=is_registered(registrations, lambda year: self.campus.is_open_period(
+                institution, year, self.now().date())))]
+
     def _card(self, institution, student):
         cohort = self.campus.cohort_label(institution, student.cohort_id)
         return {'id': student.id, 'matricule': student.matricule, 'state': student.state,
@@ -75,7 +97,7 @@ class StudentOverviewQueries:
             view['attendance_percent'] = attendance_percent(
                 self.attendance.statuses_of_student(institution, student.account_id))
         if sections & {Section.FINANCE, Section.FINANCE_STATUS}:
-            balances = [Balance(*row) for row in self.money.balances(institution, student.id, self.now().date())]
+            balances = self._balances(institution, student)
             view['finance'] = self._finance(balances, with_amounts=Section.FINANCE in sections)
         if Section.REQUESTS in sections:
             requests = self.requests.of_student(institution, student.id, REQUESTS_SHOWN)
@@ -84,10 +106,7 @@ class StudentOverviewQueries:
             view['documents'] = [d.__dict__ for d in self.documents.of_student(institution, student.id)]
         if Section.HISTORY in sections:
             view['history'] = [e.__dict__ for e in self.files.recent_events(student.id, EVENTS_SHOWN)]
-        view['attention'] = [{**p.__dict__, 'blocking': bool(p.blocks)} for p in attention_points(
-            student_state=student.state, balances=balances, requests=requests, situations=situations,
-            registered_this_year=is_registered(registrations, lambda year: self.campus.is_open_period(
-                institution, year, self.now().date())))]
+        view['attention'] = self._attention(institution, student, registrations, situations, balances, requests)
         return view
 
     def _registration(self, institution, registration):

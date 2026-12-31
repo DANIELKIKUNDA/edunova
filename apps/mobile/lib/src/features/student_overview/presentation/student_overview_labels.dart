@@ -1,3 +1,5 @@
+import '../domain/student_overview.dart';
+
 /// Plain words for the codes the server sends.
 ({String title, String effect}) attentionText(String code) => switch (code) {
       'registration_missing' => (
@@ -26,6 +28,18 @@
         ),
       _ => (title: 'Point à vérifier', effect: 'Ouvrez le dossier complet.')
     };
+
+String attentionTitle(AttentionPoint point) => [
+      if (point.code == 'placed')
+        point.label ?? 'Blocage posé par le personnel'
+      else
+        attentionText(point.code).title,
+      if (point.dueOn != null) 'avant le ${shortDate(point.dueOn!)}'
+    ].join(' ');
+
+String attentionEffect(AttentionPoint point) => point.blocks.isEmpty
+    ? attentionText(point.code).effect
+    : 'Bloque : ${point.blocks.map(blockedLabel).join(', ')}.';
 
 String blockedLabel(String process) => switch (process) {
       'registration' => 'la réinscription',

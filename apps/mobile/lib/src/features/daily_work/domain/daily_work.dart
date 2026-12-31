@@ -1,3 +1,5 @@
+import '../../student_overview/domain/student_overview.dart';
+
 /// The work waiting for a member. A subject they may not treat is absent.
 class WorkStudent {
   const WorkStudent(this.id, this.name, {this.matricule, this.cohort});
@@ -127,10 +129,48 @@ class TeachingWork {
   final List<AbsencesToDecide>? absences;
 }
 
+class WorkToHandIn {
+  const WorkToHandIn(
+      this.assignmentId, this.offeringId, this.course, this.title, this.due);
+  final String assignmentId, offeringId, course, title;
+  final DateTime due;
+}
+
+class ExamAhead {
+  const ExamAhead(this.offeringId, this.course, this.title, this.starts,
+      {this.room});
+  final String offeringId, course, title;
+  final DateTime starts;
+  final String? room;
+}
+
+class NewResult {
+  const NewResult(this.offeringId, this.course, this.percent);
+  final String offeringId, course;
+  final double percent;
+}
+
+/// A student's own day.
+class LearningWork {
+  const LearningWork(
+      {this.lessons = const [],
+      this.works = const [],
+      this.exams = const [],
+      this.results = const [],
+      this.attention = const []});
+  final List<Lesson> lessons;
+  final List<WorkToHandIn> works;
+  final List<ExamAhead> exams;
+  final List<NewResult> results;
+  final List<AttentionPoint> attention;
+}
+
 class DayOfWork {
   const DayOfWork(
-      {this.teaching,
+      {this.learning,
+      this.teaching,
       this.admissions, this.requests, this.registrations, this.followUp});
+  final LearningWork? learning;
   final TeachingWork? teaching;
   final AdmissionWork? admissions;
   final RequestQueue? requests;
@@ -138,6 +178,7 @@ class DayOfWork {
   final FollowUpWork? followUp;
 
   bool get isEmpty =>
+      learning == null &&
       teaching == null &&
       admissions == null &&
       requests == null &&

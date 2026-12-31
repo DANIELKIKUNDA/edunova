@@ -41,6 +41,12 @@ class SqlTeachingReads:
                 AssignmentRow.teacher_account_id == account_id, AssignmentRow.active.is_(True))
                 .order_by(OfferingRow.label, OfferingRow.id)))
 
+    def followed_by_cohorts(self, institution_id, cohort_ids):
+        with self.sessions() as s:
+            return views(OfferingView, s.scalars(select(OfferingRow).where(
+                OfferingRow.institution_id == institution_id, OfferingRow.state == 'published',
+                OfferingRow.cohort_id.in_(cohort_ids)).order_by(OfferingRow.label, OfferingRow.id)))
+
     def lessons_between(self, institution_id, offering_ids, now, until):
         """Planned lessons not over yet, one going on included."""
         return self._planned_lessons(institution_id, offering_ids,
