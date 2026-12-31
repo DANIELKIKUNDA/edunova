@@ -1,11 +1,13 @@
 from fastapi import APIRouter,Depends,HTTPException
 from pydantic import BaseModel
+from fastapi.responses import Response
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from app.runtime import runtime
 router=APIRouter()
 def w(f):
  try:return f()
+ except PermissionError as e:raise HTTPException(403,str(e)) from e
  except ValueError as e:raise HTTPException(422,str(e)) from e
 def out(x):return {**x.__dict__,'state':x.state.value,'created_at':x.created_at.isoformat(),'updated_at':x.updated_at.isoformat(),'decided_at':x.decided_at.isoformat() if x.decided_at else None}
 class AssignIn(BaseModel):assignee:str;expected_version:int
@@ -39,3 +41,30 @@ def vote(iid:str,cid:str,rid:str,req:VoteIn,auth:AuthContext=Depends(current_aut
 def tally(iid:str,cid:str,rid:str,auth:AuthContext=Depends(current_auth)):return w(lambda:runtime.admission_center_queries.committee_tally(auth.account_id,iid,cid,rid))
 @router.get('/institutions/{iid}/reviews/{rid}/timeline')
 def timeline(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):return [x.__dict__ for x in w(lambda:runtime.admission_center_queries.timeline(auth.account_id,iid,rid))]
+
+def application_summary(x):
+ return None if x is None else {'id':x.id,'given_names':x.given_names,'family_name':x.family_name,'state':x.state.value,'submitted_at':x.submitted_at}
+def campaign_summary(x):
+ return None if x is None else {'id':x.id,'title':x.title,'program_unit_id':x.program_unit_id,'academic_year_id':x.academic_year_id,'curriculum_id':x.curriculum_id}
+@router.get('/institutions/{iid}/applications')
+def queue(iid:str,auth:AuthContext=Depends(current_auth)):
+ return [{'application':application_summary(x['application']),'campaign':campaign_summary(x['campaign']),'review':out(x['review']) if x['review'] else None} for x in w(lambda:runtime.admission_center_queries.queue(auth.account_id,iid))]
+@router.get('/institutions/{iid}/reviews/{rid}')
+def detail(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):
+ d=w(lambda:runtime.admission_center_queries.detail(auth.account_id,iid,rid))
+ a=d['application']
+ return {'review':out(d['review']),'campaign':campaign_summary(d['campaign']),
+         'application':{**application_summary(a),'birth_date':a.birth_date,'nationality_code':a.nationality_code,'email':a.email,'phone_number':a.phone_number,'city':a.city} if a else None,
+         'documents':[{'id':x.id,'requirement_code':x.requirement_code,'original_name':x.original_name,'content_type':x.content_type,'size_bytes':x.size_bytes} for x in d['documents']],
+         'document_reviews':[{'document_id':x.document_id,'state':x.state.value,'note':x.note,'reviewed_at':x.reviewed_at} for x in d['document_reviews']]}
+@router.get('/institutions/{iid}/reviews/{rid}/documents/{did}/content')
+def document_content(iid:str,rid:str,did:str,auth:AuthContext=Depends(current_auth)):
+ doc,content=w(lambda:runtime.admission_center_queries.document_content(auth.account_id,iid,rid,did))
+ return Response(content,media_type=doc.content_type,headers={'Content-Disposition':'attachment','Cache-Control':'no-store'})
+
+@router.get('/institutions/{iid}/campaigns/{cid}/eligible-members')
+def eligible(iid:str,cid:str,committee:bool=False,auth:AuthContext=Depends(current_auth)):
+ return w(lambda:runtime.admission_center_queries.eligible_members(auth.account_id,iid,cid,committee))
+@router.get('/institutions/{iid}/committees')
+def committees(iid:str,auth:AuthContext=Depends(current_auth)):
+ return w(lambda:runtime.admission_center_queries.committee_work(auth.account_id,iid))

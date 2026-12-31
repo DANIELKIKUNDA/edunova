@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../shared/presentation/widgets/brand.dart';
+import 'campus_launch_providers.dart';
 
 class BootstrapPage extends ConsumerWidget {
   const BootstrapPage({super.key});
@@ -61,12 +62,19 @@ class _AuthorizedBootstrap extends ConsumerWidget {
     final profile = ref.watch(academicProfileProvider);
     return profile.when(
       data: (value) {
+        // A real personal profile always takes precedence. Without one, the
+        // user's account-owned Campus preference is only a route choice.
+        final preferred = value == null ? ref.watch(prefersCampusLaunchProvider) : null;
+        if (preferred?.isLoading == true) return const _Splash();
+        final destination = value != null
+            ? '/home'
+            : preferred?.valueOrNull == true ? '/campus' : '/onboarding';
         WidgetsBinding.instance.addPostFrameCallback((_) {
           Future.microtask(() async { try { await ref.read(runDownloadQueueProvider).drain(limit: 2); } catch (_) {} });
           Future.microtask(() async { try { final day=await ref.read(engagementRepositoryProvider).recomputeToday(DateTime.now()); try{await ref.read(engagementRemoteGatewayProvider).syncDay(day);}catch(_){} ref.invalidate(localStreakProvider); } catch (_) {} });
           Future.microtask(() async { try { await ref.read(rescheduleLocalNotificationsProvider).run(); } catch (_) {} });
           if (!context.mounted) return;
-          context.go(value == null ? '/onboarding' : '/home');
+          context.go(destination);
         });
         return const _Splash();
       },

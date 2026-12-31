@@ -64,3 +64,13 @@ def calendar(iid:str,a:AuthContext=Depends(current_auth)):return [ser(x) for x i
 def event_state(iid:str,id:str,q:EventStateIn,a:AuthContext=Depends(current_auth)):return ser(w(lambda:runtime.campus_operations_commands.update_event_state(a.account_id,iid,id,q.state,q.reason,q.expected_version)))
 @router.get('/institutions/{iid}/operations-dashboard')
 def dashboard(iid:str,a:AuthContext=Depends(current_auth)):return w(lambda:runtime.campus_operations_commands.operations_dashboard(a.account_id,iid))
+
+@router.get('/institutions/{iid}/teaching-sessions/{tid}/attendance')
+def attendance_board(iid:str,tid:str,a:AuthContext=Depends(current_auth)):
+ result=w(lambda:runtime.campus_operations_queries.attendance_board(a.account_id,iid,tid))
+ def record(x):
+  return {k:ser(x)[k] for k in ('id','student_account_id','status','review','row_version')} if x else None
+ return {'session':ser(result['session']) if result['session'] else None,
+         'record':record(result['record']),
+         'absences':[{k:ser(r)[k] for k in ('id','student_account_id','reason','state','decision_reason','row_version')} for r in result['absences']],
+         'roster':[{**r,'record':record(r['record'])} for r in result['roster']]}

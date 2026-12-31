@@ -21,8 +21,10 @@ dependencies:
   dio: ^5.7.0
   shared_preferences: ^2.3.3
   file_picker: ^8.1.6
+  web: ^1.1.2
   image_picker: ^1.1.2
   uuid: ^4.5.1
+  qr_flutter: ^4.1.0
   mime: ^2.0.0
   pdfrx: ">=2.11.0 <3.0.0"
   flutter_secure_storage: ^9.2.4
@@ -49,6 +51,26 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
+    - assets/fonts/Roboto_LICENSE.txt
+  fonts:
+    # Bundle Flutter SDK 3.47.9's Apache-licensed Roboto locally. Web does
+    # not need to reach a font CDN to display the regular French interface.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Roboto-Black.ttf
+          weight: 900
+        - asset: assets/fonts/Roboto-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Roboto-BoldItalic.ttf
+          weight: 700
+          style: italic
 
 flutter_launcher_icons:
   android: true

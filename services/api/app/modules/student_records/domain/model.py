@@ -25,6 +25,7 @@ class StudentRecord:
 
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('student_record_concurrent_modification')
+ def allowed_transitions(self):return tuple(sorted(s.value for s in STUDENT_TRANSITIONS[self.state]))
  def change_state(self,state,now):
   target=StudentState(state)
   if target not in STUDENT_TRANSITIONS[self.state]:raise ValueError('student_invalid_state_transition')
@@ -40,6 +41,7 @@ class AcademicRegistration:
 
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('student_registration_concurrent_modification')
+ def allowed_transitions(self):return tuple(sorted(s.value for s in REGISTRATION_TRANSITIONS[self.state]))
  def change_state(self,state):
   target=RegistrationState(state)
   if target not in REGISTRATION_TRANSITIONS[self.state]:raise ValueError('student_invalid_registration_transition')

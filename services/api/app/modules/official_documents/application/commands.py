@@ -10,19 +10,23 @@ from reportlab.graphics import renderPDF
 from app.modules.official_documents.domain.model import OfficialDocument,DocumentState,OfficialDocumentEvent,OfficialDocumentTemplate
 from app.modules.official_documents.domain.policies import (
     document_title, ensure_completed_registration, ensure_not_already_issued, ensure_published_template,
-    ensure_replaceable, ensure_replacement_source_named, ensure_request_issuable, ensure_student_of_institution,
+    ensure_replaceable, ensure_replacement_source_named, ensure_request_issuable, ensure_student_of_institution, held_process,
     latest_published_pass, revocation_reason, transcript_courses, transcript_lines,
 )
 from app.modules.service_desk.application.contracts import RequestState, RequestKind
 from app.modules.official_documents.application.ports import CampusAccess
 from app.modules.official_documents.application.queries import OfficialDocumentQueries
+from app.modules.access_control.application.contracts import Permission
+from app.modules.student_holds.application.contracts import Process
+from app.modules.student_holds.application.ports import StudentHolds
 from app.shared.application.ports.unit_of_work import transactional
 
 
 class OfficialDocumentCommands:
- def __init__(self, queries: OfficialDocumentQueries, unit_of_work, repo, service_desk, campus: CampusAccess, students, now, jury=None, audit=None, academic_delivery_repo=None):
+ def __init__(self, queries: OfficialDocumentQueries, unit_of_work, repo, service_desk, campus: CampusAccess, students, now, holds: StudentHolds, jury=None, audit=None, academic_delivery_repo=None):
   self.queries = queries
   self.unit_of_work = unit_of_work
+  self.holds = holds
   self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
  def _audit(self,a,action,target,metadata=None):
   if self.audit:self.audit.record(actor_id=a,action=action,target_type='official_document',target_id=target,metadata=metadata or {})
@@ -60,6 +64,7 @@ class OfficialDocumentCommands:
   title=document_title(title)
   st=self.students.get(req.student_id)
   ensure_student_of_institution(st,i)
+  if held:=held_process(req.kind.value):self.holds.ensure_clear(i,st.id,Process(held))
   ensure_not_already_issued(self.repo.by_request(i,request_id))
   source_hash=None;source_jury=None;extra=[];replacement_original=None
   if req.kind==RequestKind.DIPLOMA:
@@ -89,14 +94,14 @@ class OfficialDocumentCommands:
   self._audit(a,'official_document.issued',doc.id,{'kind':doc.kind,'serial':doc.serial_number,'source_evidence_hash':source_hash});return doc,token
  @transactional
  def create_template(self,a,i,kind,version,name):
-  self.queries._staff(a,i);kind=kind.strip();version=version.strip();name=name.strip()
+  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES);kind=kind.strip();version=version.strip();name=name.strip()
   t=OfficialDocumentTemplate.draft(uuid4().hex,i,kind,version,name,a,self.now());self.repo.create_template(t);return t
  @transactional
  def publish_template(self,a,i,tid):
-  self.queries._staff(a,i);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
+  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
  @transactional
  def revoke(self,a,i,d,reason):
-  self.queries._staff(a,i)
+  self.queries._governance(a,i,Permission.DOCUMENTS_REVOKE)
   reason=revocation_reason(reason)
   doc=self.repo.get(i,d)
   if not doc:raise ValueError('official_document_not_found')

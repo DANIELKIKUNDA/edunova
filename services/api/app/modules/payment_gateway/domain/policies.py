@@ -37,3 +37,4 @@ def ensure_pollable(intent, provider_status) -> None:
         raise ValueError('payment_poll_terminal_intent')
     if provider_status not in {'pending', 'succeeded', 'failed', 'not_found'}:
         raise ValueError('payment_provider_status_invalid')
+

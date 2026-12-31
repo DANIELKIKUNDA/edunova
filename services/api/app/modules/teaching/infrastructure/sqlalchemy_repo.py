@@ -30,6 +30,8 @@ class SqlAlchemyTeachingRepository:
  def _r(self,r):return CourseResource(r.id,r.institution_id,r.offering_id,r.title,r.resource_type,r.uri,r.source_revision,ResourceState(r.state),r.row_version,r.created_by,u(r.created_at),u(r.updated_at))
  def course(self,i,id):
   with self.sf() as s:r=s.get(CourseRow,id);return self._c(r) if r and r.institution_id==i else None
+ def list_courses(self,i):
+  with self.sf() as s:return tuple(self._c(r) for r in s.scalars(select(CourseRow).where(CourseRow.institution_id==i).order_by(CourseRow.code)).all())
  def course_by_code(self,i,code):
   with self.sf() as s:r=s.scalar(select(CourseRow).where(CourseRow.institution_id==i,CourseRow.code==code.strip().upper()));return self._c(r) if r else None
  def save_course(self,x):

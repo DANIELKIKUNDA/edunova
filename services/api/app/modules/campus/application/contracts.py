@@ -18,6 +18,9 @@ class MemberRole(StrEnum):
     TEACHER = "teacher"
     STUDENT = "student"
     AUDITOR = "auditor"
+    CASHIER = "cashier"
+    FINANCE_OFFICER = "finance_officer"
+    REGISTRAR = "registrar"
 
 
 class MemberStatus(StrEnum):
@@ -29,6 +32,7 @@ class MemberStatus(StrEnum):
 
 class UnitType(StrEnum):
     CAMPUS = "campus"
+    SECTION = "section"
     FACULTY = "faculty"
     DEPARTMENT = "department"
     PROGRAM = "program"

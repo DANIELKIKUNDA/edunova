@@ -129,6 +129,8 @@ class DriftLibraryRepository implements LibraryLocalRepository {
 
   @override
   Future<void> saveManifest(LibraryManifest m) async {
+    final revision = _access.captureRevision();
+    await _access.assertUnchanged(revision, owned: true);
     await db.transaction(() async {
       await _upsertCourse(m.course);
       final v = m.version;
@@ -170,6 +172,39 @@ class DriftLibraryRepository implements LibraryLocalRepository {
               ),
             );
       }
+      await _access.assertUnchanged(revision, owned: true);
+    });
+  }
+
+  @override
+  Future<LibraryVersionView?> loadCachedVersion(String courseId) async {
+    final revision = _access.captureRevision();
+    await _access.assertUnchanged(revision, owned: true);
+    final course = await (db.select(db.localLibraryCourses)
+        ..where((t) => t.id.equals(courseId))).getSingleOrNull();
+    final activeId = course?.activeVersionId;
+    if (activeId == null) return null;
+    final row = await (db.select(db.localLibraryCourseVersions)
+        ..where((t) => t.id.equals(activeId) & t.courseId.equals(courseId))).getSingleOrNull();
+    await _access.assertUnchanged(revision, owned: true);
+    if (row == null) return null;
+    return LibraryVersionView(id: row.id, courseId: row.courseId, label: row.label,
+      academicYear: row.academicYear, sourceFingerprint: row.sourceFingerprint,
+      changelog: row.changelog, publishedAt: row.publishedAt);
+  }
+
+  @override
+  Future<void> withdrawCachedManifest(String courseId) async {
+    final revision = _access.captureRevision();
+    await _access.assertUnchanged(revision, owned: true);
+    await db.transaction(() async {
+      final versions = await (db.select(db.localLibraryCourseVersions)
+          ..where((t) => t.courseId.equals(courseId))).get();
+      for (final version in versions) {
+        await (db.delete(db.localLibraryResources)..where((t) => t.versionId.equals(version.id))).go();
+      }
+      await (db.delete(db.localLibraryCourseVersions)..where((t) => t.courseId.equals(courseId))).go();
+      await _access.assertUnchanged(revision, owned: true);
     });
   }
 
@@ -178,7 +213,7 @@ class DriftLibraryRepository implements LibraryLocalRepository {
     final q = db.select(db.localLibraryResources)
       ..where((t) => t.versionId.equals(versionId))
       ..orderBy([(t) => OrderingTerm.asc(t.kind), (t) => OrderingTerm.asc(t.title)]);
-    return q.watch().map(
+    return _access.protect(q.watch().map(
           (rows) => rows
               .map(
                 (r) => LibraryResourceView(
@@ -196,7 +231,7 @@ class DriftLibraryRepository implements LibraryLocalRepository {
                 ),
               )
               .toList(growable: false),
-        );
+        ));
   }
 
   @override

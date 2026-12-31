@@ -64,11 +64,13 @@ class TeachingSession:
   if self.row_version!=expected_version:raise ValueError('teaching_concurrent_modification')
  def complete(self,expected_version,summary,next_topic,now):
   self.ensure_version(expected_version)
+  if self.state!=SessionState.PLANNED:raise ValueError('teaching_session_not_planned')
   if not summary.strip():raise ValueError('teaching_session_summary_required')
   return replace(self,state=SessionState.COMPLETED,summary=summary.strip(),next_topic=next_topic.strip(),row_version=self.row_version+1,updated_at=now)
  def cancel(self,expected_version,now):
   self.ensure_version(expected_version)
   if self.state==SessionState.COMPLETED:raise ValueError('teaching_completed_session_immutable')
+  if self.state!=SessionState.PLANNED:raise ValueError('teaching_session_not_planned')
   return replace(self,state=SessionState.CANCELLED,row_version=self.row_version+1,updated_at=now)
 @dataclass(frozen=True,slots=True)
 class CourseResource:

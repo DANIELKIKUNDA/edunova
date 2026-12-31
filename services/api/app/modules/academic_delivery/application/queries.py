@@ -1,7 +1,7 @@
 """Read side of academic delivery: never writes."""
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.academic_delivery.domain.policies import (ensure_course_is_active, ensure_offering_bound,
-    is_active_student, is_current_registration)
+from app.modules.academic_delivery.domain.policies import (is_student, ensure_course_is_active, ensure_offering_bound,
+    is_active_student, is_current_registration, can_administer, ensure_faculty_scope, ensure_cohort_has_curriculum, ensure_published_curriculum, ensure_offering_fits_curriculum)
 
 class AcademicDeliveryQueries:
     def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
@@ -18,3 +18,36 @@ class AcademicDeliveryQueries:
         if not cr or cr.registration_id not in {r.id for r in regs}:raise PermissionError('academic_delivery_course_registration_required')
         ensure_course_is_active(cr.state)
         return cr
+
+    def assert_published_result_readable(self, account_id, institution_id, offering_id, gradebook_id):
+        # Eligibility for NEW marks is intentionally different from reading
+        # one's immutable published result after a course is validated.
+        member=self.campus.active_member(institution_id,account_id)
+        if not member or not is_student(member.role):
+            raise PermissionError('academic_delivery_result_read_forbidden')
+        student=self.students.by_account(institution_id,account_id)
+        if not student:
+            raise PermissionError('academic_delivery_result_read_forbidden')
+        result=next((r for r in self.repo.published_results(institution_id,student.id)
+                     if r.student_account_id==account_id and r.offering_id==offering_id
+                     and r.gradebook_id==gradebook_id),None)
+        if result is None:
+            raise PermissionError('academic_delivery_result_not_published')
+        return result
+
+    def binding_options(self,a,i,offering_id):
+        member=self.campus.active_member(i,a)
+        if not member or not can_administer(member.role):
+            raise PermissionError('academic_delivery_admin_required')
+        offering=self.teaching.offering(i,offering_id)
+        if not offering:raise ValueError('academic_delivery_offering_not_found')
+        cohort=self.campus.cohort(i,offering.cohort_id)
+        ensure_faculty_scope(member.role,cohort,lambda:self.campus.unit_subtree_ids(i,member.unit_id))
+        binding=self.academic.binding_for_cohort(i,offering.cohort_id)
+        ensure_cohort_has_curriculum(binding)
+        curriculum=self.academic.curriculum(i,binding.curriculum_id)
+        ensure_published_curriculum(curriculum)
+        ensure_offering_fits_curriculum(cohort,self.campus.period(i,offering.academic_period_id),curriculum)
+        return {'curriculum_id':curriculum.id,
+                'courses':[{'id':c.id,'code':c.code,'title':c.title,'semester':c.semester} for c in self.academic.courses(curriculum.id)],
+                'bound':self.repo.link_for_offering(i,offering_id)}

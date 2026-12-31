@@ -41,3 +41,11 @@ def public_list(institution_slug:str):
 @router.get('/public/institutions/{institution_slug}/campaigns/{campaign_slug}')
 def public_detail(institution_slug:str,campaign_slug:str):
  v=wrap(lambda:runtime.admission_campaign_queries.public_detail(institution_slug,campaign_slug));inst,p,y,cur,c,rs,status=v.institution,v.program,v.academic_year,v.curriculum,v.campaign,v.requirements,v.availability;return {'institution':{'slug':inst.slug,'name':inst.name,'city':inst.city,'country_code':inst.country_code,'logo_url':inst.logo_url},'program':{'id':p.id,'code':p.code,'name':p.name},'academic_year':{'id':y.id,'name':y.name},'curriculum':{'id':cur.id,'code':cur.code,'title':cur.title,'version':cur.version},'campaign':out(c,status),'requirements':[{'code':r.code,'label':r.label,'description':r.description,'required':r.required,'document_required':r.document_required,'ordinal':r.ordinal} for r in rs]}
+
+@router.get('/institutions/{iid}/campaigns')
+def managed_campaigns(iid:str,auth:AuthContext=Depends(current_auth)):
+ return [out(c) for c in wrap(lambda:runtime.admission_campaign_queries.list_managed(auth.account_id,iid))]
+@router.get('/institutions/{iid}/campaigns/{cid}')
+def managed_campaign(iid:str,cid:str,auth:AuthContext=Depends(current_auth)):
+ c, rs=wrap(lambda:runtime.admission_campaign_queries.detail_managed(auth.account_id,iid,cid))
+ return {'campaign':out(c),'requirements':[{'id':x.id,'code':x.code,'label':x.label,'description':x.description,'required':x.required,'document_required':x.document_required,'ordinal':x.ordinal} for x in rs]}

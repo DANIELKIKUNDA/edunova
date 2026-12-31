@@ -37,3 +37,14 @@ def test_curriculum_courses_are_snapshotted_and_reenrollment_is_idempotent():
  from datetime import date
  admin,inst,app,r,co,s=admitted_student('reenroll');courses=runtime.student_record_repo.course_registrations(s.id);assert len(courses)==131 and {x.semester for x in courses}==set(range(1,15))
  reg0=runtime.student_record_repo.registrations(s.id)[0];runtime.student_record_commands.change_registration_state(admin,inst.id,s.id,reg0.id,reg0.row_version,'completed','Annual progression validated');campaign=runtime.admissions_catalog_repo.campaign_any(app.campaign_id);y2=runtime.campus_commands.add_period(admin,inst.id,kind=PeriodKind.ACADEMIC_YEAR,name='2028-2029',starts_on=date(2028,9,1),ends_on=date(2029,7,31));co2=runtime.campus_commands.create_cohort(admin,inst.id,program_unit_id=campaign.program_unit_id,academic_period_id=y2.id,name='Promotion suivante',level='BAC2');runtime.academic_catalog_commands.bind_cohort(admin,inst.id,campaign.curriculum_id,co2.id);reg=runtime.student_record_commands.register_academic_year(admin,inst.id,s.id,co2.id);same=runtime.student_record_commands.register_academic_year(admin,inst.id,s.id,co2.id);assert same.id==reg.id and len(runtime.student_record_repo.registrations(s.id))==2 and len(runtime.student_record_repo.course_registrations(s.id))==262
+
+
+def test_registration_projection_names_annual_period_and_cohort():
+    from app.modules.student_records.api.router import dossier
+    admin, ins, applicant, _, cohort, record = admitted_student('annual-display')
+    year = runtime.campus_repo.period(ins.id, cohort.academic_period_id)
+    for d in (runtime.student_record_queries.dossier(admin, ins.id, record.id),
+              runtime.student_record_queries.my_dossier(applicant.account_id, ins.id)):
+        registration = dossier(d)['registrations'][0]
+        assert registration['academic_year_name'] == year.name
+        assert registration['cohort_name'] == cohort.name

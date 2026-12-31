@@ -1,6 +1,6 @@
 """Read side of the admission campaigns: nothing here writes."""
 from app.modules.admissions_catalog.application.read_models import PublicCampaignDetail, PublicCampaignList
-from app.modules.admissions_catalog.domain.policies import availability, publication_issues
+from app.modules.admissions_catalog.domain.policies import availability, publication_issues, can_manage_campaigns, ensure_campaign_scope, is_faculty_scoped
 
 
 class AdmissionCampaignQueries:
@@ -10,12 +10,38 @@ class AdmissionCampaignQueries:
         self.academic = academic
         self.now = now
 
-    def validate(self, actor_id, institution_id, campaign_id):
-        if not self.access.active_member(institution_id, actor_id):
+    def _manager(self, actor_id, institution_id):
+        member = self.access.active_member(institution_id, actor_id)
+        if not member:
             raise PermissionError("campus_membership_required")
+        if not can_manage_campaigns(member.role):
+            raise PermissionError("campus_role_forbidden")
+        return member
+
+    def _campaign(self, actor_id, institution_id, campaign_id):
+        member = self._manager(actor_id, institution_id)
         campaign = self.repo.campaign(institution_id, campaign_id)
         if not campaign:
             raise ValueError("admissions_campaign_not_found")
+        if is_faculty_scoped(member.role):
+            ensure_campaign_scope(member.role, campaign.program_unit_id,
+                                  self.access.unit_subtree_ids(institution_id, member.unit_id))
+        return campaign
+
+    def list_managed(self, actor_id, institution_id):
+        member = self._manager(actor_id, institution_id)
+        campaigns = self.repo.list(institution_id)
+        if not is_faculty_scoped(member.role):
+            return campaigns
+        allowed = self.access.unit_subtree_ids(institution_id, member.unit_id)
+        return tuple(c for c in campaigns if c.program_unit_id in allowed)
+
+    def detail_managed(self, actor_id, institution_id, campaign_id):
+        campaign = self._campaign(actor_id, institution_id, campaign_id)
+        return campaign, self.repo.requirements(campaign_id)
+
+    def validate(self, actor_id, institution_id, campaign_id):
+        campaign = self._campaign(actor_id, institution_id, campaign_id)
         requirements = self.repo.requirements(campaign_id)
         curriculum = self.academic.curriculum(institution_id, campaign.curriculum_id)
         issues = publication_issues(campaign, requirements, bool(curriculum and curriculum.published))

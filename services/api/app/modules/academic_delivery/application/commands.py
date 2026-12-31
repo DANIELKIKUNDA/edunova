@@ -3,7 +3,7 @@ from uuid import uuid4
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.academic_delivery.domain.policies import (
     can_administer, ensure_binding_unchanged, ensure_cohort_has_curriculum, ensure_course_of_cohort_curriculum,
-    ensure_offering_fits_curriculum, ensure_published_curriculum, ensure_result_final,
+    ensure_offering_fits_curriculum, ensure_published_curriculum, ensure_result_final, ensure_faculty_scope,
 )
 from app.modules.academic_delivery.application.ports import CampusAccess
 from app.modules.student_records.application.contracts import CourseRegistrationState
@@ -28,12 +28,14 @@ class AcademicDeliveryCommands:
         if not can_administer(m.role):raise PermissionError('academic_delivery_admin_required')
         off=self.teaching.offering(i,offering_id)
         if not off:raise ValueError('academic_delivery_offering_not_found')
+        cohort=self.campus.cohort(i,off.cohort_id)
+        ensure_faculty_scope(m.role,cohort,lambda:self.campus.unit_subtree_ids(i,m.unit_id))
         binding=self.academic.binding_for_cohort(i,off.cohort_id)
         ensure_cohort_has_curriculum(binding)
         curriculum=self.academic.curriculum(i,binding.curriculum_id)
         ensure_published_curriculum(curriculum)
         ensure_course_of_cohort_curriculum(self.academic.courses(curriculum.id),curriculum_course_id)
-        cohort=self.campus.cohort(i,off.cohort_id);period=self.campus.period(i,off.academic_period_id)
+        period=self.campus.period(i,off.academic_period_id)
         ensure_offering_fits_curriculum(cohort,period,curriculum)
         old=self.repo.link_for_offering(i,offering_id)
         ensure_binding_unchanged(old,curriculum_course_id)
@@ -56,3 +58,6 @@ class AcademicDeliveryCommands:
     def assert_student_eligible(self, *args, **kwargs):
         """Callers that also record results get the read check from the same object."""
         return self.queries.assert_student_eligible(*args, **kwargs)
+
+    def assert_published_result_readable(self, *args, **kwargs):
+        return self.queries.assert_published_result_readable(*args, **kwargs)

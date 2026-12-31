@@ -15,6 +15,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
       - run: pip install -r services/api/requirements.txt
       - run: python -m compileall -q services/api/app
+      - name: Private archive intake regression (synthetic files only)
+        run: python -m unittest discover -s scripts/tests -p "test_import_course_archive.py" -v
       - run: cd services/api && pytest -q
       - name: Deployment readiness audit (report-only while release is disabled)
         continue-on-error: true
@@ -55,7 +57,9 @@ jobs:
         run: flutter test --no-pub
       - name: Flutter web build (compilation only, not device certification)
         working-directory: apps/mobile
-        run: flutter build web --release --no-pub
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn
+          python3 tool/finalize_offline_shell.py
 
   admin-flutter:
     name: Flutter administration analysis and tests

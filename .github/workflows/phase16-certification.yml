@@ -82,7 +82,9 @@ jobs:
           flutter test --no-pub --machine | tee ../../certification-results/flutter-tests.jsonl
       - name: Build Flutter web
         working-directory: apps/mobile
-        run: flutter build web --release --no-pub
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn
+          python3 tool/finalize_offline_shell.py
       - name: Upload Flutter evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

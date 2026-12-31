@@ -143,6 +143,13 @@ def ensure_payment_plan_request(existing_plan, reason, lines):
         raise ValueError("finance_payment_plan_invalid")
 
 
+def payment_plan_currency(charges):
+    currencies = {c.currency for c in charges if c.state != ChargeState.VOID and c.paid_minor < c.amount_minor}
+    if len(currencies) != 1:
+        raise ValueError("finance_payment_plan_currency_ambiguous")
+    return next(iter(currencies))
+
+
 def schedule_installments(lines, charges, new_id):
     """Installments are numbered once, dated in order and add up to what is still owed."""
     outstanding = sum(c.amount_minor - c.paid_minor for c in charges if c.state != ChargeState.VOID)
@@ -159,9 +166,9 @@ def schedule_installments(lines, charges, new_id):
     return normalized
 
 
-FINANCE_WRITE_ROLES = frozenset({'owner', 'rector', 'admin'})
-# Academic administrators and auditors consult the accounts without changing them.
-FINANCE_READ_ROLES = FINANCE_WRITE_ROLES | {'academic_admin', 'auditor'}
+def ensure_finance_right(allowed):
+    if not allowed:
+        raise PermissionError('campus_role_forbidden')
 
 # (bucket, last day overdue it covers); anything older falls in the last bucket.
 AGING_LIMITS = (('current', 0), ('1_30', 30), ('31_60', 60), ('61_90', 90))
@@ -180,3 +187,51 @@ def aged_balances(charges, today):
         bucket = next((name for name, limit in AGING_LIMITS if days <= limit), OLDEST_AGING_BUCKET)
         buckets[bucket] += remaining
     return buckets
+
+
+def ensure_manual_payment_method(method, external_reference):
+    if method != 'cash':
+        raise ValueError('finance_provider_confirmation_required')
+    if not external_reference or not external_reference.strip():
+        raise ValueError('finance_cash_reference_required')
+
+
+def may_read_own_finance(account_id, student):
+    return account_id == student.account_id
+
+
+def sees_only_own_drawer(may_collect, may_manage):
+    """A cashier counts their own drawer; whoever manages or only reviews sees them all."""
+    return may_collect and not may_manage
+
+
+def ensure_cash_refund_allowed(receipt, actor, session):
+    if receipt.payment_method != 'cash':
+        raise ValueError('finance_provider_refund_confirmation_required')
+    if receipt.issued_by != actor or not session or session.currency != receipt.currency:
+        raise ValueError('finance_cash_refund_session_required')
+    if receipt.issued_at < session.opened_at:
+        raise ValueError('finance_cash_refund_session_required')
+
+
+def aging_by_currency(charges, today):
+    return {currency: aged_balances(tuple(c for c in charges if c.currency == currency), today)
+            for currency in sorted({c.currency for c in charges})}
+
+
+def recovery_by_student(charges, today):
+    result = {}
+    for charge in charges:
+        if charge.state == ChargeState.VOID or charge.amount_minor <= charge.paid_minor:
+            continue
+        student = result.setdefault(charge.student_id, {})
+        currency = student.setdefault(charge.currency, {"remaining_minor":0,"overdue_minor":0})
+        outstanding = charge.amount_minor - charge.paid_minor
+        currency["remaining_minor"] += outstanding
+        if charge.due_on and charge.due_on < today:
+            currency["overdue_minor"] += outstanding
+    return result
+
+
+def reject_concurrent_cash_open():
+    raise ValueError("finance_cash_session_already_open")

@@ -37,3 +37,14 @@ class LibraryCatalogPage {
   final String? nextCursor;
   final bool notModified;
 }
+
+/// The API's explicit rejection is authoritative, unlike a temporary
+/// transport error or an unrelated proxy 404.
+bool libraryAccessWithdrawn(int? status, Object? body) {
+  if (status == 401 || status == 403) return true;
+  final detail = body is Map ? body['detail'] : null;
+  return status == 404 && const {
+    'library_course_not_found', 'library_study_pack_not_found',
+    'library_course_has_no_active_version', 'library_course_version_not_found',
+  }.contains(detail);
+}

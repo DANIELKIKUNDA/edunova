@@ -71,6 +71,7 @@ class _QuizSessionPageState extends ConsumerState<QuizSessionPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(studyPackSyncProvider(widget.courseId));
     final asyncQuestions = ref.watch(courseQuestionsProvider(widget.courseId));
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
@@ -133,7 +134,7 @@ class _QuizSessionPageState extends ConsumerState<QuizSessionPage> {
                             const SizedBox(height: 10),
                             Text(question.explanation.isEmpty ? 'Consulte le passage source pour consolider cette notion.' : question.explanation),
                             const SizedBox(height: 12),
-                            Text('${question.sources.length} source(s) reliée(s)', style: Theme.of(context).textTheme.labelLarge),
+                            Text(question.sources.isEmpty ? 'Page source non précisée' : 'Page(s) indiquée(s) : ${question.sources.map((s) => s.startPage).toSet().join(', ')}', style: Theme.of(context).textTheme.labelLarge),
                           ]),
                         ),
                       ),

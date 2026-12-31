@@ -24,6 +24,13 @@ class SqlStudentRecordRepository:
  def _r(self,x):return AcademicRegistration(x.id,x.student_id,x.institution_id,x.academic_year_id,x.cohort_id,x.curriculum_id,RegistrationState(x.state),x.registered_by,x.registered_at,x.row_version)
  def get(self,sid):
   with self.sf() as s:x=s.get(StudentRecordRow,sid);return self._s(x) if x else None
+ def get_for_update(self,sid):
+  with self.sf() as s:
+   row=s.scalar(select(StudentRecordRow).where(StudentRecordRow.id==sid).with_for_update())
+   return self._s(row) if row else None
+ def list_by_institution(self,i):
+  with self.sf() as s:
+   return tuple(self._s(x) for x in s.scalars(select(StudentRecordRow).where(StudentRecordRow.institution_id==i).order_by(StudentRecordRow.family_name,StudentRecordRow.given_names,StudentRecordRow.matricule)).all())
  def by_account(self,i,a):
   with self.sf() as s:x=s.scalar(select(StudentRecordRow).where(StudentRecordRow.institution_id==i,StudentRecordRow.account_id==a));return self._s(x) if x else None
  def by_admission(self,rid):

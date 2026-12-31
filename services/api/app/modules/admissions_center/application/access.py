@@ -15,7 +15,9 @@ class AdmissionQueries:
         review = self.reviews.get(review_id)
         if not review or review.institution_id != institution_id or not review.is_admitted:
             return None
-        app = self.applications.get(review.application_id)
+        app = self.applications.lock_for_review(review.application_id)
+        if not app or not app.is_submitted:
+            return None
         campaign = self.campaigns.campaign_any(app.campaign_id)
         return AdmittedApplicant(
             review_id, app.id, app.account_id,

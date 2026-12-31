@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/di/providers.dart';
 import '../domain/auth_session.dart';
 
-final deviceSessionsProvider = FutureProvider<List<DeviceSession>>((ref) async {
+final deviceSessionsProvider = FutureProvider.autoDispose<List<DeviceSession>>((ref) async {
   final session = await ref.watch(identityRepositoryProvider).currentSession();
   if (session == null) return const [];
   return ref.watch(identityRepositoryProvider).listSessions();
@@ -81,15 +81,32 @@ class _SecurityPageState extends ConsumerState<SecurityPage> {
               if (items.any((e) => e.active))
                 OutlinedButton.icon(
                   onPressed: () async {
-                    await ref.read(identityRepositoryProvider).logoutAll();
-                    if (context.mounted) context.go('/login');
+                    try {
+                      await ref.read(identityRepositoryProvider).logoutAll();
+                      if (!context.mounted) return;
+                      ref.invalidate(deviceSessionsProvider);
+                      context.go('/login');
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Déconnexion distante non confirmée. Vérifiez votre connexion et réessayez.'),
+                      ));
+                    }
                   },
                   icon: const Icon(Icons.devices_other_rounded),
                   label: const Text('Déconnecter tous les appareils'),
                 ),
             ]),
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Card(child: ListTile(title: const Text('Sessions indisponibles'), subtitle: Text('$e'))),
+            error: (_, __) => Card(child: ListTile(
+              title: const Text('Sessions indisponibles'),
+              subtitle: const Text('Vérifiez votre connexion puis réessayez.'),
+              trailing: IconButton(
+                tooltip: 'Réessayer',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => ref.invalidate(deviceSessionsProvider),
+              ),
+            )),
           ),
           const SizedBox(height: 24),
           Text('Changer le mot de passe', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),

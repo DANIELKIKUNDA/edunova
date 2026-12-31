@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../features/contributions/presentation/shared_papers_page.dart';
 import '../features/commerce/presentation/platform_campus_offers_page.dart';
 import '../features/campus_services/presentation/campus_alumni_page.dart';
@@ -38,10 +39,25 @@ import '../features/analytics/presentation/analytics_page.dart';
 import '../shared/presentation/edunova_shell.dart';
 import '../features/remediation/presentation/remediation_page.dart';
 import '../features/campus/presentation/campus_page.dart';
+import '../features/admissions/presentation/candidate_admissions_page.dart';
+import '../features/admissions/presentation/staff_campaign_pages.dart';
+import '../features/admissions/presentation/staff_review_pages.dart';
+import '../features/admissions/presentation/staff_committee_page.dart';
+import '../features/admissions/presentation/student_records_pages.dart';
+import '../features/campus/presentation/campus_setup_page.dart';
+import '../features/campus/presentation/campus_workspace_page.dart';
+import '../features/campus/presentation/campus_directory_page.dart';
 import '../features/campus_intelligence/presentation/institution_intelligence_page.dart';
 import '../features/campus_tp/presentation/campus_courses_page.dart';
+import '../features/university_pedagogy/presentation/teaching_page.dart';
+import '../features/university_pedagogy/presentation/attendance_page.dart';
+import '../features/university_pedagogy/presentation/assessment_page.dart';
+import '../features/university_pedagogy/presentation/jury_page.dart';
+import '../features/university_finance/presentation/finance_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
+import '../features/access_control/presentation/access_settings_page.dart';
+import '../features/student_overview/presentation/student_overview_page.dart';
 
 final edunovaRouter = GoRouter(
   initialLocation: '/bootstrap',
@@ -85,6 +101,30 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/study-planner', redirect: (_, __) => '/revision'),
     GoRoute(path: '/remediation', builder: (_, __) => const RemediationPage()),
     GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+    GoRoute(path: '/campus/admissions/:institutionId', builder: (_, s) => StaffCampaignsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/campaign/:campaignId', builder: (_, s) => StaffCampaignPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,campaignId:s.pathParameters['campaignId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/queue', builder: (_, s) => StaffAdmissionQueuePage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/admissions/:institutionId/review/:reviewId', builder: (_, s) => StaffAdmissionReviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,reviewId:s.pathParameters['reviewId']!)),
+    GoRoute(path: '/campus/admission-committees/:institutionId', builder: (_, s) => StaffCommitteePage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-records/:institutionId', builder: (_, s) => StudentRecordsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-records/:institutionId/dossier/:studentId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
+    GoRoute(path: '/campus/my-student-record/:institutionId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/access-settings/:institutionId', builder: (_, s) => AccessSettingsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-search/:institutionId', builder: (_, s) => StudentSearchPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/student-search/:institutionId/student/:studentId', builder: (_, s) => StudentOverviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
+    GoRoute(path: '/campus/my-student-overview/:institutionId', builder: (_, s) => StudentOverviewPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/admissions', builder: (_, __) => const CandidateAdmissionsPage()),
+    GoRoute(path: '/admissions/application/:applicationId', builder: (_, state) => CandidateApplicationPage(key: ValueKey(state.pathParameters['applicationId']), id:state.pathParameters['applicationId']!)),
+    GoRoute(path: '/campus/workspace/:institutionId', builder: (_, state) =>
+      CampusWorkspacePage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/members/:institutionId', builder: (_, state) =>
+      CampusDirectoryPage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/setup', builder: (_, __) => const CampusSetupPage()),
+    GoRoute(path: '/campus/setup/:institutionId', builder: (_, state) =>
+      CampusSetupPage(key: ValueKey(state.pathParameters['institutionId']),
+        institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/alumni/:institutionId', builder: (_, state) =>
       CampusAlumniPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/academic-rooms/:institutionId', builder: (_, state) =>
@@ -97,6 +137,14 @@ final edunovaRouter = GoRouter(
       PhysicalLibraryPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/intelligence/:institutionId', builder: (_, state) =>
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/finance/:institutionId', builder: (_, s) => FinancePage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/jury/:institutionId', builder: (_, s) => JuryPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/jury/:institutionId/:sessionId/grid', builder: (_, s) => JuryGridPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
+    GoRoute(path: '/campus/jury/:institutionId/:sessionId', builder: (_, s) => JurySessionPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId/assessments', builder: (_, s) => AssessmentPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId/attendance/:lessonId', builder: (_, s) => AttendancePage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,lessonId:s.pathParameters['lessonId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),
     GoRoute(path: '/campus/courses/:institutionId', builder: (_, state) =>
       CampusCoursesPage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/courses/:institutionId/:offeringId', builder: (_, state) =>
@@ -107,7 +155,7 @@ final edunovaRouter = GoRouter(
         assignmentId: state.pathParameters['assignmentId']!,
         offeringId: state.uri.queryParameters['offering'])),
     GoRoute(path: '/pilot', builder: (_, __) => const PilotCenterPage()),
-    GoRoute(path: '/audio/:courseId', builder: (_, state) => AudioSummaryPage(courseId: state.pathParameters['courseId']!)),
+    GoRoute(path: '/audio/:courseId', builder: (_, state) => AudioSummaryPage(courseId: state.pathParameters['courseId']!, summaryId: state.uri.queryParameters['summaryId'])),
     GoRoute(path: '/library/:courseId', builder: (_, state) => LibraryCoursePage(courseId: state.pathParameters['courseId']!, title: state.uri.queryParameters['title'] ?? 'Cours EduNova')),
     GoRoute(path: '/assistant', builder: (_, state) => AssistantPage(courseId: state.uri.queryParameters['courseId'], documentId: state.uri.queryParameters['documentId'], subjectDomain: state.uri.queryParameters['subjectDomain'] ?? 'general', existingConversationId: state.uri.queryParameters['conversationId'])),
     GoRoute(path: '/assistant/history', builder: (_, __) => const AssistantHistoryPage()),

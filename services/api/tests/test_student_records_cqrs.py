@@ -31,4 +31,4 @@ def test_incompatible_campus_role_leaves_no_student_record():
 
 def test_queries_expose_no_command():
     public = {n for n in vars(StudentRecordQueries) if not n.startswith("_")}
-    assert public == {"dossier", "my_dossier"}
+    assert public == {"dossier", "my_dossier", "list"}

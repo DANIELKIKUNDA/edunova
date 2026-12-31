@@ -11,7 +11,7 @@ API = BASE / 'infrastructure/campus_intelligence_gateway.dart'
 PANEL = BASE / 'presentation/institution_intelligence_page.dart'
 TEACHER = BASE / 'presentation/pedagogical_governance_panel.dart'
 ARCHIVE = BASE / 'presentation/institutional_archive_panel.dart'
-CAMPUS = ROOT / 'apps/mobile/lib/src/features/campus/presentation/campus_page.dart'
+CAMPUS = ROOT / 'apps/mobile/lib/src/features/campus/domain/campus_workspace.dart'
 SOURCE = API.read_text()
 UI = PANEL.read_text()
 
@@ -30,7 +30,9 @@ checks = {
     'gateway_csv_has_bound': 'body.length > 262144' in SOURCE,
     'gateway_does_not_write_jury': '/jury/' not in SOURCE and '/gradebook/' not in SOURCE,
     'frontend_rechecks_membership': "_gateway.institutions()" in UI and "membership['state'] != 'active'" in UI,
-    'frontend_handles_auditor': "'auditor'" in UI and "'auditor'" in CAMPUS.read_text(),
+    'frontend_handles_auditor': "'auditor'" in UI and 'CampusWorkspaceRole.auditor' in CAMPUS.read_text(),
+    'campus_workspace_entry': '/campus/workspace/' in (ROOT / 'apps/mobile/lib/src/features/campus/presentation/campus_page.dart').read_text()
+        and 'CampusWorkspacePage(' in (ROOT / 'apps/mobile/lib/src/app/router.dart').read_text(),
     'frontend_teacher_panel_linked': 'PedagogicalGovernancePanel(' in UI,
     'frontend_archive_panel_linked': 'InstitutionalArchivePanel(' in UI,
     'teacher_mutations_have_server_refresh': 'await widget.gateway.objectiveReport' in TEACHER.read_text(),

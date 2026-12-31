@@ -24,19 +24,26 @@ class AdmissionReview:
   return not self.assigned_to and self.state not in CLOSED_REVIEW_STATES
  def _moved(self,now,**changes):
   return replace(self,row_version=self.row_version+1,updated_at=now,**changes)
+ def ensure_open_for_review(self):
+  if self.state in CLOSED_REVIEW_STATES:raise ValueError('admission_review_closed')
  def assigned(self,assignee,now):
+  self.ensure_open_for_review()
   return self._moved(now,assigned_to=assignee,state=ReviewState.IN_REVIEW if self.state==ReviewState.PENDING else self.state)
- def completed(self,active_documents,document_reviews,now):
+ def ensure_documents_accepted(self,active_documents,document_reviews):
   """A file is complete only when every active document has been accepted."""
   if any(d.id not in document_reviews or document_reviews[d.id].state!=DocumentReviewState.ACCEPTED for d in active_documents):raise ValueError('admission_documents_not_all_accepted')
+ def completed(self,active_documents,document_reviews,now):
+  self.ensure_open_for_review();self.ensure_documents_accepted(active_documents,document_reviews)
   return self._moved(now,state=ReviewState.COMPLETE)
  def sent_back_for_correction(self,reason,now):
+  self.ensure_open_for_review()
   if not reason.strip():raise ValueError('admission_correction_reason_required')
   return self._moved(now,state=ReviewState.CORRECTION_REQUIRED,decision_reason=reason.strip())
  def decided(self,target,reason,now):
+  self.ensure_open_for_review()
   if target not in {ReviewState.ELIGIBLE,ReviewState.ADMITTED,ReviewState.REFUSED,ReviewState.WAITLISTED}:raise ValueError('admission_invalid_decision')
   final={ReviewState.ADMITTED,ReviewState.REFUSED,ReviewState.WAITLISTED}
-  if target in final and self.state not in {ReviewState.COMPLETE,ReviewState.ELIGIBLE,ReviewState.WAITLISTED}:raise ValueError('admission_review_not_decidable')
+  if self.state not in {ReviewState.COMPLETE,ReviewState.ELIGIBLE,ReviewState.WAITLISTED}:raise ValueError('admission_review_not_decidable')
   if target==ReviewState.REFUSED and not (reason or '').strip():raise ValueError('admission_refusal_reason_required')
   return self._moved(now,state=target,decision_reason=reason.strip() if reason else None,decided_at=now if target in final else None)
  def ensure_votable(self):

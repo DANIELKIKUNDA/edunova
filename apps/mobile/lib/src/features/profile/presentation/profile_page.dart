@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
+import 'account_menu.dart';
 
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
@@ -44,6 +46,21 @@ class ProfilePage extends ConsumerWidget {
           const SizedBox(height: 12),
           if (session == null)
             Card(child: ListTile(leading: const Icon(Icons.login_rounded), title: const Text('Se connecter ou créer un compte'), subtitle: const Text('Nécessaire pour Premium, reçus et synchronisation.'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/login'))),
+          if (session != null)
+            Card(child: ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Mon identifiant EduNova'),
+              subtitle: SelectableText(session.accountId),
+              trailing: IconButton(tooltip: 'Copier mon identifiant',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: session.accountId));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Identifiant copié.')));
+                  }
+                }),
+            )),
           Card(child: ListTile(leading: const Icon(Icons.account_balance_outlined), title: const Text('Mon université · Campus'), subtitle: const Text('Cours et services institutionnels liés à votre université'), trailing: const Icon(Icons.chevron_right_rounded), onTap: session == null ? null : () => context.push('/campus'))),
           Card(child: ListTile(leading: const Icon(Icons.security_outlined), title: const Text('Sécurité et appareils'), subtitle: const Text('Appareils connectés et mot de passe'), trailing: const Icon(Icons.chevron_right_rounded), onTap: session == null ? null : () => context.push('/security'))),
           Card(child: ListTile(leading: const Icon(Icons.cloud_sync_outlined), title: const Text('Sauvegarde en ligne'), subtitle: const Text('Progression, calendrier et parcours · documents privés exclus'), trailing: const Icon(Icons.chevron_right_rounded), onTap: session == null ? null : () => context.push('/sync'))),
@@ -53,6 +70,8 @@ class ProfilePage extends ConsumerWidget {
           Card(child: ListTile(leading: const Icon(Icons.school_outlined), title: const Text('Parcours académique'), subtitle: const Text('Faculté, filière, niveau et semestre'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/onboarding'))),
           Card(child: ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Préférences d’étude'), subtitle: const Text('Disponibilités et durée des révisions'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/revision/planning-settings'))),
           Card(child: ListTile(leading: const Icon(Icons.support_agent_outlined), title: const Text('Aide et diagnostic'), subtitle: const Text('Vérifier la connexion et copier un rapport pour le support'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/pilot'))),
+          if (session != null)
+            Card(child: ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Se déconnecter'), subtitle: const Text('Sur cet appareil seulement'), onTap: () => signOut(context, ref))),
         ],
       ),
     );

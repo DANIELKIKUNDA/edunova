@@ -32,6 +32,14 @@ class SqlAttendanceReads:
             return tuple(AttendanceRecordView(**{f.name: getattr(row, f.name) for f in fields(AttendanceRecordView)})
                          for row in rows)
 
+    def statuses_of_student(self, institution_id, account_id):
+        with self.sessions() as s:
+            return tuple(s.scalars(select(AttendanceRecordRow.status).join(
+                AttendanceSessionRow, AttendanceSessionRow.id == AttendanceRecordRow.attendance_session_id).where(
+                AttendanceRecordRow.institution_id == institution_id,
+                AttendanceRecordRow.student_account_id == account_id,
+                AttendanceSessionRow.state == 'closed')))
+
     def closed_sessions(self, institution_id, offering_ids):
         with self.sessions() as s:
             return views(AttendanceSessionView, s.scalars(select(AttendanceSessionRow).where(

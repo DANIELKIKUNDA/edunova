@@ -2,6 +2,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+import json
+from .ai_policy import AI_ERRORS_REQUIRE_MANUAL_RETRY, REMOTE_AI_PIPELINE, FactoryAiError
 
 class FactoryState(StrEnum):
     QUEUED='queued'; PROCESSING='processing'; READY_FOR_REVIEW='ready_for_review'; FAILED='failed'; CANCELLED='cancelled'
@@ -37,21 +39,50 @@ class FactoryRun:
 
     @property
     def awaits_processing(self):
-        return self.state in PROCESSABLE_STATES and self.attempt<self.max_attempts
+        return (self.state in PROCESSABLE_STATES and self.attempt<self.max_attempts
+                and self.last_error not in AI_ERRORS_REQUIRE_MANUAL_RETRY)
 
     def lease_lapsed(self, now):
         """The worker that claimed this run has gone silent."""
         return self.state==FactoryState.PROCESSING and (self.lease_expires_at is None or self.lease_expires_at<=now)
 
     def awaits_reclaim(self, now):
-        return self.lease_lapsed(now) and self.attempt<self.max_attempts
+        # A lost remote worker may already have spent its credits. Require a
+        # deliberate operator retry, not a silent second round of paid calls.
+        return (self.pipeline_version != REMOTE_AI_PIPELINE and self.lease_lapsed(now)
+                and self.attempt<self.max_attempts)
+
+    def ensure_current_claim(self, current, now):
+        if (current is None or current.state != FactoryState.PROCESSING
+                or current.lease_owner != self.lease_owner or current.attempt != self.attempt
+                or current.lease_lapsed(now)):
+            raise FactoryAiError("factory_ai_lease_lost")
 
     @property
     def is_ready_for_review(self):
         return self.state==FactoryState.READY_FOR_REVIEW
 
+    @property
+    def medical_authorization(self):
+        try:
+            value=json.loads(self.academic_context_json)
+            return value.get("remote_medical_consent")
+        except (ValueError,TypeError,AttributeError):
+            return None
+
+    @property
+    def remote_medical_draft(self):
+        if self.pipeline_version != REMOTE_AI_PIPELINE:
+            return False
+        try:
+            context=json.loads(self.academic_context_json)
+            return context.get("risk") in {"medical","high_stakes"} or "remote_medical_consent" in context
+        except (ValueError,TypeError,AttributeError):
+            return True  # unknown source classification cannot authorize release
+
     def ensure_releasable(self):
         """Students only ever receive material that finished its checks."""
+        if self.remote_medical_draft: raise FactoryAiError('factory_ai_medical_draft_only')
         if not self.is_ready_for_review: raise ValueError('factory_run_not_releasable')
         if not self.editorial_item_id: raise ValueError('factory_run_without_course')
 

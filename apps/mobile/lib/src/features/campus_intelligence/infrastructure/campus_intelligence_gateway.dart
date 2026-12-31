@@ -38,6 +38,30 @@ class CampusIntelligenceGateway {
   Future<List<Map<String, dynamic>>> institutions() async =>
       _maps(await _get('/v1/campus/me/institutions'));
 
+  /// Authoritative read-side membership directory; the server scopes rows
+  /// to the active member and institution. Never persisted client-side.
+  Future<List<Map<String, dynamic>>> members(String iid) async =>
+      _maps(await _get('/v1/campus/institutions/${_id(iid)}/members'));
+
+  /// The server binds invitation acceptance to the authenticated account.
+  Future<Map<String, dynamic>> acceptInvitation(String iid) =>
+      _post('/v1/campus/institutions/${_id(iid)}/members/accept');
+
+  Future<Map<String, dynamic>> inviteMember(String iid, {
+    required String accountId, required String role, String? unitId,
+  }) {
+    // The pilot UI only grants teaching or student access. The server
+    // independently checks membership, role, institutional scope and state.
+    if (!const {'teacher', 'student'}.contains(role)) {
+      throw ArgumentError.value(role, 'role');
+    }
+    return _post('/v1/campus/institutions/${_id(iid)}/members/invitations', {
+      'account_id': _id(accountId),
+      'role': role,
+      if (unitId != null) 'unit_id': _id(unitId),
+    });
+  }
+
   Future<List<Map<String, dynamic>>> offerings(String iid) async =>
       _maps(await _get('/v1/teaching/institutions/${_id(iid)}/me/offerings'));
 

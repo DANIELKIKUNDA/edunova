@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../identity/application/identity_repository.dart';
+import '../../library/domain/library.dart';
 import '../application/study_pack_gateway.dart';
 import '../domain/pedagogy.dart';
 import '../domain/study_pack.dart';
@@ -20,15 +21,17 @@ class ApiStudyPackGateway implements StudyPackGateway {
   Future<StudyPack?> fetch(String courseId) async {
     var session = await _identity.currentSession();
     if (session == null) return null;
-    if (session.accessExpired) session = await _identity.refresh();
     try {
+      if (session.accessExpired) session = await _identity.refresh();
       final response = await _api.dio.get(
         '/v1/library/courses/$courseId/study-pack',
         options: Options(headers: {'Authorization': 'Bearer ${session.accessToken}'}),
       );
       return studyPackFromJson(courseId, Map<String, dynamic>.from(response.data as Map));
     } on DioException catch (error) {
-      if (error.response?.statusCode == 404) return null;
+      if (libraryAccessWithdrawn(error.response?.statusCode, error.response?.data)) {
+        return const StudyPack(summaries: [], flashcards: [], questions: []);
+      }
       rethrow;
     }
   }
@@ -38,7 +41,11 @@ StudyPack studyPackFromJson(String courseId, Map<String, dynamic> json) {
   List<Map<String, dynamic>> rows(String name) =>
       ((json[name] as List?) ?? const []).map((row) => Map<String, dynamic>.from(row as Map)).toList();
   List<SourceReference> source(Map<String, dynamic> row) {
-    final page = (row['page'] as int?) ?? 1;
+    // The study-pack API omits structured pages on summaries and supplies
+    // pages for source-grounded cards/questions/exercises. Missing metadata
+    // must never be converted into a page-one citation.
+    final page = row['page'];
+    if (page is! int || page < 1) return const [];
     return [SourceReference(documentId: courseId, chunkId: row['id'] as String, startPage: page, endPage: page)];
   }
 
@@ -84,7 +91,8 @@ StudyPack studyPackFromJson(String courseId, Map<String, dynamic> json) {
           bodyMarkdown: row['body'] as String,
           estimatedMinutes: row['minutes'] as int,
           status: ContentReviewStatus.published,
-          sources: source(row),
+          // A complementary explanation is outside the source course.
+          sources: row['kind'] == 'complement' ? const [] : source(row),
         ),
     ],
     flashcards: [

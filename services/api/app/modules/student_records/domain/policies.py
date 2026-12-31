@@ -58,12 +58,18 @@ def ensure_administrative_reason(reason):
         raise ValueError('student_administrative_reason_required')
 
 
-REGISTRAR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
+def ensure_may(allowed):
+    if not allowed:
+        raise PermissionError('campus_role_forbidden')
 
 
-def can_manage_records(role):
-    return role in REGISTRAR_ROLES
+def ensure_dossier_access(may_open, actor_id, student_account_id):
+    """Full identity/administrative history is not the academic directory."""
+    if not may_open and actor_id != student_account_id:
+        raise PermissionError('student_record_forbidden')
 
 
-def sees_only_own_dossier(role):
-    return role == 'student'
+def ensure_may_list(units):
+    """`units` is None without any limit, and empty when nothing may be read."""
+    if units is not None and not units:
+        raise PermissionError('student_record_forbidden')

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/providers.dart';
 import '../../library/domain/library.dart';
+import 'offline_pdf_page.dart';
 
 class OfflineResourceTile extends ConsumerStatefulWidget {
   const OfflineResourceTile({super.key,required this.courseId,required this.resource});
@@ -42,7 +44,11 @@ class _OfflineResourceTileState extends ConsumerState<OfflineResourceTile>{
       error:(e,_)=>IconButton(onPressed:_download,icon:const Icon(Icons.cloud_download_outlined),tooltip:'Réessayer'),
       data:(s){
         final ready=s?.ready==true;
-        if(ready){return Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.offline_pin_rounded),IconButton(onPressed:busy?null:()=>_togglePin(s?.pinned??false),icon:Icon((s?.pinned??false)?Icons.push_pin:Icons.push_pin_outlined),tooltip:'Épingler')]);}
+        if(ready){return Row(mainAxisSize:MainAxisSize.min,children:[
+          if(widget.resource.mimeType=='application/pdf' && !kIsWeb)
+            IconButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>OfflinePdfPage(resource:widget.resource,courseId:widget.courseId))),icon:const Icon(Icons.menu_book_rounded),tooltip:'Lire le PDF téléchargé')
+          else const Icon(Icons.offline_pin_rounded),
+          IconButton(onPressed:busy?null:()=>_togglePin(s?.pinned??false),icon:Icon((s?.pinned??false)?Icons.push_pin:Icons.push_pin_outlined),tooltip:'Épingler')]);}
         if(s?.state=='downloading'){return SizedBox(width:38,height:38,child:Stack(alignment:Alignment.center,children:[CircularProgressIndicator(value:s!.progress),Text('${(s.progress*100).round()}',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800))]));}
         return IconButton(onPressed:(widget.resource.offlineAllowed&&widget.resource.access=='available'&&!busy)?_download:null,icon:busy?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):Icon(widget.resource.access=='locked'?Icons.lock_rounded:Icons.download_for_offline_outlined),tooltip:widget.resource.access=='locked'?'Premium requis':'Rendre disponible hors ligne');
       },

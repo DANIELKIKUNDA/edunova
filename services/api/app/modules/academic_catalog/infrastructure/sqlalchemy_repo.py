@@ -1,6 +1,6 @@
 from __future__ import annotations
 from datetime import UTC
-from sqlalchemy import String,Integer,DateTime,Float,UniqueConstraint,select,update
+from sqlalchemy import String,Integer,DateTime,Float,UniqueConstraint,select,update,delete
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.academic_catalog.domain.model import *
@@ -41,6 +41,26 @@ class SqlAcademicCatalogRepository:
  def add_courses(self,rows):
   with self.sf() as s:
    for x in rows:s.add(CurriculumCourseRow(id=x.id,curriculum_id=x.curriculum_id,semester=x.semester,ue_code=x.ue_code,code=x.code,title=x.title,credits=x.credits,total_hours=x.total_hours,ordinal=x.ordinal,cycle=x.cycle,level=x.level,ue_declared_credits=x.ue_declared_credits,cmi=x.cmi,tp_td=x.tp_td,tpe=x.tpe,percent=x.percent))
+   s.commit()
+ def update_course(self,x):
+  with self.sf() as s:
+   result=s.execute(update(CurriculumCourseRow).where(
+    CurriculumCourseRow.id==x.id,CurriculumCourseRow.curriculum_id==x.curriculum_id).values(
+     semester=x.semester,ue_code=x.ue_code,code=x.code,title=x.title,credits=x.credits,
+     total_hours=x.total_hours,cycle=x.cycle,level=x.level))
+   if result.rowcount!=1:s.rollback();raise ValueError('academic_catalog_concurrent_modification')
+   s.commit()
+ def remove_course(self,cid,course_id):
+  with self.sf() as s:
+   result=s.execute(delete(CurriculumCourseRow).where(CurriculumCourseRow.id==course_id,
+    CurriculumCourseRow.curriculum_id==cid))
+   if result.rowcount!=1:s.rollback();raise ValueError('academic_catalog_concurrent_modification')
+   s.commit()
+ def remove_prerequisite(self,cid,course_id,required_course_id):
+  with self.sf() as s:
+   result=s.execute(delete(PrerequisiteRow).where(PrerequisiteRow.curriculum_id==cid,
+    PrerequisiteRow.course_id==course_id,PrerequisiteRow.required_course_id==required_course_id))
+   if result.rowcount!=1:s.rollback();raise ValueError('academic_catalog_concurrent_modification')
    s.commit()
  def courses(self,cid):
   with self.sf() as s:return tuple(self._c(r) for r in s.scalars(select(CurriculumCourseRow).where(CurriculumCourseRow.curriculum_id==cid).order_by(CurriculumCourseRow.semester,CurriculumCourseRow.ordinal)).all())

@@ -95,3 +95,9 @@ SqlAdmissionReviewRepository.save_vote=_save_vote
 SqlAdmissionReviewRepository.votes=_votes
 SqlAdmissionReviewRepository.list_all=_list_all
 SqlAdmissionReviewRepository.count_state_for_campaign=_count_state_for_campaign
+
+def _committees(self,i):
+ with self.sf() as s:
+  rows=s.scalars(select(AdmissionCommitteeRow).where(AdmissionCommitteeRow.institution_id==i).order_by(AdmissionCommitteeRow.name)).all()
+  return tuple(AdmissionCommittee(x.id,x.institution_id,x.campaign_id,x.name,x.chair_account_id,x.quorum,x.active,x.created_at) for x in rows)
+SqlAdmissionReviewRepository.committees=_committees

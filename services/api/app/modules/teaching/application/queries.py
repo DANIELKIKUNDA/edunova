@@ -60,3 +60,24 @@ class TeachingQueries(TeachingPolicy):
   key=key_under(x.uri,self.file_prefix(i,x.offering_id))
   x.ensure_is_stored_file(key if self.storage is not None else None)
   return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)
+
+ def course_catalog(self,a,i):
+  member=self.member(a,i)
+  if not can_administer(member.role):raise PermissionError('teaching_admin_required')
+  return self.repo.list_courses(i)
+ def eligible_teachers(self,a,i,offering_id):
+  actor=self.member(a,i)
+  if not can_administer(actor.role):raise PermissionError('teaching_admin_required')
+  self.scope_offering(actor,i,offering_id)
+  rows=[]
+  for member in self.campus.active_members(i):
+   if not is_teacher(member.role):continue
+   if is_limited_to_own_units(actor.role) and member.unit_id not in self.campus.unit_subtree_ids(i,actor.unit_id):continue
+   label=self.people(i,member.account_id).get('display_name') if getattr(self,'people',None) else None
+   rows.append({'account_id':member.account_id,'display_name':label})
+  return rows
+ def syllabi(self,a,i,offering_id):
+  member=self.member(a,i)
+  if offering_id not in {o.id for o in self.my_offerings(a,i)}:raise PermissionError('teaching_offering_read_forbidden')
+  return [{'syllabus':s,'topics':self.repo.list_topics(s.id)}
+          for s in self.repo.list_syllabi(offering_id) if not is_student(member.role) or s.is_approved]

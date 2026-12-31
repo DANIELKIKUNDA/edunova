@@ -2,22 +2,26 @@
 from dataclasses import replace
 from uuid import uuid4
 
-from app.modules.student_finance.application.access import FINANCE_WRITE, student_of
+from app.modules.student_finance.application.access import CASH_WRITE, FINANCE_WRITE, require_right, student_of
+from app.modules.access_control.application.ports import AccessRights
 from app.modules.student_finance.application.ports import CampusAccess
 from app.modules.student_finance.domain.model import *
 from app.modules.student_finance.domain.policies import (
     allocate_oldest_first, allocate_payment, ensure_assessable, ensure_cash_can_be_taken,
     ensure_cash_session_open, ensure_credit_request, ensure_external_reference_replay,
     ensure_no_open_cash_session, ensure_payment_amount,
-    ensure_payment_plan_request, ensure_reference_unused, ensure_registration_matches_schedule,
-    ensure_sponsor_usable, ensure_within_balance, schedule_installments, totals_by_currency,
+    ensure_payment_plan_request, ensure_reference_unused, ensure_registration_matches_schedule, ensure_manual_payment_method, ensure_cash_refund_allowed,
+    ensure_sponsor_usable, ensure_within_balance, schedule_installments, totals_by_currency, payment_plan_currency,
 )
 from app.shared.application.ports.unit_of_work import transactional
 
 
 class StudentFinanceCommands:
- def __init__(self,repo,campus,structure:CampusAccess,student_repo,unit_of_work,now,audit=None):self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
- def _auth(self,a,i):return self.campus.membership(a,i,FINANCE_WRITE)
+ def __init__(self,repo,campus,structure:CampusAccess,student_repo,unit_of_work,now,rights:AccessRights,audit=None):self.rights=rights;self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
+ def _auth(self,a,i):
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,FINANCE_WRITE)
+ def _cash_auth(self,a,i):
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,CASH_WRITE)
  def _student(self,i,sid):return student_of(self.student_repo,i,sid)
  def _balance(self,student_id,currency):
   # Locked first: two concurrent credits cannot both spend the same balance.
@@ -60,14 +64,14 @@ class StudentFinanceCommands:
   return tuple(out)
  @transactional
  def payment(self,a,i,student_id,amount_minor,currency,method,external_reference=None,note=None,internal=False):
-  if not internal:self._auth(a,i)
+  if not internal:self._cash_auth(a,i);ensure_manual_payment_method(method,external_reference)
   self._student(i,student_id)
   ensure_payment_amount(amount_minor)
-  if method=='cash':ensure_cash_can_be_taken(self.repo.open_cash_session(i,a),currency)
   old=self.repo.receipt_by_external(i,external_reference) if external_reference else None
   if old:
    ensure_external_reference_replay(old,student_id,amount_minor,currency,method)
    return old
+  if method=='cash':ensure_cash_can_be_taken(self.repo.open_cash_session_for_update(i,a),currency)
   # SQL-backed finance posts the receipt, allocations and ledger atomically.
   # In-memory test repositories retain the legacy interface.
   if callable(getattr(type(self.repo),'post_payment_atomic',None)):
@@ -92,8 +96,10 @@ class StudentFinanceCommands:
  def refund(self,a,i,receipt_id,reason):
   self._auth(a,i);r=self.repo.receipt(receipt_id)
   if not r or r.institution_id!=i:raise ValueError('finance_receipt_not_found')
+  session=self.repo.open_cash_session_for_update(i,a)
   self.repo.lock_student_account(r.student_id);r=self.repo.receipt(receipt_id)
   r.ensure_refundable(reason)
+  ensure_cash_refund_allowed(r,a,session)
   # Refund is append-only: original payment remains; offset entries reopen allocated charges.
   payments=[e for e in self.repo.ledger(r.student_id) if e.reference==r.reference and e.kind==TxKind.PAYMENT]
   for e in payments:
@@ -101,13 +107,13 @@ class StudentFinanceCommands:
   self.repo.reverse_receipt(r.id);self._audit(a,'finance.refund.posted',r.id,{'reason':reason});return self.repo.receipt(r.id)
  @transactional
  def open_cash(self,a,i,currency='CDF',opening_float_minor=0):
-  self._auth(a,i)
+  self._cash_auth(a,i)
   CashSession.ensure_valid_opening(currency,opening_float_minor)
   ensure_no_open_cash_session(self.repo.open_cash_session(i,a))
   x=CashSession(uuid4().hex,i,a,currency,opening_float_minor,CashState.OPEN,self.now(),None,None,None,None,None);self.repo.add_cash_session(x);self._audit(a,'finance.cash.opened',x.id);return x
  @transactional
  def close_cash(self,a,i,counted_minor,note=None):
-  self._auth(a,i);x=self.repo.open_cash_session(i,a)
+  self._cash_auth(a,i);x=self.repo.open_cash_session_for_update(i,a)
   ensure_cash_session_open(x)
   x.ensure_valid_count(counted_minor)
   now=self.now();cash=sum(r.amount_minor for r in self.repo.cash_receipts(i,a,x.opened_at,now))
@@ -126,7 +132,9 @@ class StudentFinanceCommands:
  @transactional
  def create_payment_plan(self,a,i,student_id,registration_id,name,reason,lines):
   self._auth(a,i);self._student(i,student_id)
+  self.repo.lock_student_account(student_id)
   ensure_payment_plan_request(self.repo.plan_for_registration(registration_id),reason,lines)
   charges=[c for c in self.repo.charges(student_id) if c.registration_id==registration_id and not c.is_fully_paid]
+  currency=payment_plan_currency(charges)
   normalized=schedule_installments(lines,charges,lambda:uuid4().hex)
-  p=PaymentPlan(uuid4().hex,i,student_id,registration_id,name.strip(),a,reason.strip(),self.now());normalized=[replace(x,plan_id=p.id) for x in normalized];self.repo.add_plan(p,normalized);self._audit(a,'finance.payment_plan.created',p.id);return p,tuple(normalized)
+  p=PaymentPlan(uuid4().hex,i,student_id,registration_id,name.strip(),a,reason.strip(),self.now(),currency);normalized=[replace(x,plan_id=p.id) for x in normalized];self.repo.add_plan(p,normalized);self._audit(a,'finance.payment_plan.created',p.id);return p,tuple(normalized)

@@ -17,6 +17,10 @@ class SqlAdmissionsCatalogRepository:
  def _r(self,r):return AdmissionRequirement(r.id,r.campaign_id,r.code,r.label,r.description,r.required,r.document_required,r.ordinal)
  def campaign_any(self,cid):
   with self.sf() as s:r=s.get(AdmissionCampaignRow,cid);return self._c(r) if r else None
+ def lock_campaign(self,i,cid):
+  with self.sf() as s:
+   row=s.scalar(select(AdmissionCampaignRow).where(AdmissionCampaignRow.id==cid,AdmissionCampaignRow.institution_id==i).with_for_update())
+   return self._c(row) if row else None
  def campaign(self,i,cid):
   with self.sf() as s:r=s.get(AdmissionCampaignRow,cid);return self._c(r) if r and r.institution_id==i else None
  def slug_exists(self,i,slug):

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,25 +12,37 @@ import '../../../core/theme/tokens.dart';
 import '../../../shared/presentation/widgets/premium_surface.dart';
 import '../application/scientific_speech_normalizer.dart';
 import '../domain/audio.dart';
+import '../application/tts_narrator.dart';
 
 class AudioSummaryPage extends ConsumerStatefulWidget {
-  const AudioSummaryPage({super.key, required this.courseId});
+  const AudioSummaryPage({super.key, required this.courseId, this.summaryId});
   final String courseId;
+  final String? summaryId;
   @override ConsumerState<AudioSummaryPage> createState() => _AudioSummaryPageState();
 }
 
 class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
   bool _playing = false;
+  bool _busy = false;
+  int _generation = 0;
+  String? _audioError;
+  String? _activeText;
+  late final TtsNarrator _narrator;
   bool _showTranscript = false;
   int _offset = 0;
   int _lastPersistedOffset = 0;
   double _rate = 1.0;
   String? _restoredPlaybackId;
 
-  String _plain(String v) => v.replaceAll(RegExp(r'[#*_>`~-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  @override
+  void initState() {
+    super.initState();
+    _narrator = ref.read(ttsNarratorProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(studyPackSyncProvider(widget.courseId));
     final summariesAsync = ref.watch(courseSummariesProvider(widget.courseId));
     final summaries = summariesAsync.valueOrNull ?? const [];
     if (summariesAsync.isLoading) {
@@ -38,43 +52,52 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
       );
     }
     if (summariesAsync.hasError) {
+      _stopRevokedPlayback();
       return Scaffold(
         appBar: AppBar(title: const Text('Résumé audio')),
         body: const EduNovaPageBody(maxWidth: 760, child: EmptyStateCard(icon: Icons.error_outline_rounded, title: 'Audio indisponible', message: 'Le résumé n’a pas pu être chargé. Tes autres contenus restent disponibles.')),
       );
     }
     if (summaries.isEmpty) {
+      _stopRevokedPlayback();
       return Scaffold(
         appBar: AppBar(title: const Text('Résumé audio')),
         body: const EduNovaPageBody(maxWidth: 760, child: EmptyStateCard(icon: Icons.headphones_outlined, title: 'Aucun résumé audio', message: 'Ce cours n’a pas encore de résumé compatible avec la lecture audio.')),
       );
     }
 
-    final summary = summaries.first;
-    final raw = _plain(summary.bodyMarkdown);
-    final text = const ScientificSpeechNormalizer().normalize(raw);
+    final summary = widget.summaryId == null ? summaries.first : summaries.where((s) => s.id == widget.summaryId).firstOrNull;
+    if (summary == null) {
+      _stopRevokedPlayback();
+      return Scaffold(appBar: AppBar(title: const Text('Résumé audio')),
+        body: const EduNovaPageBody(maxWidth: 760, child: EmptyStateCard(icon: Icons.headphones_outlined,
+          title: 'Résumé indisponible', message: 'Ce résumé n’est plus disponible sur cet appareil. Retourne au cours.')));
+    }
+    final text = const ScientificSpeechNormalizer().normalize(summary.bodyMarkdown);
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final playbackId = 'summary:${summary.id}';
     final entitlement = ref.watch(entitlementProvider).valueOrNull;
     final premium = entitlement?.isPremiumOffline(DateTime.now()) ?? false;
     final spokenText = premium ? text : (text.length > 700 ? text.substring(0, 700) : text);
+    if (_activeText != null && _activeText != spokenText) _stopRevokedPlayback();
     if (_offset > spokenText.length) _offset = 0;
 
     final saved = ref.watch(audioPlaybackProvider(playbackId)).valueOrNull;
     final bookmarks = ref.watch(audioBookmarksProvider(playbackId)).valueOrNull ?? const [];
-    if (saved != null && _restoredPlaybackId != playbackId) {
+    if (saved != null && !_playing && !_busy && _restoredPlaybackId != playbackId) {
       _restoredPlaybackId = playbackId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || _playing || _busy) return;
         setState(() {
           _offset = saved.characterOffset.clamp(0, spokenText.length).toInt();
           _lastPersistedOffset = _offset;
-          _rate = saved.speechRate.clamp(.75, 2.0).toDouble();
+          _rate = const [.75, 1.0, 1.25, 1.5, 2.0].contains(saved.speechRate) ? saved.speechRate : 1.0;
         });
       });
     }
 
     final progress = spokenText.isEmpty ? 0.0 : (_offset / spokenText.length).clamp(0, 1).toDouble();
-    final totalSeconds = math.max(60, summary.estimatedMinutes * 60);
+    final totalSeconds = text.isEmpty ? 0 : (math.max(60, summary.estimatedMinutes * 60) * spokenText.length / text.length / _rate).round();
     final elapsedSeconds = (totalSeconds * progress).round();
     final remainingSeconds = math.max(0, totalSeconds - elapsedSeconds);
     final scheme = Theme.of(context).colorScheme;
@@ -95,13 +118,21 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _AudioHero(title: summary.title, premium: premium, playing: _playing, rate: _rate),
           const SizedBox(height: 14),
+          if (_audioError != null) ...[
+            PremiumPanel(child: Text(_audioError!, style: TextStyle(color: scheme.error))),
+            const SizedBox(height: 14),
+          ],
+          if (!android) ...[
+            const PremiumPanel(child: Text('La synthèse vocale dépend des voix de cet appareil ou navigateur. La lecture hors connexion n’est pas garantie ici.')),
+            const SizedBox(height: 14),
+          ],
           if (!premium) ...[
             PremiumPanel(
               emphasis: true,
               child: Row(children: [
                 Container(width: 48, height: 48, decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(16)), child: Icon(Icons.lock_outline_rounded, color: scheme.primary)),
                 const SizedBox(width: 14),
-                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Aperçu audio gratuit', style: TextStyle(fontWeight: FontWeight.w900)), SizedBox(height: 3), Text('Passe Premium pour écouter le résumé complet, hors connexion.')])),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Aperçu audio gratuit', style: TextStyle(fontWeight: FontWeight.w900)), SizedBox(height: 3), Text('Passe Premium pour écouter le résumé complet avec la voix de ton appareil.')])),
                 TextButton(onPressed: () => context.push('/premium'), child: const Text('Premium')),
               ]),
             ),
@@ -113,7 +144,7 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
                 label: 'Progression audio ${(progress * 100).round()} pour cent',
                 child: Slider(
                   value: progress,
-                  onChanged: spokenText.isEmpty ? null : (v) => setState(() => _offset = (spokenText.length * v).round().clamp(0, spokenText.length).toInt()),
+                  onChanged: spokenText.isEmpty || _playing || _busy ? null : (v) => setState(() => _offset = (spokenText.length * v).round().clamp(0, spokenText.length).toInt()),
                   onChangeEnd: (_) => _persist(playbackId, summary.id, summary.title),
                 ),
               ),
@@ -129,7 +160,7 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton.filledTonal(
                   tooltip: 'Reculer environ 10 secondes',
-                  onPressed: () => _seek(spokenText.length, -_skipChars()),
+                  onPressed: _busy || _playing ? null : () => _seek(spokenText.length, -_skipChars()),
                   icon: const Icon(Icons.replay_10_rounded),
                 ),
                 const SizedBox(width: 18),
@@ -141,7 +172,7 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
                     height: 72,
                     child: FilledButton(
                       style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
-                      onPressed: () => _togglePlayback(spokenText, playbackId, summary.id, summary.title, premium),
+                      onPressed: _busy || spokenText.isEmpty ? null : () => _togglePlayback(spokenText, playbackId, summary.id, summary.title, premium),
                       child: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 38),
                     ),
                   ),
@@ -149,14 +180,14 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
                 const SizedBox(width: 18),
                 IconButton.filledTonal(
                   tooltip: 'Avancer environ 10 secondes',
-                  onPressed: () => _seek(spokenText.length, _skipChars()),
+                  onPressed: _busy || _playing ? null : () => _seek(spokenText.length, _skipChars()),
                   icon: const Icon(Icons.forward_10_rounded),
                 ),
               ]),
               const SizedBox(height: 18),
               Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
                 StatusPill(icon: Icons.speed_rounded, label: '${_rateLabel(_rate)}×'),
-                const StatusPill(icon: Icons.cloud_off_rounded, label: 'Voix locale'),
+                StatusPill(icon: Icons.record_voice_over_outlined, label: android ? 'Voix française installée' : 'Voix appareil'),
                 StatusPill(icon: premium ? Icons.workspace_premium_rounded : Icons.visibility_outlined, label: premium ? 'Audio complet' : 'Aperçu'),
               ]),
               const SizedBox(height: 14),
@@ -171,7 +202,7 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
                     ButtonSegment(value: 2.0, label: Text('2×')),
                   ],
                   selected: {_rate},
-                  onSelectionChanged: (v) => _changeRate(v.first, spokenText, playbackId, summary.id, summary.title, premium),
+                  onSelectionChanged: _busy || _playing ? null : (v) => _changeRate(v.first, spokenText, playbackId, summary.id, summary.title, premium),
                 ),
               ),
             ]),
@@ -192,7 +223,7 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
                   return ActionChip(
                     avatar: const Icon(Icons.bookmark_rounded, size: 18),
                     label: Text('${b.label ?? 'Repère'} · $p %'),
-                    onPressed: () => setState(() => _offset = b.characterOffset.clamp(0, spokenText.length).toInt()),
+                    onPressed: _playing || _busy ? null : () => setState(() => _offset = b.characterOffset.clamp(0, spokenText.length).toInt()),
                   );
                 }).toList()),
             ]),
@@ -225,70 +256,82 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
   void _seek(int length, int delta) => setState(() => _offset = (_offset + delta).clamp(0, length).toInt());
 
   Future<void> _changeRate(double rate, String text, String playbackId, String? summaryId, String title, bool premium) async {
-    final wasPlaying = _playing;
-    final narrator = ref.read(ttsNarratorProvider);
-    if (wasPlaying) await narrator.stop();
-    setState(() { _rate = rate; _playing = false; });
+    if (_playing || _busy) return;
+    setState(() => _rate = rate);
     await _persist(playbackId, summaryId, title);
-    if (wasPlaying) await _startPlayback(text, playbackId, summaryId, title, premium);
   }
 
   Future<void> _togglePlayback(String text, String playbackId, String? summaryId, String title, bool premium) async {
-    final narrator = ref.read(ttsNarratorProvider);
-    if (_playing) {
-      await narrator.pause();
-      if (mounted) setState(() => _playing = false);
-      await _persist(playbackId, summaryId, title);
-      return;
+    if (_busy || text.isEmpty) return;
+    final generation = ++_generation;
+    final wasPlaying = _playing;
+    setState(() {
+      _busy = true;
+      _audioError = null;
+      _playing = !wasPlaying;
+      _activeText = wasPlaying ? null : text;
+      if (!wasPlaying && _offset >= text.length) _offset = 0;
+    });
+    try {
+      if (wasPlaying) {
+        await _narrator.pause();
+      } else {
+        await _narrator.speak(
+          text, startOffset: _offset, rate: _rate,
+          onProgress: (_, end) {
+            if (!mounted || generation != _generation || !_playing) return;
+            setState(() => _offset = end.clamp(0, text.length).toInt());
+            if ((_offset - _lastPersistedOffset).abs() >= 180) {
+              _lastPersistedOffset = _offset;
+              unawaited(_persist(playbackId, summaryId, title));
+            }
+          },
+          onComplete: () {
+            if (!mounted || generation != _generation || !_playing) return;
+            setState(() { _playing = false; _offset = text.length; });
+            unawaited(_persist(playbackId, summaryId, title, completed: premium));
+          },
+          onError: () {
+            if (mounted && generation == _generation) _speechError();
+          },
+        );
+      }
+      if (mounted && generation == _generation && (wasPlaying || _playing)) await _persist(playbackId, summaryId, title);
+    } catch (_) {
+      if (mounted && generation == _generation) _speechError();
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
-    await _startPlayback(text, playbackId, summaryId, title, premium);
   }
 
-  Future<void> _startPlayback(String text, String playbackId, String? summaryId, String title, bool premium) async {
-    final narrator = ref.read(ttsNarratorProvider);
-    await narrator.speak(
-      text,
-      startOffset: _offset,
-      rate: _rate,
-      onProgress: (_, end) {
-        if (!mounted) return;
-        setState(() => _offset = end.clamp(0, text.length).toInt());
-        if ((_offset - _lastPersistedOffset).abs() >= 180) {
-          _lastPersistedOffset = _offset;
-          _persist(playbackId, summaryId, title);
-        }
-      },
-      onComplete: () {
-        if (!mounted) return;
-        setState(() { _playing = false; _offset = text.length; });
-        ref.read(audioRepositoryProvider).savePlayback(AudioPlaybackState(
-          id: playbackId,
-          courseId: widget.courseId,
-          summaryId: summaryId,
-          title: title,
-          characterOffset: text.length,
-          speechRate: _rate,
-          completed: premium,
-          lastPlayedAt: DateTime.now(),
-        ));
-      },
-    );
-    if (mounted) setState(() => _playing = true);
-    await _persist(playbackId, summaryId, title);
+  void _stopRevokedPlayback() {
+    if (!_playing && !_busy) return;
+    ++_generation;
+    _activeText = null;
+    _playing = false;
+    _busy = false;
+    unawaited(_narrator.stop().catchError((Object _) {}));
   }
 
-  Future<void> _persist(String playbackId, String? summaryId, String title) => ref.read(audioRepositoryProvider).savePlayback(AudioPlaybackState(
-        id: playbackId,
-        courseId: widget.courseId,
-        summaryId: summaryId,
-        title: title,
-        characterOffset: _offset,
-        speechRate: _rate,
-        lastPlayedAt: DateTime.now(),
+  void _speechError() => setState(() {
+    _playing = false;
+    _audioError = 'Lecture impossible. Vérifie qu’une voix française est installée dans les paramètres de synthèse vocale. Le résumé écrit reste accessible.';
+  });
+
+  Future<void> _persist(String playbackId, String? summaryId, String title, {bool completed = false}) async {
+    try {
+      await ref.read(audioRepositoryProvider).savePlayback(AudioPlaybackState(
+        id: playbackId, courseId: widget.courseId, summaryId: summaryId, title: title,
+        characterOffset: _offset, speechRate: _rate, completed: completed, lastPlayedAt: DateTime.now(),
       ));
+    } catch (_) {
+      if (mounted) setState(() => _audioError = 'Impossible d’enregistrer la position de lecture.');
+    }
+  }
 
   Future<void> _addBookmark(String playbackId) async {
-    await ref.read(audioRepositoryProvider).addBookmark(AudioBookmark(
+    try {
+      await ref.read(audioRepositoryProvider).addBookmark(AudioBookmark(
       id: const Uuid().v4(),
       playbackId: playbackId,
       characterOffset: _offset,
@@ -296,7 +339,10 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
       createdAt: DateTime.now(),
     ));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Repère audio enregistré.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Repère audio enregistré.')));
+    } catch (_) {
+      if (mounted) setState(() => _audioError = 'Impossible d’enregistrer ce repère.');
+    }
   }
 
   String _formatDuration(int seconds) {
@@ -309,7 +355,8 @@ class _AudioSummaryPageState extends ConsumerState<AudioSummaryPage> {
 
   @override
   void dispose() {
-    ref.read(ttsNarratorProvider).stop();
+    ++_generation;
+    unawaited(_narrator.stop().catchError((Object _) {}));
     super.dispose();
   }
 }
@@ -342,7 +389,7 @@ class _AudioHero extends StatelessWidget {
           const SizedBox(height: 7),
           Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onPrimary, fontSize: 23, height: 1.12, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          Text('Voix locale · ${rate.toStringAsFixed(rate == 1 ? 0 : 2).replaceFirst(RegExp(r'0$'), '')}× · hors connexion', style: TextStyle(color: scheme.onPrimary.withValues(alpha: .88), fontWeight: FontWeight.w600)),
+          Text('Voix de l’appareil · ${rate.toStringAsFixed(rate == 1 ? 0 : 2).replaceFirst(RegExp(r'0$'), '')}×', style: TextStyle(color: scheme.onPrimary.withValues(alpha: .88), fontWeight: FontWeight.w600)),
         ])),
       ]),
     );

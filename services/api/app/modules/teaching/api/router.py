@@ -73,3 +73,17 @@ async def upload_resource_file(iid:str,oid:str,file:UploadFile=File(...),title:s
 def resource_file(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):
  name,content_type,payload=wrap(lambda:runtime.teaching_queries.resource_file(auth.account_id,iid,rid))
  return Response(content=payload,media_type=content_type,headers={'Content-Disposition':f"attachment; filename*=UTF-8''{quote(name)}",'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
+@router.get('/institutions/{iid}/courses')
+def catalog(iid:str,auth:AuthContext=Depends(current_auth)):
+ return [ser(c) for c in wrap(lambda:runtime.teaching_queries.course_catalog(auth.account_id,iid))]
+@router.get('/institutions/{iid}/offerings/{oid}/eligible-teachers')
+def eligible_teachers(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
+ return wrap(lambda:runtime.teaching_queries.eligible_teachers(auth.account_id,iid,oid))
+@router.get('/institutions/{iid}/offerings/{oid}/syllabi')
+def syllabi(iid:str,oid:str,auth:AuthContext=Depends(current_auth)):
+ rows=wrap(lambda:runtime.teaching_queries.syllabi(auth.account_id,iid,oid))
+ return [{'syllabus':ser(r['syllabus']),'topics':[ser(t) for t in r['topics']]} for r in rows]
+@router.post('/institutions/{iid}/sessions/{sid}/cancel')
+def cancel_session(iid:str,sid:str,q:PublishIn,auth:AuthContext=Depends(current_auth)):
+ return ser(wrap(lambda:runtime.teaching_commands.cancel_session(auth.account_id,iid,sid,q.expected_version)))

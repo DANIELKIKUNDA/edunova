@@ -5,15 +5,18 @@ from uuid import uuid4
 from app.modules.jury.domain.model import JurySession,JuryOutcome,JuryState,JuryDecision,JuryMember,JuryMemberRole,JuryVote,JuryVoteChoice,JuryMinutes
 from app.modules.jury.domain.policies import (
     deliberate, ensure_academic_registration, ensure_course_results, ensure_curriculum_governs_cohort,
-    ensure_evidence_current, ensure_quorum, ensure_student_in_scope, evidence_hash, registered_courses,
-    session_registrations)
+    ensure_evidence_current, ensure_quorum, ensure_student_in_scope, registered_courses,
+    session_registrations, eligible_jury_member, ensure_eligible_jury_member)
 from app.modules.jury.application.ports import CampusAccess
 from app.modules.jury.application.access import require_officer, require_session
+from app.modules.jury.application.transcripts import Transcripts
+from app.modules.jury.domain.lmd import LmdRules
 from app.shared.application.ports.unit_of_work import transactional
 
 
 class JuryCommands:
-    def __init__(self,repo,campus:CampusAccess,students,unit_of_work,now,audit=None,academic=None):
+    def __init__(self,repo,campus:CampusAccess,students,unit_of_work,now,audit=None,academic=None,results=None):
+        self.transcripts=Transcripts(students,academic,results)
         self.repo=repo;self.campus=campus;self.students=students;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit;self.academic=academic
     def _staff(self,actor,institution):require_officer(self.campus,institution,actor)
     def _get(self,institution,session_id):
@@ -23,7 +26,7 @@ class JuryCommands:
     def _audit(self,actor,action,target,metadata=None):
         if self.audit:self.audit.record(actor_id=actor,action=action,target_type='jury',target_id=target,metadata=metadata or {})
     @transactional
-    def create(self,actor,institution,cohort_id,academic_year_id,curriculum_id,name,min_credits,quorum=1):
+    def create(self,actor,institution,cohort_id,academic_year_id,curriculum_id,name,min_credits,quorum=1,rules=None):
         self._staff(actor,institution)
         cohort=self.campus.cohort(institution,cohort_id)
         if not cohort:raise ValueError('jury_cohort_not_found')
@@ -32,35 +35,68 @@ class JuryCommands:
             binding=self.academic.binding_for_cohort(institution,cohort_id)
             curriculum=self.academic.curriculum(institution,curriculum_id)
             ensure_curriculum_governs_cohort(binding,curriculum,curriculum_id,academic_year_id,cohort)
-        n=self.now();x=JurySession(uuid4().hex,institution,cohort_id,curriculum_id,academic_year_id,name.strip(),float(min_credits),JuryState.DRAFT,1,actor,n,n,int(quorum))
+        n=self.now();x=JurySession(uuid4().hex,institution,cohort_id,curriculum_id,academic_year_id,name.strip(),float(min_credits),JuryState.DRAFT,1,actor,n,n,int(quorum),LmdRules(**rules) if rules else None)
         self.repo.create(x);self._audit(actor,'jury.session.created',x.id);return x
     @transactional
     def evaluate(self,actor,institution,session_id,student_id,reason):
         self._staff(actor,institution);session=self._get(institution,session_id)
+        return self._evaluate(actor,institution,session,student_id,reason)
+    @transactional
+    def evaluate_all(self,actor,institution,session_id,reason):
+        """The whole cohort in one decision; students who cannot be judged are named, not hidden."""
+        self._staff(actor,institution);session=self._get(institution,session_id)
         session.ensure_open();JuryOutcome.ensure_reason(reason)
-        existing=self.repo.outcome(session_id,student_id)
-        if existing:return existing
+        done={o.id for o in self.repo.outcomes(session_id)};recorded=0;skipped=[]
+        for student in self.students.list_by_institution(institution):
+            if student.cohort_id!=session.cohort_id:continue
+            try:outcome=self._evaluate(actor,institution,session,student.id,reason)
+            except ValueError as e:skipped.append({'student_id':student.id,'reason':str(e)});continue
+            recorded+=outcome.id not in done
+        return {'recorded':recorded,'skipped':skipped}
+    @transactional
+    def adopt_all(self,actor,institution,session_id,rationale):
+        """One approval for every file this member has not voted on yet; earlier votes stand."""
+        self._staff(actor,institution);x=self._get(institution,session_id)
+        x.ensure_open();self._ensure_voter(actor,session_id);adopted=0
+        for outcome in self.repo.outcomes(session_id):
+            votes=self.repo.votes(session_id,outcome.student_id)
+            if any(v.account_id==actor for v in votes):continue
+            v=JuryVote.cast(uuid4().hex,session_id,outcome.student_id,actor,outcome=outcome,votes=lambda:votes,choice=JuryVoteChoice.APPROVE,rationale=rationale,now=self.now());self.repo.save_vote(v);adopted+=1
+        self._audit(actor,'jury.votes.adopted_together',session_id,{'files':adopted});return {'adopted':adopted}
+    def _ensure_voter(self,actor,session_id):
+        members={m.account_id:m for m in self.repo.members(session_id)}
+        if actor not in members or not members[actor].voting: raise PermissionError('jury_voting_member_required')
+    def _evaluate(self,actor,institution,session,student_id,reason):
+        session_id=session.id
+        session.ensure_open();JuryOutcome.ensure_reason(reason)
+        existing=self.repo.outcome(session_id,student_id);digest=self._evidence_hash(session,student_id)
+        if existing and existing.evidence_hash==digest:return existing
         student=self.students.get(student_id)
         ensure_student_in_scope(student,session,institution)
         registrations=session_registrations(session,self.students.registrations(student_id))
         ensure_academic_registration(registrations)
         courses=registered_courses(registrations,self.students.course_registrations(student_id))
         ensure_course_results(courses)
-        decision,earned=deliberate(courses,session.min_credits)
-        digest=self._evidence_hash(session,student_id)
-        x=JuryOutcome(uuid4().hex,session.id,student_id,decision,earned,session.min_credits,digest,actor,reason.strip(),self.now())
+        average=honour=None
+        if session.rules:
+            t=self.transcripts.of_student(session,student_id);decision,earned,average,honour=t.decision,t.earned,t.average,t.honour
+        else:decision,earned=deliberate(courses,session.min_credits)
+        x=JuryOutcome(uuid4().hex,session.id,student_id,decision,earned,session.min_credits,digest,actor,reason.strip(),self.now(),average,honour)
+        # New marks void the former decision and the votes cast on it.
+        if existing:self.repo.discard_outcome(session_id,student_id)
         self.repo.save_outcome(x);self._audit(actor,'jury.outcome.recorded',x.id,{'student_id':student_id,'decision':decision.value,'evidence_hash':digest});return x
     @transactional
     def add_member(self,actor,institution,session_id,account_id,role='member',voting=True):
         self._staff(actor,institution); x=self._get(institution,session_id)
         x.ensure_open()
-        m=JuryMember.appoint(uuid4().hex,session_id,account_id,role=role,voting=voting,member=self.campus.active_member(institution,account_id),existing=lambda:self.repo.members(session_id),now=self.now()); self.repo.add_member(m); self._audit(actor,'jury.member.added',m.id,{'session_id':session_id,'account_id':account_id,'role':role}); return m
+        member=self.campus.active_member(institution,account_id)
+        ensure_eligible_jury_member(member)
+        m=JuryMember.appoint(uuid4().hex,session_id,account_id,role=role,voting=voting,member=member,existing=lambda:self.repo.members(session_id),now=self.now()); self.repo.add_member(m); self._audit(actor,'jury.member.added',m.id,{'session_id':session_id,'account_id':account_id,'role':role}); return m
     @transactional
     def vote(self,actor,institution,session_id,student_id,choice,rationale):
         self._staff(actor,institution); x=self._get(institution,session_id)
         x.ensure_open()
-        members={m.account_id:m for m in self.repo.members(session_id)}
-        if actor not in members or not members[actor].voting: raise PermissionError('jury_voting_member_required')
+        self._ensure_voter(actor,session_id)
         v=JuryVote.cast(uuid4().hex,session_id,student_id,actor,outcome=self.repo.outcome(session_id,student_id),votes=lambda:self.repo.votes(session_id,student_id),choice=choice,rationale=rationale,now=self.now()); self.repo.save_vote(v); self._audit(actor,'jury.vote.cast',v.id,{'student_id':student_id,'choice':choice}); return v
     @transactional
     def generate_minutes(self,actor,institution,session_id):
@@ -75,7 +111,8 @@ class JuryCommands:
     def lock(self,actor,institution,session_id,expected_version):
         self._staff(actor,institution);x=self._get(institution,session_id)
         x.ensure_version(expected_version);x.ensure_lockable(self.repo.outcomes(x.id))
-        ensure_quorum(x,self.repo.members(x.id),lambda:self.repo.outcomes(x.id),lambda student_id:self.repo.votes(x.id,student_id))
+        active=[m for m in self.repo.members(x.id) if eligible_jury_member(self.campus.active_member(institution,m.account_id))]
+        ensure_quorum(x,active,lambda:self.repo.outcomes(x.id),lambda student_id:self.repo.votes(x.id,student_id))
         ensure_evidence_current(self.repo.outcomes(x.id),lambda student_id:self._evidence_hash(x,student_id))
         y=x.locked(self.now());self.repo.transition(y,x.row_version);self._audit(actor,'jury.session.locked',x.id);return y
     @transactional
@@ -84,7 +121,4 @@ class JuryCommands:
         JurySession.ensure_version(x,expected_version);JurySession.ensure_publishable(x,lambda:self.repo.minutes(x.id))
         ensure_evidence_current(self.repo.outcomes(x.id),lambda student_id:self._evidence_hash(x,student_id))
         y=x.published(self.now());self.repo.transition(y,x.row_version);self._audit(actor,'jury.session.published',x.id);return y
-    def _evidence_hash(self,session,student_id):
-        registrations=session_registrations(session,self.students.registrations(student_id))
-        courses=registered_courses(registrations,self.students.course_registrations(student_id))
-        return evidence_hash(session,courses)
+    def _evidence_hash(self,session,student_id):return self.transcripts.evidence(session,student_id)

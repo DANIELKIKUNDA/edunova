@@ -1,4 +1,5 @@
 """Jury rules spanning several objects (student records are passed in as read)."""
+from dataclasses import asdict
 from hashlib import sha256
 import json
 
@@ -54,11 +55,13 @@ def deliberate(courses, min_credits):
     return (JuryDecision.PASS if earned >= min_credits else JuryDecision.RETAKE), earned
 
 
-def evidence_hash(session, courses):
+def evidence_hash(session, courses, transcript=None):
     evidence = [{'id': c.id, 'course': c.curriculum_course_id, 'credits': c.credits, 'state': c.state.value}
                 for c in sorted(courses, key=lambda c: c.id)]
-    return sha256(json.dumps({'curriculum': session.curriculum_id, 'courses': evidence, 'rule': session.min_credits},
-                             sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    content = {'curriculum': session.curriculum_id, 'courses': evidence, 'rule': session.min_credits}
+    if transcript is not None:
+        content |= {'rules': asdict(session.rules), 'transcript': asdict(transcript)}
+    return sha256(json.dumps(content, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def ensure_quorum(session, members, outcomes, votes_for):
@@ -71,8 +74,9 @@ def _quorum_reached(session, members, outcomes, votes_for):
     voting = [m for m in members if m.voting]
     if len(voting) < session.quorum or not any(m.role == JuryMemberRole.PRESIDENT for m in voting):
         return False
+    eligible_ids = {m.account_id for m in voting}
     for outcome in outcomes():
-        votes = votes_for(outcome.student_id)
+        votes = [v for v in votes_for(outcome.student_id) if v.account_id in eligible_ids]
         voters = {v.account_id for v in votes if v.choice != JuryVoteChoice.ABSTAIN}
         approvals = sum(1 for v in votes if v.choice == JuryVoteChoice.APPROVE)
         rejections = sum(1 for v in votes if v.choice == JuryVoteChoice.REJECT)
@@ -94,3 +98,16 @@ JURY_OFFICER_ROLES = frozenset({'owner', 'rector', 'academic_admin'})
 
 def is_jury_officer(role) -> bool:
     return role in JURY_OFFICER_ROLES
+
+def eligible_jury_member(member) -> bool:
+    return bool(member and is_jury_officer(member.role))
+
+def ensure_eligible_jury_member(member):
+    if not eligible_jury_member(member):
+        raise ValueError('jury_member_not_eligible')
+
+def is_jury_student(role):
+    return role == 'student'
+
+def is_published_session(session):
+    return session.state.value == 'published'

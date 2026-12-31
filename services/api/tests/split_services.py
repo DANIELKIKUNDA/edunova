@@ -68,8 +68,25 @@ def jury_service(repo, campus, students, now, **kwargs):
     return _Both(commands, JuryQueries(repo, campus))
 
 
+class RoleRights:
+    """What each role allows before an institution changes anything."""
+
+    def __init__(self, campus):
+        self.campus = campus
+
+    def rights_of(self, institution_id, account_id):
+        from app.modules.access_control.application.contracts import default_rights
+        member = self.campus.active_member(institution_id, account_id)
+        return default_rights(str(member.role) if member else "")
+
+
+class NoHold:
+    def ensure_clear(self, *args):
+        pass
+
+
 def service_desk_service(repo, campus, students, now, **kwargs):
-    queries = ServiceDeskQueries(repo, campus, students)
+    queries = ServiceDeskQueries(repo, campus, students, RoleRights(campus))
     commands = ServiceDeskCommands(repo, queries, campus, students, NoTransaction(), now, **kwargs)
     return _Both(commands, queries)
 
@@ -107,8 +124,10 @@ def library_service(*args, **kwargs):
 
 
 def official_documents_service(*args, **kwargs):
-    queries = OfficialDocumentQueries(*args, **kwargs)
-    return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, **kwargs), queries)
+    kwargs.setdefault("campus", args[2] if len(args) > 2 else None)
+    campus = kwargs.pop("campus")
+    queries = OfficialDocumentQueries(*args, rights=RoleRights(campus), **kwargs)
+    return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, holds=NoHold(), **kwargs), queries)
 
 
 def student_success_service(*args, **kwargs):

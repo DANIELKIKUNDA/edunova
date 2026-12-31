@@ -41,7 +41,11 @@ class HomePage extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_greeting(now.hour), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant)),
+              Row(children: [
+                Icon(Icons.waving_hand_outlined, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Flexible(child: Text(_greeting(now.hour), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant))),
+              ]),
               const SizedBox(height: 2),
               Text('Prêt à avancer ?', style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 4),
@@ -126,7 +130,7 @@ class HomePage extends ConsumerWidget {
     );
   }
 
-  String _greeting(int hour) => hour < 12 ? 'Bonjour 👋' : hour < 18 ? 'Bon après-midi 👋' : 'Bonsoir 👋';
+  String _greeting(int hour) => hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir';
 
   String _dateLabel(DateTime d) {
     const weekdays = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];

@@ -48,6 +48,8 @@ from app.modules.applications.infrastructure import sqlalchemy_repo as applicati
 from app.modules.admissions_center.infrastructure import sqlalchemy_repo as admissions_center_sqlalchemy  # noqa: F401
 from app.modules.student_records.infrastructure import sqlalchemy_repo as student_records_sqlalchemy  # noqa: F401
 from app.modules.student_finance.infrastructure import sqlalchemy_repo as student_finance_sqlalchemy  # noqa: F401
+from app.modules.access_control.infrastructure import sqlalchemy_repo as access_control_sqlalchemy  # noqa: F401
+from app.modules.student_holds.infrastructure import sqlalchemy_repo as student_holds_sqlalchemy  # noqa: F401
 from app.shared.infrastructure import idempotency as request_idempotency  # noqa: F401
 from app.modules.payment_gateway.infrastructure import sqlalchemy_repo as payment_gateway_sqlalchemy  # noqa: F401
 from app.modules.pedagogical_intelligence import infrastructure as pedagogical_intelligence_sqlalchemy  # noqa: F401
@@ -165,6 +167,14 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0101_shared_papers_v0_57_13.sql",
         "0102_shared_paper_promotion_key_v0_57_14.sql",
         "0103_library_study_packs_v0_57_15.sql",
+        "0104_admission_submission_versions.sql",
+        "0105_campus_finance_roles.sql",
+        "0106_finance_single_open_drawer.sql",
+        "0107_finance_payment_plan_currency.sql",
+        "0108_jury_lmd_rules.sql",
+        "0109_campus_registrar_role.sql",
+        "0110_institution_access_and_holds.sql",
+        "0111_campus_section_unit.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

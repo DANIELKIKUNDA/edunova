@@ -9,7 +9,7 @@ class ApiLibraryGateway implements LibraryRemoteGateway {
   final ApiClient _api; final IdentityRepository _identity;
 
   Future<Map<String,String>> _optionalAuthHeaders() async{
-    var s=await _identity.currentSession(); if(s==null) return const {};
+    var s=await _identity.currentSession(); if(s==null) return <String,String>{};
     if(s.accessExpired)s=await _identity.refresh(); return {'Authorization':'Bearer ${s.accessToken}'};
   }
 

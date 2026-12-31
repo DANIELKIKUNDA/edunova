@@ -141,7 +141,14 @@ class ApiIdentityRepository implements IdentityRepository {
     final r = await _api.dio.get('/v1/identity/sessions', options: await _authOptions());
     return (r.data as List).map((e) {
       final m = Map<String, dynamic>.from(e);
-      return DeviceSession(id: m['id'], deviceName: m['device_name'], createdAt: DateTime.parse(m['created_at']).toUtc(), expiresAt: DateTime.parse(m['expires_at']).toUtc(), active: m['active']);
+      final expiration = m['expires_at'] as String?;
+      return DeviceSession(
+        id: m['id'] as String,
+        deviceName: m['device_name'] as String?,
+        createdAt: DateTime.parse(m['created_at'] as String).toUtc(),
+        expiresAt: expiration == null ? null : DateTime.parse(expiration).toUtc(),
+        active: m['active'] as bool,
+      );
     }).toList();
   }
 

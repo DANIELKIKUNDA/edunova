@@ -1,8 +1,8 @@
-from sqlalchemy import String,Integer,DateTime,Date,Boolean,UniqueConstraint,select,func
+from sqlalchemy import String,Integer,DateTime,Date,Boolean,UniqueConstraint,select,func,Index,text
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.student_finance.domain.model import *
-from app.modules.student_finance.domain.policies import allocate_payment_by_due_date, ensure_external_reference_replay
+from app.modules.student_finance.domain.policies import allocate_payment_by_due_date, ensure_external_reference_replay, reject_concurrent_cash_open
 class FeeScheduleRow(Base):
  __tablename__='student_fee_schedules';__table_args__=(UniqueConstraint('institution_id','program_unit_id','academic_year_id','name',name='uq_fee_schedule_scope'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);program_unit_id:Mapped[str]=mapped_column(String(64),index=True);academic_year_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(160));currency:Mapped[str]=mapped_column(String(8));state:Mapped[str]=mapped_column(String(20),index=True);row_version:Mapped[int]=mapped_column(Integer);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True));published_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True)
@@ -55,27 +55,40 @@ class SqlStudentFinanceRepository:
   with self.sf() as s:r=s.get(FinanceReceiptRow,rid);r.reversed=True;s.commit()
 class CashSessionRow(Base):
  __tablename__='student_finance_cash_sessions'
+ __table_args__=(Index('uq_finance_one_open_cash','institution_id','cashier_id',unique=True,sqlite_where=text("state='open'"),postgresql_where=text("state='open'")),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);cashier_id:Mapped[str]=mapped_column(String(64),index=True);currency:Mapped[str]=mapped_column(String(8));opening_float_minor:Mapped[int]=mapped_column(Integer);state:Mapped[str]=mapped_column(String(20),index=True);opened_at:Mapped[object]=mapped_column(DateTime(timezone=True));closed_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True);expected_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);counted_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);variance_minor:Mapped[int|None]=mapped_column(Integer,nullable=True);close_note:Mapped[str|None]=mapped_column(String(1000),nullable=True)
 class SponsorAgreementRow(Base):
  __tablename__='student_finance_sponsor_agreements';__table_args__=(UniqueConstraint('institution_id','reference',name='uq_sponsor_agreement_ref'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(200));reference:Mapped[str]=mapped_column(String(100));currency:Mapped[str]=mapped_column(String(8));ceiling_minor:Mapped[int]=mapped_column(Integer);used_minor:Mapped[int]=mapped_column(Integer);valid_from:Mapped[object]=mapped_column(Date);valid_until:Mapped[object]=mapped_column(Date);state:Mapped[str]=mapped_column(String(20),index=True);created_by:Mapped[str]=mapped_column(String(64));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 class PaymentPlanRow(Base):
  __tablename__='student_finance_payment_plans';__table_args__=(UniqueConstraint('registration_id',name='uq_registration_payment_plan'),)
- id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);student_id:Mapped[str]=mapped_column(String(64),index=True);registration_id:Mapped[str]=mapped_column(String(64),index=True);name:Mapped[str]=mapped_column(String(160));approved_by:Mapped[str]=mapped_column(String(64));reason:Mapped[str]=mapped_column(String(1000));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
+ id:Mapped[str]=mapped_column(String(64),primary_key=True);institution_id:Mapped[str]=mapped_column(String(64),index=True);student_id:Mapped[str]=mapped_column(String(64),index=True);registration_id:Mapped[str]=mapped_column(String(64),index=True);currency:Mapped[str|None]=mapped_column(String(8),nullable=True);name:Mapped[str]=mapped_column(String(160));approved_by:Mapped[str]=mapped_column(String(64));reason:Mapped[str]=mapped_column(String(1000));created_at:Mapped[object]=mapped_column(DateTime(timezone=True))
 class PaymentPlanLineRow(Base):
  __tablename__='student_finance_payment_plan_lines';__table_args__=(UniqueConstraint('plan_id','sequence_no',name='uq_payment_plan_line'),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True);plan_id:Mapped[str]=mapped_column(String(64),index=True);sequence_no:Mapped[int]=mapped_column(Integer);amount_minor:Mapped[int]=mapped_column(Integer);due_on:Mapped[object]=mapped_column(Date)
 
 def _cash(r): return CashSession(r.id,r.institution_id,r.cashier_id,r.currency,r.opening_float_minor,CashState(r.state),r.opened_at,r.closed_at,r.expected_minor,r.counted_minor,r.variance_minor,r.close_note)
 def _sponsor(r): return SponsorAgreement(r.id,r.institution_id,r.name,r.reference,r.currency,r.ceiling_minor,r.used_minor,r.valid_from,r.valid_until,SponsorState(r.state),r.created_by,r.created_at)
-def _plan(r): return PaymentPlan(r.id,r.institution_id,r.student_id,r.registration_id,r.name,r.approved_by,r.reason,r.created_at)
+def _plan(r): return PaymentPlan(r.id,r.institution_id,r.student_id,r.registration_id,r.name,r.approved_by,r.reason,r.created_at,r.currency)
 def _line(r): return PaymentPlanLine(r.id,r.plan_id,r.sequence_no,r.amount_minor,r.due_on)
 SqlStudentFinanceRepository.open_cash_session=lambda self,i,a: (lambda r:_cash(r) if r else None)(self._scalar(select(CashSessionRow).where(CashSessionRow.institution_id==i,CashSessionRow.cashier_id==a,CashSessionRow.state==CashState.OPEN.value)))
 def _scalar(self,q):
  with self.sf() as s:return s.scalar(q)
 SqlStudentFinanceRepository._scalar=_scalar
+def _open_cash_for_update(self,i,a):
+ with self.sf() as s:
+  row=s.scalar(select(CashSessionRow).where(CashSessionRow.institution_id==i,CashSessionRow.cashier_id==a,CashSessionRow.state==CashState.OPEN.value).with_for_update())
+  return _cash(row) if row else None
+SqlStudentFinanceRepository.open_cash_session_for_update=_open_cash_for_update
 def _add_cash(self,x):
- with self.sf() as s:s.add(CashSessionRow(**{**x.__dict__,'state':x.state.value}));s.commit()
+ from sqlalchemy.exc import IntegrityError
+ try:
+  with self.sf() as s:
+   s.add(CashSessionRow(**{**x.__dict__,'state':x.state.value}))
+   s.flush()
+   s.commit()
+ except IntegrityError:
+  reject_concurrent_cash_open()
 SqlStudentFinanceRepository.add_cash_session=_add_cash
 def _close_cash(self,x):
  with self.sf() as s:r=s.get(CashSessionRow,x.id);[setattr(r,k,(v.value if hasattr(v,'value') else v)) for k,v in x.__dict__.items()];s.commit()
@@ -180,3 +193,30 @@ def _lock_student_account(self, student_id):
 
 SqlStudentFinanceRepository.sponsor_for_update = _sponsor_for_update
 SqlStudentFinanceRepository.lock_student_account = _lock_student_account
+
+
+def _schedules(self,i):
+ with self.sf() as s:
+  return tuple(FeeSchedule(r.id,r.institution_id,r.program_unit_id,r.academic_year_id,r.name,r.currency,ScheduleState(r.state),r.row_version,r.created_by,r.created_at,r.published_at) for r in s.scalars(select(FeeScheduleRow).where(FeeScheduleRow.institution_id==i).order_by(FeeScheduleRow.name)).all())
+def _cash_sessions(self,i,actor=None):
+ with self.sf() as s:
+  q=select(CashSessionRow).where(CashSessionRow.institution_id==i)
+  if actor:q=q.where(CashSessionRow.cashier_id==actor)
+  return tuple(_cash(r) for r in s.scalars(q.order_by(CashSessionRow.opened_at.desc()).limit(100)).all())
+def _sponsors(self,i):
+ with self.sf() as s:return tuple(_sponsor(r) for r in s.scalars(select(SponsorAgreementRow).where(SponsorAgreementRow.institution_id==i).order_by(SponsorAgreementRow.name)).all())
+def _receipts(self,i,sid):
+ with self.sf() as s:return tuple(self._receipt(r) for r in s.scalars(select(FinanceReceiptRow).where(FinanceReceiptRow.institution_id==i,FinanceReceiptRow.student_id==sid).order_by(FinanceReceiptRow.issued_at.desc())).all())
+def _student_plans(self,i,sid):
+ with self.sf() as s:return tuple(_plan(r) for r in s.scalars(select(PaymentPlanRow).where(PaymentPlanRow.institution_id==i,PaymentPlanRow.student_id==sid).order_by(PaymentPlanRow.created_at.desc())).all())
+SqlStudentFinanceRepository.schedules=_schedules
+SqlStudentFinanceRepository.cash_sessions=_cash_sessions
+SqlStudentFinanceRepository.sponsors=_sponsors
+SqlStudentFinanceRepository.receipts=_receipts
+SqlStudentFinanceRepository.student_plans=_student_plans
+
+
+def _institution_charges(self,i):
+ with self.sf() as s:
+  return tuple(StudentCharge(r.id,r.institution_id,r.student_id,r.registration_id,r.fee_item_id,r.code,r.label,r.amount_minor,r.paid_minor,r.currency,r.due_on,ChargeState(r.state),r.created_at) for r in s.scalars(select(StudentChargeRow).where(StudentChargeRow.institution_id==i)).all())
+SqlStudentFinanceRepository.institution_charges=_institution_charges

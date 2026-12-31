@@ -41,7 +41,9 @@ def numbers_of(text):
 
 def cited_page(section, quote):
     """The page of the section that really contains the quote, or nothing."""
-    wanted = normalized_text(str(quote or ''))
+    if not isinstance(quote, str):
+        return None
+    wanted = normalized_text(quote)
     if len(wanted) < MIN_QUOTE_CHARS:
         return None
     return next((p['number'] for p in section if wanted in normalized_text(p['text'])), None)

@@ -54,9 +54,19 @@ class PedagogyHubPage extends ConsumerWidget {
         body: Column(children: [
           if (sync.isLoading) const LinearProgressIndicator(),
           if (sync.hasError)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_outlined),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Mise à jour impossible. Le contenu déjà téléchargé reste accessible.')),
+                TextButton(onPressed: () => ref.invalidate(studyPackSyncProvider(courseId)), child: const Text('Réessayer')),
+              ]),
+            )
+          else if (sync.valueOrNull == false)
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Text('Mise à jour impossible : voici ce qui est déjà sur ton téléphone.'),
+              child: Text('Aucun contenu pédagogique publié actuellement pour ce cours.'),
             ),
           Expanded(child: TabBarView(children: [
           _SummaryView(value: summaries, courseId: courseId),
@@ -93,7 +103,7 @@ class _SummaryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => value.when(
     loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Résumé indisponible', body: e.toString()),
+    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Résumé indisponible', body: 'Ce contenu n’a pas pu être chargé. Réessaie depuis le cours.'),
     data: (items) {
       if (items.isEmpty) {
         return const _StateCard(
@@ -123,10 +133,15 @@ class _SummaryView extends StatelessWidget {
                 Text(item.bodyMarkdown),
                 const SizedBox(height: 16),
                 Row(children: [
-                  const Icon(Icons.verified_rounded, size: 18),
+                  const Icon(Icons.info_outline_rounded, size: 18),
                   const SizedBox(width: 6),
-                  Expanded(child: Text('${item.sources.length} source(s) liée(s)', style: Theme.of(context).textTheme.labelLarge)),
-                  IconButton.filledTonal(onPressed: () => context.push('/audio/$courseId'), tooltip: 'Écouter', icon: const Icon(Icons.headphones_rounded)),
+                  // Older downloaded packs may contain fabricated page-one
+                  // placeholders. Do not claim verified links for summaries.
+                  Expanded(child: Text(item.kind == SummaryKind.complement
+                      ? 'Apport complémentaire, hors du document source.'
+                      : 'Résumé publié. Consulte le cours original pour vérifier les passages.',
+                    style: Theme.of(context).textTheme.labelLarge)),
+                  IconButton.filledTonal(onPressed: () => context.push('/audio/$courseId?summaryId=${Uri.encodeQueryComponent(item.id)}'), tooltip: 'Écouter', icon: const Icon(Icons.headphones_rounded)),
                 ]),
               ]),
             ),
@@ -156,7 +171,7 @@ class _CountView<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => value.when(
     loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Chargement impossible', body: e.toString()),
+    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Chargement impossible', body: 'Ce contenu n’a pas pu être chargé. Réessaie depuis le cours.'),
     data: (items) => ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -193,7 +208,7 @@ class _WrittenView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => value.when(
     loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Questions indisponibles', body: e.toString()),
+    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Questions indisponibles', body: 'Ce contenu n’a pas pu être chargé. Réessaie depuis le cours.'),
     data: (items) {
       if (items.isEmpty) {
         return const _StateCard(icon: Icons.edit_note_rounded, title: 'Pas encore de questions écrites', body: 'Elles arriveront comme aux interrogations et aux examens.');
@@ -221,7 +236,7 @@ class _ErrorsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => value.when(
     loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Erreurs indisponibles', body: e.toString()),
+    error: (e, _) => _StateCard(icon: Icons.error_outline_rounded, title: 'Erreurs indisponibles', body: 'Ce contenu n’a pas pu être chargé. Réessaie depuis le cours.'),
     data: (items) {
       if (items.isEmpty) {
         return const _StateCard(icon: Icons.check_circle_rounded, title: 'Aucune erreur ouverte', body: 'Les erreurs retravaillées deux fois avec succès quittent automatiquement cette liste.');

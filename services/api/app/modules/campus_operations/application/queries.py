@@ -5,7 +5,7 @@ from dataclasses import replace
 from app.modules.engagement.application.contracts import NotificationIntent, EngagementCategory, DeliveryChannel
 from app.modules.campus_operations.application.ports import CampusAccess
 from app.modules.campus_operations.domain.model import *
-from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,institution_audience_includes,is_student,teaches_course
+from app.modules.campus_operations.domain.policies import CAMPUS_NOTICE_LIFETIME,CAMPUS_NOTICE_PRIORITY,can_administer,can_read_absence_requests,institution_audience_includes,is_student,is_teacher,teaches_course
 
 
 class CampusOperationsQueries:
@@ -27,6 +27,7 @@ class CampusOperationsQueries:
   return m
  def staff(self,a,i,offering):
   m=self.member(a,i)
+  if not self.teaching.offering(i,offering):raise ValueError('teaching_offering_not_found')
   if can_administer(m.role):return m
   ta=self.teaching.assignment(offering,a)
   if not teaches_course(m.role,ta):raise PermissionError('attendance_teacher_required')
@@ -38,7 +39,8 @@ class CampusOperationsQueries:
   return x
  def qr_token(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id)
-  x.ensure_open()
+  AttendanceSession.ensure_teaching_session_available(self.teaching.session(i,x.teaching_session_id))
+  x.ensure_code_window(self.now())
   p=self.policy(i);slot=int(self.now().timestamp())//p.qr_ttl_seconds;payload={'v':1,'i':i,'s':sid,'e':x.qr_epoch,'t':slot};raw=json.dumps(payload,separators=(',',':'),sort_keys=True).encode();sig=hmac.new(self.secret,raw,hashlib.sha256).digest();return base64.urlsafe_b64encode(raw+sig).decode().rstrip('=')
  def verify(self,token,i,sid):
   try:
@@ -48,6 +50,7 @@ class CampusOperationsQueries:
    if p['i']!=i or p['s']!=sid or p['t'] not in {slot,slot-1}:raise ValueError
    x=self.repo.attendance_session(i,sid)
    if not x or not x.accepts_qr(p['e'],self.now):raise ValueError
+   AttendanceSession.ensure_teaching_session_available(self.teaching.session(i,x.teaching_session_id))
    return x,pol
   except Exception:raise ValueError('attendance_qr_invalid_or_expired')
  def proximity_token(self,a,i,sid):
@@ -67,10 +70,46 @@ class CampusOperationsQueries:
   except Exception:return False
  def roster(self,a,i,sid):
   x=self.session(i,sid);self.staff(a,i,x.offering_id);return self.repo.records(sid)
+ def attendance_board(self,a,i,teaching_session_id):
+  member=self.member(a,i)
+  lesson=self.teaching.session(i,teaching_session_id)
+  if not lesson:raise ValueError('teaching_session_not_found')
+  offering=self.teaching.offering(i,lesson.offering_id)
+  if not offering:raise ValueError('teaching_offering_not_found')
+  session=self.repo.attendance_for_teaching_session(i,teaching_session_id)
+  if is_student(member.role):
+   if not offering.is_published or offering.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('attendance_enrollment_required')
+   return {'session':session,'roster':[],'record':self.repo.record(session.id,a) if session else None,'absences':[r for r in self.absence_requests(a,i) if session and r.attendance_session_id==session.id]}
+  self.staff(a,i,offering.id)
+  roster=[]
+  for student in self.campus.cohort_student_ids(offering.cohort_id):
+   recorded=self.repo.record(session.id,student) if session else None
+   if not recorded and self.delivery:
+    try:self.delivery.assert_student_eligible(student,i,offering.id)
+    except (ValueError,PermissionError):continue
+   person=self.people(i,student) if getattr(self,'people',None) else {}
+   roster.append({'account_id':student,'display_name':person.get('display_name'),'matricule':person.get('matricule'),'record':recorded})
+  return {'session':session,'roster':roster,'record':None,'absences':[r for r in self.absence_requests(a,i) if session and r.attendance_session_id==session.id]}
  def absence_requests(self,a,i):
-  m=self.member(a,i);xs=self.repo.absences(i)
-  return tuple(x for x in xs if not is_student(m.role) or x.student_account_id==a)
+  m=self.member(a,i)
+  if not can_read_absence_requests(m.role):raise PermissionError('absence_read_forbidden')
+  xs=self.repo.absences(i)
+  if can_administer(m.role):return xs
+  if is_student(m.role):return tuple(x for x in xs if x.student_account_id==a)
+  result=[]
+  for x in xs:
+   session=self.repo.attendance_session(i,x.attendance_session_id)
+   if session and self.teaching.offering(i,session.offering_id) and teaches_course(m.role,self.teaching.assignment(session.offering_id,a)):
+    result.append(x)
+  return tuple(result)
  def calendar(self,a,i):
   m=self.member(a,i);xs=self.repo.events(i)
   if not is_student(m.role):return xs
-  cohorts=self.campus.enrolled_cohort_ids(i,a);return tuple(x for x in xs if x.cohort_id is None or x.cohort_id in cohorts)
+  cohorts=self.campus.enrolled_cohort_ids(i,a)
+  result=[]
+  for x in xs:
+   offering=self.teaching.offering(i,x.offering_id) if x.offering_id else None
+   if x.offering_id and (not offering or offering.cohort_id not in cohorts):continue
+   if x.cohort_id is not None and x.cohort_id not in cohorts:continue
+   result.append(x)
+  return tuple(result)

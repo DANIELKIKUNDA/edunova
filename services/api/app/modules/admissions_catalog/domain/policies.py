@@ -75,3 +75,12 @@ CAMPAIGN_MANAGER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'
 
 def can_manage_campaigns(role) -> bool:
     return role in CAMPAIGN_MANAGER_ROLES
+
+
+def ensure_campaign_scope(role, program_unit_id, allowed_units):
+    if role == 'faculty_admin' and program_unit_id not in allowed_units:
+        raise PermissionError('campus_scope_forbidden')
+
+
+def is_faculty_scoped(role):
+    return role == 'faculty_admin'

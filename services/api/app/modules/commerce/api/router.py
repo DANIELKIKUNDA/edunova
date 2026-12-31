@@ -156,7 +156,7 @@ def combined_access(institution_id: str | None = None, auth: AuthContext = Depen
         active_member = bool(member and holds_campus_seat(member.role))
         active_institution = runtime.campus_access.is_institution_active(institution_id)
         if active_member and active_institution:
-            license = runtime.commercial_queries.repo.current_license(institution_id)
+            license = runtime.commercial_queries.license_for_access(institution_id, now=now)
             if license and license.permits(now, runtime.campus_access.active_student_count(institution_id)):
                 # The current Campus schema uses an implicit seat model: one seat
                 # per active student, bounded by the licensed total.

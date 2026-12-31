@@ -8,6 +8,7 @@ from ..domain.authoring import (
     grounded_question, grounded_statement, prepared_material, split_sections, supported_exercises,
 )
 from ..domain.generation import generate_baseline_assets
+from ..domain.ai_policy import (DEFAULT_MAX_CALLS, ensure_call_budget, ensure_generation_plan, require_valid_object, ACADEMIC_MEDICINE_PROMPT, ensure_academic_medical_text_screened)
 
 # These families are built from the source itself; a model adds nothing to them.
 SOURCE_ONLY_KINDS = frozenset({'outline', 'rag_chunk'})
@@ -47,12 +48,12 @@ def _json_object(text):
     """The outermost object of a reply, or an empty one when the reply is not usable."""
     start, end = text.find('{'), text.rfind('}')
     if start < 0 or end < start:
-        return {}
+        return require_valid_object(None)
     try:
         value = json.loads(text[start:end + 1])
     except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
+        return require_valid_object(None)
+    return require_valid_object(value)
 
 
 def _items(value):
@@ -91,16 +92,36 @@ def prepared_assets(pages, material):
 
 
 class AuthoredStudyMaterial:
-    def __init__(self, writer):
+    def __init__(self, writer, *, before_call=lambda: None, academic_medicine=False):
         self.writer = writer
+        self.before_call = before_call
+        self.academic_medicine = academic_medicine
         self.input_tokens = 0
         self.output_tokens = 0
+        self.calls = 0
+        self.cache_hits = 0
+        self.max_calls = getattr(writer, 'max_calls', DEFAULT_MAX_CALLS)
+        self._memo = {}  # attempt-local only: never share private course text across runs
 
     def _ask(self, system_prompt, user_prompt):
+        if self.academic_medicine:
+            system_prompt += ACADEMIC_MEDICINE_PROMPT
+            ensure_academic_medical_text_screened([{'text':user_prompt}])
+        key = (system_prompt, user_prompt)
+        if key in self._memo:
+            self.cache_hits += 1
+            return self._memo[key]
+        ensure_call_budget(self.calls + 1, self.max_calls)
+        self.before_call()
+        self.calls += 1
         reply = self.writer.write(system_prompt=system_prompt, user_prompt=user_prompt)
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
-        return _json_object(reply.text)
+        if self.academic_medicine:
+            ensure_academic_medical_text_screened([{'text':reply.text}])
+        parsed = _json_object(reply.text)
+        self._memo[key] = parsed
+        return parsed
 
     def _section(self, section, requested):
         excerpt = '\n'.join(f"[page {p['number']}] {p['text']}" for p in section)
@@ -135,7 +156,9 @@ class AuthoredStudyMaterial:
         if not requested & AUTHORED_KINDS:
             return
         points, cards, questions, exercises = [], [], [], []
-        for section in split_sections(pages):
+        sections = split_sections(pages)
+        ensure_generation_plan(len(sections), requested, self.max_calls)
+        for section in sections:
             found = self._section(section, requested)
             points += found[0]
             cards += found[1]

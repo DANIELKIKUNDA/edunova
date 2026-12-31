@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.modules.campus.application.contracts import ActiveMember
+from app.modules.campus.application.contracts import ActiveMember, CohortRef
 
 
 class CampusAccess(Protocol):
@@ -11,3 +11,4 @@ class CampusAccess(Protocol):
     def active_members(self, institution_id: str) -> tuple[ActiveMember, ...]: ...
     def cohort_student_ids(self, cohort_id: str) -> tuple[str, ...]: ...
     def enrolled_cohort_ids(self, institution_id: str, student_id: str) -> frozenset[str]: ...
+    def cohort(self, institution_id: str, cohort_id: str) -> CohortRef | None: ...

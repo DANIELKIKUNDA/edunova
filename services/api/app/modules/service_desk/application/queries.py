@@ -3,13 +3,14 @@ from dataclasses import replace
 from app.modules.service_desk.domain.model import *
 from app.modules.service_desk.domain.policies import ensure_valid_queue_page
 from app.modules.service_desk.application.ports import CampusAccess
+from app.modules.access_control.application.ports import AccessRights
 from app.modules.service_desk.application.access import require_staff
 
 
 class ServiceDeskQueries:
- def __init__(self,repo,campus:CampusAccess,students):
-  self.repo=repo;self.campus=campus;self.students=students
- def _staff(self,a,i):require_staff(self.campus,i,a)
+ def __init__(self,repo,campus:CampusAccess,students,rights:AccessRights):
+  self.rights=rights;self.repo=repo;self.campus=campus;self.students=students
+ def _staff(self,a,i):require_staff(self.rights,i,a)
  def get(self,a,i,rid):
   x=self.repo.get(i,rid)
   if not x:raise ValueError('service_request_not_found')

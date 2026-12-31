@@ -46,3 +46,21 @@ def institution_audience_includes(audience, role) -> bool:
 def teaches_course(role, assignment) -> bool:
     """A withdrawn teaching assignment grants nothing."""
     return bool(is_teacher(role) and assignment and assignment.active)
+
+def can_read_absence_requests(role):
+    return can_administer(role) or is_teacher(role) or is_student(role)
+
+
+def ensure_calendar_scope(role, offering_id, cohort_id, offering, cohort_exists):
+    """A teacher may post only to their own course, never institution-wide."""
+    if is_teacher(role) and not offering_id:
+        raise PermissionError('calendar_teacher_offering_required')
+    if offering_id:
+        if not offering:
+            raise ValueError('calendar_offering_not_found')
+        if cohort_id and cohort_id != offering.cohort_id:
+            raise ValueError('calendar_offering_cohort_mismatch')
+        return offering.cohort_id
+    if cohort_id and not cohort_exists():
+        raise ValueError('calendar_cohort_not_found')
+    return cohort_id

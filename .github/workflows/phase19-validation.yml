@@ -35,7 +35,9 @@ jobs:
         run: flutter test --no-pub
       - name: Web compilation
         working-directory: apps/mobile
-        run: flutter build web --release --no-pub
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn
+          python3 tool/finalize_offline_shell.py
   backend-phase19:
     runs-on: ubuntu-latest
     timeout-minutes: 45

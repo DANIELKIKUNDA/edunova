@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/tokens.dart';
+import '../../features/profile/presentation/account_menu.dart';
+import 'widgets/brand.dart';
 
 class EduNovaShell extends StatelessWidget {
   const EduNovaShell({super.key, required this.navigationShell});
@@ -16,6 +18,9 @@ class EduNovaShell extends StatelessWidget {
     (Icons.calendar_month_outlined, Icons.calendar_month_rounded, 'Calendrier'),
     (Icons.person_outline_rounded, Icons.person_rounded, 'Moi'),
   ];
+
+  /// On a computer the account sits at the foot of the sidebar instead.
+  static final _account = _items.length - 1;
 
   void _select(int index) {
     HapticFeedback.selectionClick();
@@ -54,10 +59,11 @@ class EduNovaShell extends StatelessWidget {
         body: Row(children: [
           SafeArea(
             right: false,
-            child: NavigationRail(
+            child: Column(children: [
+              Expanded(child: NavigationRail(
               extended: extended,
               minExtendedWidth: 220,
-              selectedIndex: navigationShell.currentIndex,
+              selectedIndex: navigationShell.currentIndex == _account ? null : navigationShell.currentIndex,
               onDestinationSelected: _select,
               labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
               leading: Padding(
@@ -83,13 +89,27 @@ class EduNovaShell extends StatelessWidget {
                 ),
               ),
               destinations: _items
+                  .take(_account)
                   .map((item) => NavigationRailDestination(
                         icon: Icon(item.$1),
                         selectedIcon: Icon(item.$2),
                         label: Text(item.$3),
                       ))
                   .toList(),
-            ),
+              )),
+              AccountMenuButton(
+                extended: extended,
+                selected: navigationShell.currentIndex == _account,
+                onProfile: () => _select(_account),
+              ),
+              if (extended)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(0, 6, 0, 14),
+                  child: SizedBox(width: 196, child: FittedBox(fit: BoxFit.scaleDown, child: BrandSignature())),
+                )
+              else
+                const SizedBox(height: 14),
+            ]),
           ),
           VerticalDivider(width: 1, color: scheme.outlineVariant.withValues(alpha: .45)),
           Expanded(child: SafeArea(left: false, child: navigationShell)),

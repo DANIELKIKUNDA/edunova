@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../features/commerce/domain/combined_access.dart';
 import '../../features/campus_services/infrastructure/campus_services_gateway.dart';
 import '../../features/campus_intelligence/infrastructure/campus_intelligence_gateway.dart';
@@ -43,6 +45,7 @@ import '../../features/assistant/domain/assistant.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/api_client.dart';
+import '../security/local_account_access.dart';
 import '../../features/identity/application/identity_repository.dart';
 import '../../features/identity/application/session_store.dart';
 import '../../features/identity/domain/auth_session.dart';
@@ -149,31 +152,57 @@ final pedagogyRepositoryProvider = Provider<PedagogyRepository>((ref) {
   return DriftPedagogyRepository(ref.watch(appDatabaseProvider));
 });
 
+/// Transport is only a retry hint; authenticated responses decide access.
+final networkAvailableProvider = StreamProvider.autoDispose<bool>((ref) async* {
+  final connectivity = Connectivity();
+  bool available(List<ConnectivityResult> values) =>
+      values.isNotEmpty && !values.contains(ConnectivityResult.none);
+  yield available(await connectivity.checkConnectivity());
+  yield* connectivity.onConnectivityChanged.map(available).distinct();
+});
 final studyPackGatewayProvider = Provider<StudyPackGateway>((ref) => ApiStudyPackGateway(api: ref.watch(apiClientProvider), identity: ref.watch(identityRepositoryProvider)));
 /// Refreshes a course's material when it is opened; offline, what is stored stays.
-final studyPackSyncProvider = FutureProvider.autoDispose.family<void, String>((ref, courseId) async {
-  final pack = await ref.watch(studyPackGatewayProvider).fetch(courseId);
-  if (pack != null) await ref.watch(pedagogyRepositoryProvider).replaceStudyPack(courseId, pack);
+final studyPackSyncProvider = FutureProvider.autoDispose.family<bool, String>((ref, courseId) async {
+  ref.listen(networkAvailableProvider, (previous, next) {
+    if (previous?.valueOrNull == false && next.valueOrNull == true) ref.invalidateSelf();
+  });
+  final keep = ref.keepAlive();
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  final gateway = ref.watch(studyPackGatewayProvider);
+  final repository = ref.watch(pedagogyRepositoryProvider);
+  final access = LocalAccountAccess();
+  final revision = access.captureRevision();
+  try {
+    await access.assertUnchanged(revision, owned: true);
+    final pack = await gateway.fetch(courseId);
+    await access.assertUnchanged(revision, owned: true);
+    if (pack == null || disposed) return false;
+    await repository.replaceStudyPack(courseId, pack);
+    return pack.summaries.isNotEmpty || pack.flashcards.isNotEmpty || pack.questions.isNotEmpty;
+  } finally {
+    keep.close();
+  }
 });
-final writtenQuestionsProvider = StreamProvider.family<List<StudyQuizQuestion>, String>((ref, courseId) {
+final writtenQuestionsProvider = StreamProvider.autoDispose.family<List<StudyQuizQuestion>, String>((ref, courseId) {
   return ref.watch(pedagogyRepositoryProvider).watchWrittenQuestions(courseId);
 });
 final flashcardSchedulerProvider = Provider<LocalFlashcardScheduler>((ref) => LocalFlashcardScheduler());
 final localQuizEvaluatorProvider = Provider<LocalQuizEvaluator>((ref) => const LocalQuizEvaluator());
 
-final dueFlashcardsProvider = StreamProvider.family<List<StudyFlashcard>, String>((ref, courseId) {
+final dueFlashcardsProvider = StreamProvider.autoDispose.family<List<StudyFlashcard>, String>((ref, courseId) {
   return ref.watch(pedagogyRepositoryProvider).watchDueFlashcards(courseId);
 });
 
-final courseSummariesProvider = StreamProvider.family<List<StudySummary>, String>((ref, courseId) {
+final courseSummariesProvider = StreamProvider.autoDispose.family<List<StudySummary>, String>((ref, courseId) {
   return ref.watch(pedagogyRepositoryProvider).watchSummaries(courseId);
 });
 
-final courseQuestionsProvider = StreamProvider.family<List<StudyQuizQuestion>, String>((ref, courseId) {
+final courseQuestionsProvider = StreamProvider.autoDispose.family<List<StudyQuizQuestion>, String>((ref, courseId) {
   return ref.watch(pedagogyRepositoryProvider).watchQuestions(courseId);
 });
 
-final courseErrorsProvider = StreamProvider.family<List<LearningError>, String>((ref, courseId) {
+final courseErrorsProvider = StreamProvider.autoDispose.family<List<LearningError>, String>((ref, courseId) {
   return ref.watch(pedagogyRepositoryProvider).watchOpenErrors(courseId);
 });
 
@@ -269,7 +298,7 @@ final sharedPaperGatewayProvider = Provider<SharedPaperGateway>((ref) => ApiShar
 final activeAcademicProfileProvider = FutureProvider.autoDispose((ref) => ref.watch(academicProfileRepositoryProvider).getActive());
 final libraryCoursesProvider = StreamProvider<List<LibraryCourseView>>((ref) => ref.watch(libraryLocalRepositoryProvider).watchCourses());
 final refreshLibraryCatalogProvider = Provider<RefreshLibraryCatalog>((ref) => RefreshLibraryCatalog(ref.watch(libraryLocalRepositoryProvider), ref.watch(libraryRemoteGatewayProvider)));
-final libraryResourcesProvider = StreamProvider.family<List<LibraryResourceView>, String>((ref, versionId) => ref.watch(libraryLocalRepositoryProvider).watchResources(versionId));
+final libraryResourcesProvider = StreamProvider.autoDispose.family<List<LibraryResourceView>, String>((ref, versionId) => ref.watch(libraryLocalRepositoryProvider).watchResources(versionId));
 
 
 final deliveryRemoteGatewayProvider = Provider<DeliveryRemoteGateway>((ref) => ApiDeliveryGateway(
@@ -281,7 +310,7 @@ final downloadResourceProvider = Provider<DownloadResource>((ref) => DownloadRes
   remote: ref.watch(deliveryRemoteGatewayProvider), local: ref.watch(offlineDeliveryRepositoryProvider),
   store: ref.watch(offlineResourceStoreProvider), identity: ref.watch(identityRepositoryProvider),
 ));
-final offlineResourceStateProvider = StreamProvider.family<OfflineResourceState?, String>((ref,id)=>ref.watch(offlineDeliveryRepositoryProvider).watchState(id));
+final offlineResourceStateProvider = StreamProvider.autoDispose.family<OfflineResourceState?, String>((ref,id)=>ref.watch(offlineDeliveryRepositoryProvider).watchState(id));
 final contentCachePolicyProvider = FutureProvider<ContentCachePolicy>((ref)=>ref.watch(offlineDeliveryRepositoryProvider).loadPolicy());
 
 final offlineResourcesProvider = StreamProvider<List<OfflineResourceState>>((ref)=>ref.watch(offlineDeliveryRepositoryProvider).watchAll());
@@ -302,10 +331,10 @@ final localNotificationSchedulerProvider = Provider((ref)=>createLocalNotificati
 final rescheduleLocalNotificationsProvider = Provider((ref)=>RescheduleLocalNotifications(ref.watch(engagementRepositoryProvider),ref.watch(localNotificationSchedulerProvider)));
 final localStreakProvider = FutureProvider<StreakView>((ref)=>ref.watch(engagementRepositoryProvider).computeLocalStreak(DateTime.now()));
 final audioRepositoryProvider = Provider<AudioRepository>((ref)=>DriftAudioRepository(ref.watch(appDatabaseProvider)));
-final ttsNarratorProvider = Provider<TtsNarrator>((ref){final narrator=DeviceTtsNarrator(); ref.onDispose(narrator.stop); return narrator;});
+final ttsNarratorProvider = Provider<TtsNarrator>((ref){final narrator=DeviceTtsNarrator(); ref.onDispose(() { unawaited(narrator.stop().catchError((Object _) {})); }); return narrator;});
 
-final audioPlaybackProvider = StreamProvider.family<AudioPlaybackState?, String>((ref,id)=>ref.watch(audioRepositoryProvider).watchPlayback(id));
-final audioBookmarksProvider = StreamProvider.family<List<AudioBookmark>, String>((ref,id)=>ref.watch(audioRepositoryProvider).watchBookmarks(id));
+final audioPlaybackProvider = StreamProvider.autoDispose.family<AudioPlaybackState?, String>((ref,id)=>ref.watch(audioRepositoryProvider).watchPlayback(id));
+final audioBookmarksProvider = StreamProvider.autoDispose.family<List<AudioBookmark>, String>((ref,id)=>ref.watch(audioRepositoryProvider).watchBookmarks(id));
 
 final analyticsRepositoryProvider = Provider<AnalyticsRepository>((ref)=>DriftAnalyticsRepository(ref.watch(appDatabaseProvider)));
 final analyticsEngineProvider = Provider<LocalAnalyticsEngine>((ref)=>const LocalAnalyticsEngine());

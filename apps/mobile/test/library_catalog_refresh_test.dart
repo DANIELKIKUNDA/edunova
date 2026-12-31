@@ -21,6 +21,11 @@ class FakeLocalLibrary implements LibraryLocalRepository {
   List<LibraryCourseView> stored = [];
 
   @override
+  Future<LibraryVersionView?> loadCachedVersion(String courseId) async => null;
+  @override
+  Future<void> withdrawCachedManifest(String courseId) async {}
+
+  @override
   Stream<List<LibraryCourseView>> watchCourses() => Stream.value(stored);
 
   @override

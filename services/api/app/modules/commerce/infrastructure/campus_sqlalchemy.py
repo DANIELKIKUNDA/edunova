@@ -148,6 +148,16 @@ class _CampusCheckoutTransaction:
                              _utc(r.starts_at), _utc(r.ends_at), _utc(r.grace_until), r.created_by,
                              _utc(r.created_at))
 
+    def freeze_reversed_license(self, institution_id, license_id):
+        lock_institution_licensing(self.s, institution_id)
+        row = self.s.scalar(select(CampusLicenseRow).where(
+            CampusLicenseRow.id == license_id,
+            CampusLicenseRow.institution_id == institution_id).with_for_update())
+        if row is None:
+            raise ValueError("campus_paid_license_not_found")
+        if row.state != LicenseState.CANCELED.value:
+            row.state = LicenseState.SUSPENDED.value
+
     def add_license(self, x):
         values = asdict(x)
         values["state"] = x.state.value
