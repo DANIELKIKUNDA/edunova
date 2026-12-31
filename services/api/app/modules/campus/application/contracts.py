@@ -20,6 +20,7 @@ class MemberRole(StrEnum):
     AUDITOR = "auditor"
     CASHIER = "cashier"
     FINANCE_OFFICER = "finance_officer"
+    REGISTRAR = "registrar"
 
 
 class MemberStatus(StrEnum):

@@ -1,6 +1,6 @@
 """Read side of official documents: never writes."""
 import hashlib
-from app.modules.official_documents.domain.policies import could_be_verification_token
+from app.modules.official_documents.domain.policies import can_govern_documents, could_be_verification_token
 from app.modules.official_documents.application.ports import CampusAccess
 from app.modules.service_desk.application.access import STAFF
 
@@ -10,6 +10,9 @@ class OfficialDocumentQueries:
  def _staff(self,a,i):
   m=self.campus.active_member(i,a)
   if not m or m.role not in STAFF:raise PermissionError('official_document_staff_required')
+ def _governance(self,a,i):
+  m=self.campus.active_member(i,a)
+  if not m or not can_govern_documents(m.role):raise PermissionError('official_document_governance_required')
  def get(self,a,i,d):
   doc=self.repo.get(i,d)
   if not doc:raise ValueError('official_document_not_found')

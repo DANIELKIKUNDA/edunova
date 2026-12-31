@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
+import 'account_menu.dart';
 
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
@@ -69,6 +70,8 @@ class ProfilePage extends ConsumerWidget {
           Card(child: ListTile(leading: const Icon(Icons.school_outlined), title: const Text('Parcours académique'), subtitle: const Text('Faculté, filière, niveau et semestre'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/onboarding'))),
           Card(child: ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Préférences d’étude'), subtitle: const Text('Disponibilités et durée des révisions'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/revision/planning-settings'))),
           Card(child: ListTile(leading: const Icon(Icons.support_agent_outlined), title: const Text('Aide et diagnostic'), subtitle: const Text('Vérifier la connexion et copier un rapport pour le support'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/pilot'))),
+          if (session != null)
+            Card(child: ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Se déconnecter'), subtitle: const Text('Sur cet appareil seulement'), onTap: () => signOut(context, ref))),
         ],
       ),
     );

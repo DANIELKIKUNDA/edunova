@@ -33,6 +33,7 @@ Les noms du code restent en anglais pour le moment. Les écrans destinés aux ut
 | `learning_experience` | expérience d’apprentissage |
 | `library` | bibliothèque |
 | `official_documents` | documents officiels |
+| `student_overview` | vue d’ensemble de l’étudiant (lecture seule) |
 | `operations` | exploitation |
 | `payment_gateway` | passerelle de paiement |
 | `pedagogical_intelligence` | intelligence pédagogique |

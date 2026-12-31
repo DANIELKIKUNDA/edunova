@@ -19,7 +19,8 @@ def ensure_campaign_has_room(campaign, admitted_count: Callable[[], int]) -> Non
 
 
 # Who handles application files, and who may convene a committee to decide them.
-FILE_HANDLER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+# The registrar prepares the files; deciding belongs to the academic authority.
+FILE_HANDLER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'registrar'})
 DECIDER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 
@@ -36,7 +37,7 @@ def candidate_visible_status(application, review):
         return review.state.value, review.decision_reason if review.requires_correction else None
     return application.state.value, None
 
-COMMITTEE_VOTER_ROLES = FILE_HANDLER_ROLES | {'teacher'}
+COMMITTEE_VOTER_ROLES = (FILE_HANDLER_ROLES - {'registrar'}) | {'teacher'}
 
 
 def is_eligible_member(member, roles):

@@ -58,7 +58,7 @@ def ensure_administrative_reason(reason):
         raise ValueError('student_administrative_reason_required')
 
 
-REGISTRAR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
+REGISTRAR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'registrar'})
 
 
 def can_manage_records(role):

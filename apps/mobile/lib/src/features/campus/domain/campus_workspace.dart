@@ -13,7 +13,8 @@ enum CampusWorkspaceRole {
   student,
   auditor,
   cashier,
-  financeOfficer;
+  financeOfficer,
+  registrar;
 
   static CampusWorkspaceRole? fromWire(Object? value) => switch (value) {
         'owner' => owner,
@@ -26,6 +27,7 @@ enum CampusWorkspaceRole {
         'auditor' => auditor,
         'cashier' => cashier,
         'finance_officer' => financeOfficer,
+        'registrar' => registrar,
         _ => null,
       };
 
@@ -40,7 +42,9 @@ enum CampusWorkspaceRole {
 enum CampusWorkspaceAction {
   organization,
   admissions,
+  admissionQueue,
   admissionCommittees,
+  studentSearch,
   studentRecords,
   myStudentRecord,
   inviteMember,
@@ -113,7 +117,14 @@ class CampusWorkspacePolicy {
 
   static List<CampusWorkspaceAction> actions(CampusWorkspace workspace) {
     if (!workspace.hasValidScope) return const [];
-    final role = workspace.role;
+    return _forRole(workspace.role);
+  }
+
+  static bool offers(CampusWorkspaceRole role, CampusWorkspaceAction action) =>
+      _forRole(role).contains(action);
+
+  static List<CampusWorkspaceAction> _forRole(CampusWorkspaceRole role) {
+    final registrar = role == CampusWorkspaceRole.registrar;
     final institutionalAdmin = _administration.contains(role);
     final structuralAdmin =
         institutionalAdmin || role == CampusWorkspaceRole.facultyAdmin;
@@ -127,8 +138,14 @@ class CampusWorkspacePolicy {
         CampusWorkspaceAction.memberDirectory,
       if (institutionalAdmin) ...[
         CampusWorkspaceAction.academicRooms,
-        CampusWorkspaceAction.studentRecords,
       ],
+      if (structuralAdmin || registrar) CampusWorkspaceAction.admissionQueue,
+      if (institutionalAdmin ||
+          registrar ||
+          role == CampusWorkspaceRole.cashier ||
+          role == CampusWorkspaceRole.financeOfficer)
+        CampusWorkspaceAction.studentSearch,
+      if (institutionalAdmin || registrar) CampusWorkspaceAction.studentRecords,
       if (structuralAdmin || role == CampusWorkspaceRole.teacher)
         CampusWorkspaceAction.admissionCommittees,
       if (role == CampusWorkspaceRole.student)

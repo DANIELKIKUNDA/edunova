@@ -19,7 +19,8 @@ def ensure_can_assign_role(actor_role, target_role) -> None:
     if actor_role == CampusRole.ADMIN and target_role in {CampusRole.CASHIER, CampusRole.FINANCE_OFFICER}:
         return
     if actor_role in {CampusRole.ADMIN, CampusRole.ACADEMIC_ADMIN} and target_role in {
-            CampusRole.FACULTY_ADMIN, CampusRole.TEACHER, CampusRole.STUDENT, CampusRole.AUDITOR}:
+            CampusRole.FACULTY_ADMIN, CampusRole.TEACHER, CampusRole.STUDENT, CampusRole.AUDITOR,
+            CampusRole.REGISTRAR}:
         return
     if actor_role == CampusRole.FACULTY_ADMIN and target_role in {CampusRole.TEACHER, CampusRole.STUDENT}:
         return

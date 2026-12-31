@@ -20,7 +20,7 @@ class _QueueState extends StaffRemoteState<StaffAdmissionQueuePage,
   @override
   String get institution => widget.id;
   @override
-  CampusWorkspaceAction get capability => CampusWorkspaceAction.admissions;
+  CampusWorkspaceAction get capability => CampusWorkspaceAction.admissionQueue;
   @override
   Future<List<AdmissionQueueItem>> fetch(StaffAdmissionQueries queries) =>
       queries.queue(institution);
@@ -88,7 +88,7 @@ class _ReviewState
   @override
   String get institution => widget.id;
   @override
-  CampusWorkspaceAction get capability => CampusWorkspaceAction.admissions;
+  CampusWorkspaceAction get capability => CampusWorkspaceAction.admissionQueue;
   @override
   Future<ReviewWork> fetch(StaffAdmissionQueries queries) =>
       queries.review(institution, widget.reviewId);
@@ -96,6 +96,12 @@ class _ReviewState
       workspace != null &&
       CampusWorkspacePolicy.actions(workspace!)
           .contains(CampusWorkspaceAction.studentRecords);
+
+  /// The registrar prepares a file; the decision stays with those who run campaigns.
+  bool get _decider =>
+      _registrar &&
+      CampusWorkspacePolicy.actions(workspace!)
+          .contains(CampusWorkspaceAction.admissions);
   Future<void> _assign(ReviewWork work) async {
     final member = await chooseAdmission(context, 'Attribuer le dossier',
         work.assignees, (m) => '${m.label} · ${m.role}');
@@ -253,7 +259,7 @@ class _ReviewState
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('Marquer le dossier complet')),
               ],
-              if (_registrar &&
+              if (_decider &&
                   const {'complete', 'eligible', 'waitlisted'}
                       .contains(review.state)) ...[
                 admissionSection(context, 'Décision de la scolarité'),

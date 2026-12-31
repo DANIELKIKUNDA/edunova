@@ -89,14 +89,14 @@ class OfficialDocumentCommands:
   self._audit(a,'official_document.issued',doc.id,{'kind':doc.kind,'serial':doc.serial_number,'source_evidence_hash':source_hash});return doc,token
  @transactional
  def create_template(self,a,i,kind,version,name):
-  self.queries._staff(a,i);kind=kind.strip();version=version.strip();name=name.strip()
+  self.queries._governance(a,i);kind=kind.strip();version=version.strip();name=name.strip()
   t=OfficialDocumentTemplate.draft(uuid4().hex,i,kind,version,name,a,self.now());self.repo.create_template(t);return t
  @transactional
  def publish_template(self,a,i,tid):
-  self.queries._staff(a,i);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
+  self.queries._governance(a,i);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
  @transactional
  def revoke(self,a,i,d,reason):
-  self.queries._staff(a,i)
+  self.queries._governance(a,i)
   reason=revocation_reason(reason)
   doc=self.repo.get(i,d)
   if not doc:raise ValueError('official_document_not_found')

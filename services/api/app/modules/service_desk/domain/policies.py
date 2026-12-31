@@ -13,7 +13,7 @@ def ensure_valid_queue_page(limit, offset):
         raise ValueError('service_request_pagination_invalid')
 
 
-STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'registrar'})
 
 
 def is_staff(role) -> bool:

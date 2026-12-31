@@ -138,6 +138,8 @@ class _CampusWorkspacePageState extends ConsumerState<CampusWorkspacePage>
               ? current.unitId
               : null,
         );
+      case CampusWorkspaceAction.admissionQueue:
+        await context.push<void>('/campus/admissions/$path/queue');
       case CampusWorkspaceAction.renewLicense:
         await showDialog<void>(
           context: context,
@@ -850,6 +852,17 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           'Commissions d’admission',
           'Commission, voix et quorum.',
           'admission-committees'),
+      CampusWorkspaceAction.admissionQueue => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.inbox_outlined,
+          'Candidatures à traiter',
+          'Vérifier les pièces et préparer les dossiers.'),
+      CampusWorkspaceAction.studentSearch => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.person_search_outlined,
+          'Trouver un étudiant',
+          'Tout le dossier d’un étudiant sur un seul écran.',
+          'student-search'),
       CampusWorkspaceAction.studentRecords => const _Entry(
           CampusWorkspaceGroup.organization,
           Icons.badge_outlined,
@@ -860,8 +873,8 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           CampusWorkspaceGroup.pedagogy,
           Icons.folder_shared_outlined,
           'Mon dossier étudiant',
-          'Mes inscriptions et mon matricule.',
-          'my-student-record'),
+          'Mes cours, mes cotes, mes frais et mes demandes.',
+          'my-student-overview'),
       CampusWorkspaceAction.organization => const _Entry(
           CampusWorkspaceGroup.organization,
           Icons.account_tree_outlined,

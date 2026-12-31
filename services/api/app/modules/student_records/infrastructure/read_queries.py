@@ -1,0 +1,58 @@
+from sqlalchemy import func, or_, select
+
+from app.modules.student_records.application.read_models import (
+    CourseLineView, RegistrationView, StudentEventView, StudentFileView)
+from app.modules.student_records.infrastructure.sqlalchemy_repo import (
+    AcademicRegistrationRow, StudentCourseRegistrationRow, StudentEventRow, StudentRecordRow)
+from app.shared.infrastructure.views import view, views
+
+
+def _contains(column, word):
+    escaped = word.lower().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    return func.lower(column).like(f'%{escaped}%', escape='\\')
+
+
+class SqlStudentFileReads:
+    def __init__(self, sessions):
+        self.sessions = sessions
+
+    def _one(self, *criteria):
+        with self.sessions() as s:
+            return view(StudentFileView, s.scalar(select(StudentRecordRow).where(*criteria)))
+
+    def file(self, institution_id, student_id):
+        return self._one(StudentRecordRow.institution_id == institution_id, StudentRecordRow.id == student_id)
+
+    def file_of_account(self, institution_id, account_id):
+        return self._one(StudentRecordRow.institution_id == institution_id, StudentRecordRow.account_id == account_id)
+
+    def search(self, institution_id, text, limit):
+        """Every word must match a name, the matricule or the phone number."""
+        fields = (StudentRecordRow.given_names, StudentRecordRow.family_name,
+                  StudentRecordRow.matricule, StudentRecordRow.phone_number)
+        words = [or_(*(_contains(field, word) for field in fields)) for word in text.split()]
+        with self.sessions() as s:
+            return views(StudentFileView, s.scalars(select(StudentRecordRow).where(
+                StudentRecordRow.institution_id == institution_id, *words).order_by(
+                StudentRecordRow.family_name, StudentRecordRow.given_names, StudentRecordRow.id).limit(limit)))
+
+    def registrations(self, institution_id, student_id):
+        with self.sessions() as s:
+            return views(RegistrationView, s.scalars(select(AcademicRegistrationRow).where(
+                AcademicRegistrationRow.institution_id == institution_id,
+                AcademicRegistrationRow.student_id == student_id).order_by(
+                AcademicRegistrationRow.registered_at.desc(), AcademicRegistrationRow.id)))
+
+    def courses(self, student_id):
+        row = StudentCourseRegistrationRow
+        with self.sessions() as s:
+            return tuple(CourseLineView(r.id, r.curriculum_course_id, r.registration_id, r.course_code, r.course_title, r.semester,
+                                        float(r.credits) if r.credits is not None else None, r.state)
+                         for r in s.scalars(select(row).where(row.student_id == student_id).order_by(
+                             row.semester, row.course_title, row.id)))
+
+    def recent_events(self, student_id, limit):
+        with self.sessions() as s:
+            return views(StudentEventView, s.scalars(select(StudentEventRow).where(
+                StudentEventRow.student_id == student_id).order_by(
+                StudentEventRow.created_at.desc(), StudentEventRow.id).limit(limit)))

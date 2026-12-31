@@ -36,7 +36,9 @@ void main() {
     CampusWorkspaceAction.teachingManagement,
     CampusWorkspaceAction.organization,
     CampusWorkspaceAction.admissions,
+    CampusWorkspaceAction.admissionQueue,
     CampusWorkspaceAction.admissionCommittees,
+    CampusWorkspaceAction.studentSearch,
     CampusWorkspaceAction.studentRecords,
     CampusWorkspaceAction.inviteMember,
     CampusWorkspaceAction.academicRooms,
@@ -44,7 +46,7 @@ void main() {
   };
 
   test(
-    'all ten server roles offer only implemented role-appropriate actions',
+    'all eleven server roles offer only implemented role-appropriate actions',
     () {
       final expected = {
         CampusWorkspaceRole.owner: {
@@ -70,6 +72,7 @@ void main() {
           CampusWorkspaceAction.teachingManagement,
           CampusWorkspaceAction.organization,
           CampusWorkspaceAction.admissions,
+          CampusWorkspaceAction.admissionQueue,
           CampusWorkspaceAction.admissionCommittees,
           CampusWorkspaceAction.inviteMember,
           CampusWorkspaceAction.institutionalDashboard,
@@ -95,9 +98,20 @@ void main() {
           CampusWorkspaceAction.memberDirectory,
           CampusWorkspaceAction.institutionalDashboard,
         },
-        CampusWorkspaceRole.cashier: {...common, CampusWorkspaceAction.finance},
+        CampusWorkspaceRole.cashier: {
+          ...common,
+          CampusWorkspaceAction.finance,
+          CampusWorkspaceAction.studentSearch,
+        },
+        CampusWorkspaceRole.registrar: {
+          ...common,
+          CampusWorkspaceAction.admissionQueue,
+          CampusWorkspaceAction.studentSearch,
+          CampusWorkspaceAction.studentRecords,
+        },
         CampusWorkspaceRole.financeOfficer: {
           ...common,
+          CampusWorkspaceAction.studentSearch,
           CampusWorkspaceAction.finance,
         },
       };

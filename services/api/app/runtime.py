@@ -150,6 +150,11 @@ from app.modules.student_finance.application.commands import StudentFinanceComma
 from app.modules.student_finance.application.queries import StudentFinanceQueries
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import SqlStudentFinanceRepository
 from app.modules.student_finance.infrastructure.receipt_pdf import render_receipt
+from app.modules.student_finance.infrastructure.read_queries import SqlStudentBalanceReads
+from app.modules.student_overview.application.queries import StudentOverviewQueries
+from app.modules.student_records.infrastructure.read_queries import SqlStudentFileReads
+from app.modules.service_desk.infrastructure.read_queries import SqlStudentRequestReads
+from app.modules.official_documents.infrastructure.read_queries import SqlIssuedDocumentReads
 from app.modules.payment_gateway.application.queries import PaymentGatewayQueries
 from app.modules.payment_gateway.application.commands import PaymentGatewayCommands
 from app.modules.payment_gateway.infrastructure.sqlalchemy_repo import SqlPaymentGatewayRepository
@@ -523,6 +528,10 @@ class Runtime:
         self.student_finance_repo = SqlStudentFinanceRepository(self.sessions)
         self.student_finance_commands = StudentFinanceCommands(self.student_finance_repo, self.campus_queries, self.campus_access, self.student_record_repo, self.sessions, _now, audit=self.audit)
         self.student_finance_queries = StudentFinanceQueries(self.student_finance_repo, self.campus_queries, self.student_record_repo, _now, render_receipt)
+        self.student_overview_queries = StudentOverviewQueries(
+            self.campus_access, SqlStudentFileReads(self.sessions), SqlAcademicDeliveryReads(self.sessions),
+            SqlAttendanceReads(self.sessions), SqlStudentBalanceReads(self.sessions),
+            SqlStudentRequestReads(self.sessions), SqlIssuedDocumentReads(self.sessions), _now)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.

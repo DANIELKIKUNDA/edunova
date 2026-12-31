@@ -135,3 +135,11 @@ MIN_VERIFICATION_TOKEN_CHARS = 32
 
 def could_be_verification_token(token) -> bool:
     return len(token) >= MIN_VERIFICATION_TOKEN_CHARS
+
+
+# Issuing is daily registrar work; the models and a revocation engage the institution.
+DOCUMENT_GOVERNANCE_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+
+
+def can_govern_documents(role):
+    return role in DOCUMENT_GOVERNANCE_ROLES
