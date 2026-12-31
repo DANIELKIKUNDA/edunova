@@ -121,7 +121,7 @@ _UNIVERSITY = {
     'teacher': 'Enseignant', 'student': 'Étudiant',
 }
 DEFAULT_TITLES = {**_UNIVERSITY, 'admin': 'Administrateur', 'academic_admin': 'Administrateur académique',
-                  'faculty_admin': 'Responsable de faculté', 'finance_officer': 'Responsable financier'}
+                  'faculty_admin': 'Administrateur de faculté', 'finance_officer': 'Responsable financier'}
 # Titles only: applying a model never changes who may do what.
 MODELS = {
     'university': ('Université, dirigée par un recteur', _UNIVERSITY),

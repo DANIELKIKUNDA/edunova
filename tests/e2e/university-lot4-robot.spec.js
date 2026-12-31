@@ -294,6 +294,9 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   await tap(registrar,'Frais');
   await see(registrar,'réservés aux finances');
 
+  const ownerCtx=await browser.newContext({viewport:desktop,locale:'fr-FR',timezoneId:'Africa/Lubumbashi'});
+  const owner=await ownerCtx.newPage();
+  await login(owner,fixture.owner);
   // The institution adapts the role: a renamed function and one more box, obeyed at once.
   const access='/v1/access/institutions/'+fixture.institution.id;
   const settings=await api(request,'GET',access+'/settings',fixture.owner.auth);
@@ -307,9 +310,6 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   await goto(registrar,'/campus/workspace/'+fixture.institution.id);
   await see(registrar,'Appariteur central');
   await registrarCtx.close();
-  const ownerCtx=await browser.newContext({viewport:desktop,locale:'fr-FR',timezoneId:'Africa/Lubumbashi'});
-  const owner=await ownerCtx.newPage();
-  await login(owner,fixture.owner);
   await goto(owner,'/campus/access-settings/'+fixture.institution.id);
   await see(owner,'Appariteur central');
   await shot(owner,'08-functions');

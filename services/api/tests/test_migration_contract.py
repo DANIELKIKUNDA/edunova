@@ -48,6 +48,8 @@ from app.modules.applications.infrastructure import sqlalchemy_repo as applicati
 from app.modules.admissions_center.infrastructure import sqlalchemy_repo as admissions_center_sqlalchemy  # noqa: F401
 from app.modules.student_records.infrastructure import sqlalchemy_repo as student_records_sqlalchemy  # noqa: F401
 from app.modules.student_finance.infrastructure import sqlalchemy_repo as student_finance_sqlalchemy  # noqa: F401
+from app.modules.access_control.infrastructure import sqlalchemy_repo as access_control_sqlalchemy  # noqa: F401
+from app.modules.student_holds.infrastructure import sqlalchemy_repo as student_holds_sqlalchemy  # noqa: F401
 from app.shared.infrastructure import idempotency as request_idempotency  # noqa: F401
 from app.modules.payment_gateway.infrastructure import sqlalchemy_repo as payment_gateway_sqlalchemy  # noqa: F401
 from app.modules.pedagogical_intelligence import infrastructure as pedagogical_intelligence_sqlalchemy  # noqa: F401
