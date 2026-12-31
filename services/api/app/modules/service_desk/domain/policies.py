@@ -1,5 +1,8 @@
 """Service desk rules that concern other people or the queue."""
-from app.modules.service_desk.domain.model import RequestState
+from app.modules.service_desk.domain.model import TRANSITIONS, RequestState
+
+# A request stays open while something can still happen to it.
+OPEN_STATES = tuple(state.value for state in RequestState if TRANSITIONS.get(state))
 
 
 def ensure_valid_assignee(may_handle):

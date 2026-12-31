@@ -4,6 +4,8 @@ from datetime import date, datetime
 CATEGORIES={'academic','attendance','engagement','wellbeing','other'}
 SEVERITIES={'low','medium','high'}
 TRANSITIONS={'open':{'in_progress','closed'},'in_progress':{'resolved','closed'},'resolved':{'closed','in_progress'},'closed':set()}
+# Nobody has solved the difficulty yet.
+NEEDS_CONTACT=('open','in_progress')
 
 def closes_case(state):
  return state=='closed'

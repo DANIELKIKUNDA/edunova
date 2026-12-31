@@ -1,10 +1,11 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.modules.student_records.application.read_models import (
     CourseLineView, RegistrationView, StudentEventView, StudentFileView)
+from app.modules.student_records.domain.model import RegistrationState, StudentState
 from app.modules.student_records.infrastructure.sqlalchemy_repo import (
     AcademicRegistrationRow, StudentCourseRegistrationRow, StudentEventRow, StudentRecordRow)
-from app.shared.infrastructure.views import view, views
+from app.shared.infrastructure.views import chunks, view, views
 
 
 def _contains(column, word):
@@ -58,3 +59,24 @@ class SqlStudentFileReads:
             return views(StudentEventView, s.scalars(select(StudentEventRow).where(
                 StudentEventRow.student_id == student_id).order_by(
                 StudentEventRow.created_at.desc(), StudentEventRow.id).limit(limit)))
+
+    def files(self, institution_id, student_ids):
+        found = {}
+        with self.sessions() as s:
+            for part in chunks(sorted(student_ids)):
+                found.update((r.id, view(StudentFileView, r)) for r in s.scalars(select(StudentRecordRow).where(
+                    StudentRecordRow.institution_id == institution_id, StudentRecordRow.id.in_(part))))
+        return found
+
+    def registration_counts(self, institution_id, year_ids, units=None):
+        """(cohort, active students, of whom registered for one of these years)."""
+        student, registration = StudentRecordRow, AcademicRegistrationRow
+        wanted = [student.institution_id == institution_id, student.state == StudentState.ACTIVE.value]
+        if units is not None:
+            wanted.append(student.program_unit_id.in_(units))
+        registered = and_(registration.student_id == student.id, registration.academic_year_id.in_(year_ids),
+                          registration.state == RegistrationState.ENROLLED.value)
+        with self.sessions() as s:
+            return tuple(s.execute(select(
+                student.cohort_id, func.count(student.id.distinct()), func.count(registration.student_id.distinct()))
+                .outerjoin(registration, registered).where(*wanted).group_by(student.cohort_id)).tuples().all())

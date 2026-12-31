@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 class RequestKind(StrEnum): ATTESTATION='attestation'; TRANSCRIPT='transcript'; DIPLOMA='diploma'; CERTIFICATE='certificate'; DUPLICATE='duplicate'; ADMIN_CORRECTION='admin_correction'; APPEAL='appeal'; OTHER='other'
+ANSWERED_KINDS=frozenset({RequestKind.ADMIN_CORRECTION,RequestKind.APPEAL,RequestKind.OTHER})
 class RequestState(StrEnum): SUBMITTED='submitted'; IN_REVIEW='in_review'; ACTION_REQUIRED='action_required'; APPROVED='approved'; REJECTED='rejected'; FULFILLED='fulfilled'; CANCELLED='cancelled'
 TRANSITIONS={RequestState.SUBMITTED:{RequestState.IN_REVIEW,RequestState.CANCELLED},RequestState.IN_REVIEW:{RequestState.ACTION_REQUIRED,RequestState.APPROVED,RequestState.REJECTED},RequestState.ACTION_REQUIRED:{RequestState.IN_REVIEW,RequestState.CANCELLED},RequestState.APPROVED:{RequestState.FULFILLED}}
 @dataclass(frozen=True)
@@ -32,6 +33,13 @@ class ServiceRequest:
   if not document_ref.strip():raise ValueError('service_request_document_required')
   self.ensure_version(expected_version)
   return replace(self,state=RequestState.FULFILLED,output_document_ref=document_ref.strip(),output_sha256=sha256_hex.lower(),version=self.version+1,updated_at=now)
+ def settled(self,note,expected_version,now):
+  """A correction, an appeal or a question ends with an answer, not with a document."""
+  if self.kind not in ANSWERED_KINDS:raise ValueError('service_request_document_required')
+  if self.state!=RequestState.APPROVED:raise ValueError('service_request_not_approved')
+  if not note.strip():raise ValueError('service_request_reason_required')
+  self.ensure_version(expected_version)
+  return replace(self,state=RequestState.FULFILLED,decision_reason=note.strip(),version=self.version+1,updated_at=now)
 @dataclass(frozen=True)
 class RequestEvent:
  id:str; request_id:str; actor_id:str; event_type:str; note:str|None; created_at:datetime

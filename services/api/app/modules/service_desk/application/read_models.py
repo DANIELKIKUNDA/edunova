@@ -11,3 +11,16 @@ class StudentRequestView:
     state: Any
     created_at: Any
     updated_at: Any
+
+
+@dataclass(frozen=True)
+class OpenRequestView:
+    id: Any
+    student_id: Any
+    kind: Any
+    subject: Any
+    details: Any
+    state: Any
+    decision_reason: Any
+    version: Any
+    created_at: Any

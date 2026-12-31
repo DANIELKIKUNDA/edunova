@@ -1,0 +1,160 @@
+import 'package:edunova/src/features/campus/application/load_campus_workspace.dart';
+import 'package:edunova/src/features/campus/domain/campus_workspace.dart';
+import 'package:edunova/src/features/campus/presentation/campus_workspace_providers.dart';
+import 'package:edunova/src/features/daily_work/application/daily_work_ports.dart';
+import 'package:edunova/src/features/daily_work/domain/daily_work.dart';
+import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.dart';
+import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
+import 'package:edunova/src/features/daily_work/presentation/today_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+CampusWorkspace _workspace(Set<String>? permissions) => CampusWorkspace(
+    institutionId: 'i',
+    institutionName: 'Institut fictif',
+    accountId: 'a',
+    role: CampusWorkspaceRole.registrar,
+    unitId: null,
+    verifiedAt: DateTime(2027),
+    permissions: permissions);
+
+class _Workspace implements CampusWorkspaceReadPort {
+  _Workspace(this.permissions);
+  final Set<String> permissions;
+  @override
+  Future<CampusWorkspace> load(String id) async => _workspace(permissions);
+}
+
+const _aline = {'id': 's', 'name': 'Aline Fictive', 'matricule': 'M-1', 'cohort': 'Bac 1'};
+Map<String, dynamic> _request(String id, String kind, String state) => {
+      'id': id, 'kind': kind, 'subject': 'Sujet $id', 'details': '', 'state': state,
+      'decision_reason': null, 'version': 2, 'created_at': '2026-12-30T08:00:00Z', 'student': _aline
+    };
+Map<String, dynamic> _day() => {
+      'date': '2026-12-31',
+      'admissions': {'to_check': 14, 'to_decide': 2, 'oldest_days': 5},
+      'requests': {
+        'new': 1, 'in_review': 0, 'waiting_student': 0, 'to_prepare': 1,
+        'items': [_request('r', 'appeal', 'submitted')]
+      },
+      'registrations': {
+        'missing': 19,
+        'cohorts': [
+          {'name': 'BAC2 Médecine', 'students': 95, 'registered': 76}
+        ]
+      },
+      'follow_up': {
+        'students': 1,
+        'items': [
+          {'student': _aline, 'category': 'attendance', 'severity': 'high', 'description': 'Quatre absences'}
+        ]
+      }
+    };
+
+class _Work implements DailyWorkReadPort, HelpDeskCommandPort {
+  bool down = false;
+  final done = <String>[];
+  @override
+  Future<DayOfWork> today(String institution) async =>
+      down ? throw StateError('offline') : dayOfWorkFrom(_day());
+  @override
+  Future<RequestQueue> requests(String institution) async => dayOfWorkFrom({
+        'requests': {
+          'new': 1, 'in_review': 0, 'waiting_student': 0, 'to_prepare': 2,
+          'items': [
+            _request('new', 'appeal', 'submitted'),
+            _request('fix', 'admin_correction', 'approved'),
+            _request('doc', 'attestation', 'approved'),
+          ]
+        }
+      }).requests!;
+  @override
+  Future<void> move(String institution, DeskRequest request, String state,
+          String note) async =>
+      done.add('${request.id} $state');
+  @override
+  Future<void> answer(
+          String institution, DeskRequest request, String note) async =>
+      done.add('${request.id} $note');
+  @override
+  Future<void> issueDocument(
+          String institution, DeskRequest request, String title) async =>
+      done.add('${request.id} document $title');
+}
+
+Future<void> _open(WidgetTester tester, _Work work, Widget page,
+    [Set<String> permissions = const {}]) async {
+  tester.view.physicalSize = const Size(412, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(overrides: [
+    campusWorkspaceQueryProvider
+        .overrideWithValue(LoadCampusWorkspace(_Workspace(permissions))),
+    dailyWorkReadProvider.overrideWithValue(work),
+    helpDeskCommandProvider.overrideWithValue(work),
+  ], child: MaterialApp(home: page)));
+  await tester.pumpAndSettle();
+}
+
+Widget _panel(Set<String> permissions) => Scaffold(
+    body: SingleChildScrollView(
+        child: TodayPanel(workspace: _workspace(permissions))));
+
+void main() {
+  test('the day concerns whoever has something to treat', () {
+    expect(TodayPanel.concerns(_workspace({'requests.view'})), isTrue);
+    expect(TodayPanel.concerns(_workspace({'finance.view'})), isFalse);
+    expect(TodayPanel.concerns(_workspace(null)), isFalse);
+  });
+
+  testWidgets('the day says what waits', (tester) async {
+    await _open(tester, _Work(), _panel({'requests.view'}));
+    expect(find.text('candidatures à vérifier'), findsOneWidget);
+    expect(find.text('la plus ancienne attend depuis 5 j, 2 à décider'),
+        findsOneWidget);
+    expect(find.text('surtout en BAC2 Médecine'), findsOneWidget);
+    expect(find.text('76 sur 95'), findsOneWidget);
+    expect(find.text('Recours · Nouvelle'), findsOneWidget);
+    expect(find.text('Présences : Quatre absences'), findsOneWidget);
+  });
+
+  testWidgets('a failure is told and can be retried', (tester) async {
+    final work = _Work()..down = true;
+    await _open(tester, work, _panel({'requests.view'}));
+    expect(find.textContaining('n’a pas pu être chargé'), findsOneWidget);
+    work.down = false;
+    await tester.tap(find.text('Recharger'));
+    await tester.pumpAndSettle();
+    expect(find.text('76 sur 95'), findsOneWidget);
+  });
+
+  testWidgets('a request goes to its end', (tester) async {
+    final work = _Work();
+    await _open(tester, work, const HelpDeskPage(id: 'i'),
+        {'requests.view', 'requests.decide', 'requests.fulfil', 'documents.issue'});
+    await tester.tap(find.text('Prendre en charge'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Répondre et terminer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Nom corrigé');
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Délivrer le document'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(work.done,
+        ['new in_review', 'fix Nom corrigé', 'doc document Attestation']);
+  });
+
+  testWidgets('whoever may only look has no button', (tester) async {
+    await _open(
+        tester, _Work(), const HelpDeskPage(id: 'i'), {'requests.view'});
+    expect(find.text('Aline Fictive'), findsNWidgets(3));
+    expect(find.text('Prendre en charge'), findsNothing);
+    await _open(tester, _Work(), const HelpDeskPage(id: 'i', key: Key('x')),
+        {'student.open'});
+    expect(find.textContaining('Accès refusé'), findsOneWidget);
+  });
+}

@@ -156,6 +156,11 @@ from app.modules.access_control.application.commands import AccessCommands
 from app.modules.access_control.application.queries import AccessQueries
 from app.modules.access_control.infrastructure.sqlalchemy_repo import SqlAccessRepository
 from app.modules.campus_services.infrastructure.read_queries import SqlLateLoanReads
+from app.modules.admissions_catalog.infrastructure.read_queries import SqlCampaignReads
+from app.modules.admissions_center.infrastructure.read_queries import SqlAdmissionFileReads
+from app.modules.applications.infrastructure.read_queries import SqlApplicationReads
+from app.modules.daily_work.application.queries import DailyWorkQueries
+from app.modules.student_success.infrastructure.read_queries import SqlFollowUpReads
 from app.modules.student_holds.application.commands import StudentHoldCommands
 from app.modules.student_holds.application.queries import StudentHoldQueries
 from app.modules.student_holds.infrastructure.sqlalchemy_repo import SqlStudentHoldRepository
@@ -550,6 +555,10 @@ class Runtime:
             SqlAttendanceReads(self.sessions), SqlStudentBalanceReads(self.sessions),
             SqlStudentRequestReads(self.sessions), SqlIssuedDocumentReads(self.sessions), _now,
             self.access_queries, self.student_hold_queries)
+        self.daily_work_queries = DailyWorkQueries(
+            self.campus_access, SqlApplicationReads(self.sessions), SqlAdmissionFileReads(self.sessions),
+            SqlCampaignReads(self.sessions), SqlStudentRequestReads(self.sessions), SqlStudentFileReads(self.sessions),
+            SqlFollowUpReads(self.sessions), self.access_queries, _now)
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.

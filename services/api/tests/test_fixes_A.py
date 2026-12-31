@@ -61,24 +61,23 @@ def test_withdrawn_teacher_no_longer_reads_course_announcements():
 
 # --- admissions_center ---
 
-def one_seat_taken():
-    from sqlalchemy import update
-    from app.modules.admissions_catalog.infrastructure.sqlalchemy_repo import AdmissionCampaignRow
-    admin, inst, app, review = complete_review('a-' + uuid4().hex[:8])
-    with runtime.sessions() as s:
-        s.execute(update(AdmissionCampaignRow).where(AdmissionCampaignRow.id == app.campaign_id).values(capacity=0))
-        s.commit()
-    return admin, inst, app, review
+@pytest.fixture
+def campaign_is_full(monkeypatch):
+    from app.modules.admissions_center.application.queries import AdmissionCenterQueries
+
+    def full(self, review):
+        raise ValueError('admission_capacity_reached')
+    monkeypatch.setattr(AdmissionCenterQueries, 'ensure_capacity', full)
 
 
-def test_capacity_is_not_revealed_before_authorization():
-    _, inst, _, review = one_seat_taken()
+def test_capacity_is_not_revealed_before_authorization(campaign_is_full):
+    _, inst, _, review = complete_review('a-' + uuid4().hex[:8])
     with pytest.raises(PermissionError):
         runtime.admission_center_commands.decide('outsider', inst.id, review.id, review.row_version, 'admitted')
 
 
-def test_capacity_is_not_revealed_to_another_institution():
-    _, _, _, review = one_seat_taken()
+def test_capacity_is_not_revealed_to_another_institution(campaign_is_full):
+    _, _, _, review = complete_review('a-' + uuid4().hex[:8])
     other, other_inst, *_ = submitted('b-' + uuid4().hex[:8])
     with pytest.raises(ValueError, match='admission_review_not_found'):
         runtime.admission_center_commands.decide(other, other_inst.id, review.id, review.row_version, 'admitted')

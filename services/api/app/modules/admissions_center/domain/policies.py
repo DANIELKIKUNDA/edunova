@@ -1,6 +1,8 @@
 """Admission rules that involve more than one object."""
 from collections.abc import Callable
 
+from app.modules.admissions_center.domain.model import CLOSED_REVIEW_STATES, ReviewState
+
 
 def ensure_application_can_be_taken_in(application) -> None:
     if application.state != "submitted":
@@ -26,3 +28,11 @@ def candidate_visible_status(application, review):
     if review:
         return review.state.value, review.decision_reason if review.requires_correction else None
     return application.state.value, None
+
+
+def review_stage(state):
+    """What a file still needs: its documents checked, a decision, or nothing."""
+    state = ReviewState(state)
+    if state in CLOSED_REVIEW_STATES:
+        return 'settled'
+    return 'to_decide' if state in {ReviewState.COMPLETE, ReviewState.ELIGIBLE, ReviewState.WAITLISTED} else 'to_check'

@@ -49,7 +49,7 @@ class SqlOfficialDocumentRepository:
  def issue_with_fulfillment(self,doc,request,expected,event,document_event=None):
   with self.sf() as s:
    if not self.fulfilment.fulfil(s,request=request,expected_version=expected,output_ref=doc.id,output_sha256=doc.sha256_hex,event=event):raise ValueError('official_document_request_concurrent_change')
-   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));
+   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.flush()  # its events refer to it
    if document_event:s.add(OfficialDocumentEventRow(**document_event.__dict__))
    s.commit()
  def revoke(self,i,d,actor,reason,now,event=None):
@@ -76,7 +76,7 @@ class SqlOfficialDocumentRepository:
    if not self.fulfilment.fulfil(s,request=request,expected_version=expected,output_ref=doc.id,output_sha256=doc.sha256_hex,event=event):raise ValueError('official_document_request_concurrent_change')
    q=s.execute(update(OfficialDocumentRow).where(OfficialDocumentRow.institution_id==doc.institution_id,OfficialDocumentRow.id==original_id,OfficialDocumentRow.state=='issued').values(state='revoked',revoked_by=actor,revoked_at=now,revocation_reason=reason))
    ensure_replacement_source_revoked(q.rowcount)
-   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.add(OfficialDocumentEventRow(**document_event.__dict__));s.add(OfficialDocumentEventRow(**OfficialDocumentEvent.superseded(__import__('uuid').uuid4().hex,doc.institution_id,original_id,actor,reason,now).__dict__));s.commit()
+   s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.flush();s.add(OfficialDocumentEventRow(**document_event.__dict__));s.add(OfficialDocumentEventRow(**OfficialDocumentEvent.superseded(__import__('uuid').uuid4().hex,doc.institution_id,original_id,actor,reason,now).__dict__));s.commit()
  def events(self,i,d):
   with self.sf() as s:
    rows=s.scalars(select(OfficialDocumentEventRow).where(OfficialDocumentEventRow.institution_id==i,OfficialDocumentEventRow.document_id==d).order_by(OfficialDocumentEventRow.created_at,OfficialDocumentEventRow.id)).all()

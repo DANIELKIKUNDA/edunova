@@ -294,6 +294,23 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   await tap(registrar,'Frais');
   await see(registrar,'réservés aux finances');
 
+  // The day of work: a student's request is seen, taken, accepted and answered on screen.
+  const desk='/v1/service-desk/institutions/'+fixture.institution.id+'/requests';
+  const asked=await api(request,'POST',desk,fixture.student.auth,{student_id:fixture.student_record,kind:'admin_correction',subject:'Correction fictive du nom',details:'Une lettre manque'});
+  await goto(registrar,'/campus/workspace/'+fixture.institution.id);
+  await see(registrar,'Bonjour, voici le travail du jour');
+  await shot(registrar,'07a-day-of-work');
+  await goto(registrar,'/campus/help-desk/'+fixture.institution.id);
+  await see(registrar,'Correction fictive du nom');
+  await requiredResponse(registrar,'POST',desk+'/'+asked.id+'/transition','Prendre en charge');
+  await requiredResponse(registrar,'POST',desk+'/'+asked.id+'/transition','Accepter');
+  await tap(registrar,'Répondre et terminer');
+  await type(registrar,'Réponse à l’étudiant','Nom corrigé');
+  const answered=await requiredResponse(registrar,'POST',desk+'/'+asked.id+'/settle','Valider');
+  expect(answered.state).toBe('fulfilled');
+  await see(registrar,'Aucune demande ici');
+  await shot(registrar,'07a-help-desk-empty');
+
   const ownerCtx=await browser.newContext({viewport:desktop,locale:'fr-FR',timezoneId:'Africa/Lubumbashi'});
   const owner=await ownerCtx.newPage();
   await login(owner,fixture.owner);

@@ -22,6 +22,27 @@ jobs:
         continue-on-error: true
         run: python scripts/audit_lot30.py
       - run: python scripts/audit_campus_intelligence_flutter.py
+  backend-postgresql:
+    name: Whole backend suite on migrated PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.10-alpine
+        env: {POSTGRES_USER: edunova, POSTGRES_PASSWORD: edunova_ci, POSTGRES_DB: edunova, TZ: Africa/Lubumbashi}
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U edunova" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13', cache: pip, cache-dependency-path: services/api/requirements.txt}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
+      - run: pip install -r services/api/requirements.txt
+      - name: Apply every migration
+        run: sh scripts/migrate_production.sh
+        env: {DATABASE_URL: 'postgresql://edunova:edunova_ci@127.0.0.1:5432/edunova'}
+      - run: cd services/api && pytest -q
+        env: {PHASE21_POSTGRES_URL: 'postgresql+psycopg://edunova:edunova_ci@127.0.0.1:5432/edunova'}
   container:
     runs-on: ubuntu-latest
     steps:
