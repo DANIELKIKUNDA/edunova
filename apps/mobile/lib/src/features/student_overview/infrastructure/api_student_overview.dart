@@ -7,9 +7,9 @@ import '../../university_pedagogy/application/teaching_ports.dart';
 import '../application/student_overview_ports.dart';
 import '../domain/student_overview.dart';
 
-typedef _Row = Map<String, dynamic>;
-_Row _row(Object? raw) => Map<String, dynamic>.from(raw as Map);
-List<_Row> _rows(Object? raw) => (raw as List).map(_row).toList();
+typedef OverviewJson = Map<String, dynamic>;
+OverviewJson _row(Object? raw) => Map<String, dynamic>.from(raw as Map);
+List<OverviewJson> _rows(Object? raw) => (raw as List).map(_row).toList();
 double? _number(Object? raw) => (raw as num?)?.toDouble();
 
 class ApiStudentOverview implements StudentOverviewReadPort {
@@ -44,7 +44,7 @@ class ApiStudentOverview implements StudentOverviewReadPort {
   }
 
   /// A file never outlives the session that asked for it.
-  Future<_Row> _get(String path, [_Row? query]) async {
+  Future<OverviewJson> _get(String path, [OverviewJson? query]) async {
     final revision = SecureSessionStore.sessionRevision;
     try {
       var session = await identity.currentSession();
@@ -73,14 +73,14 @@ class ApiStudentOverview implements StudentOverviewReadPort {
   }
 }
 
-StudentCard _card(_Row x) => StudentCard(
+StudentCard _card(OverviewJson x) => StudentCard(
     id: x['id'] as String,
     name: x['name'] as String,
     matricule: x['matricule'] as String,
     state: x['state'] as String,
     cohort: x['cohort'] as String?);
 
-StudentOverview studentOverviewFrom(_Row x) {
+StudentOverview studentOverviewFrom(OverviewJson x) {
   final contacts = x['contacts'] == null ? null : _row(x['contacts']);
   final academics = x['academics'] == null ? null : _row(x['academics']);
   final finance = x['finance'] == null ? null : _row(x['finance']);
@@ -118,7 +118,7 @@ StudentOverview studentOverviewFrom(_Row x) {
       history: lines('history', 'event_type', 'created_at'));
 }
 
-OverviewAcademics _academics(_Row x) {
+OverviewAcademics _academics(OverviewJson x) {
   final progress = _row(x['progress']);
   return OverviewAcademics(
       _number(progress['earned'])!,
@@ -133,7 +133,7 @@ OverviewAcademics _academics(_Row x) {
           .toList());
 }
 
-OverviewBalance _balance(_Row b) => OverviewBalance(
+OverviewBalance _balance(OverviewJson b) => OverviewBalance(
     b['currency'] as String,
     b['charged_minor'] as int,
     b['paid_minor'] as int,

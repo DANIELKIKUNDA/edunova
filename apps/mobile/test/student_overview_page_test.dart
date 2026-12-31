@@ -114,11 +114,11 @@ void main() {
     expect(find.text('Solde à payer avant le 15/01/2027'), findsOneWidget);
     expect(find.text('30 sur 60'), findsOneWidget);
     expect(find.text('91 %'), findsOneWidget);
-    await tester.tap(find.text('Frais').last);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Frais'));
     await tester.pumpAndSettle();
     expect(find.textContaining('réservés aux finances'), findsOneWidget);
     expect(find.textContaining('USD'), findsNothing);
-    await tester.tap(find.text('Cours et cotes'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Cours et cotes'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Semestre 1'));
     await tester.pumpAndSettle();
@@ -128,7 +128,7 @@ void main() {
   testWidgets('a student reads the amounts of their own file', (tester) async {
     await _open(tester, CampusWorkspaceRole.student, _Reads(amounts: true),
         const StudentOverviewPage(id: 'i'));
-    await tester.tap(find.text('Frais').last);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Frais'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Reste à payer : 150,00'), findsOneWidget);
   });
