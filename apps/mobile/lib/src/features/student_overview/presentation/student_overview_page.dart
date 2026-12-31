@@ -172,6 +172,17 @@ class _StudentOverviewState
         _Tab.history => _lines(board.history!, 'Aucun événement',
             (line) => studentEventLabel(line.kind)),
       },
+      if (!_own && workspace.may('holds.view')) ...[
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+            onPressed: () async {
+              await context.push(
+                  '/campus/student-search/$institution/student/${widget.studentId}/holds');
+              if (mounted) await reload();
+            },
+            icon: const Icon(Icons.pan_tool_outlined),
+            label: const Text('Blocages et dérogations')),
+      ],
       if (manage != null) ...[
         const SizedBox(height: 16),
         OutlinedButton.icon(
@@ -238,7 +249,9 @@ class _StudentOverviewState
     final semesters = {for (final c in academics.courses) c.semester}.toList()
       ..sort((a, b) => (a ?? 0).compareTo(b ?? 0));
     return [
-      const Text('Seules les cotes déjà publiées apparaissent.'),
+      Text(academics.marksHidden
+          ? 'Vos cotes sont bloquées par l’établissement. Voyez les points à régler en haut du dossier.'
+          : 'Seules les cotes déjà publiées apparaissent.'),
       if (semesters.isEmpty) card('Aucun cours inscrit.'),
       for (final semester in semesters)
         Card(
@@ -364,7 +377,10 @@ class _Attention extends StatelessWidget {
                             ? EduNovaColors.danger
                             : EduNovaColors.accent),
                     title: Text([
-                      attentionText(point.code).title,
+                      if (point.code == 'placed')
+                        point.label ?? 'Blocage posé par le personnel'
+                      else
+                        attentionText(point.code).title,
                       if (point.dueOn != null)
                         'avant le ${shortDate(point.dueOn!)}'
                     ].join(' ')),

@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.modules.access_control.domain.catalog import (
-    ALL, DEFAULT_TITLES, DEFAULTS, FIXED_ROLES, LIMITABLE, Permission, parse_permissions)
+    ALL, DEFAULT_TITLES, DEFAULTS, FIXED_ROLES, LIMITABLE, OWN_COURSES, Permission, parse_permissions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +78,7 @@ class Assignment:
 class Grant:
     permissions: frozenset[Permission]
     units: frozenset[str] | None = None  # None: the whole institution
+    own_courses: bool = False  # only in the courses the person teaches
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,10 +87,14 @@ class Rights:
 
     def allows(self, permission) -> bool:
         """For the whole institution."""
-        return any(g.units is None and permission in g.permissions for g in self.grants)
+        return any(g.units is None and not g.own_courses and permission in g.permissions for g in self.grants)
 
     def allows_for(self, permission, unit_id) -> bool:
-        return any(permission in g.permissions and (g.units is None or unit_id in g.units) for g in self.grants)
+        return any(permission in g.permissions and not g.own_courses and (g.units is None or unit_id in g.units)
+                   for g in self.grants)
+
+    def allows_in_own_courses(self, permission) -> bool:
+        return any(permission in g.permissions and g.own_courses for g in self.grants)
 
     def allows_somewhere(self, permission) -> bool:
         return any(permission in g.permissions for g in self.grants)
@@ -98,7 +103,8 @@ class Rights:
         """None means no limit; an empty set means nowhere."""
         if self.allows(permission):
             return None
-        return frozenset().union(*(g.units for g in self.grants if permission in g.permissions and g.units is not None))
+        return frozenset().union(*(g.units for g in self.grants
+                                   if permission in g.permissions and g.units is not None))
 
     def permissions_for(self, unit_id) -> frozenset[Permission]:
         return frozenset(p for p in ALL if self.allows_for(p, unit_id))
@@ -115,11 +121,27 @@ def is_staff(role):
 
 
 def role_grants(role, permissions, units):
-    """A role attached to a unit is limited to it wherever that limit can be applied."""
+    """`units` is the member's own unit, with everything below it.
+
+    A faculty administrator never acts outside it, and a teacher reads no further. For the
+    others the unit is only where they work.
+    """
+    if role == 'faculty_admin' and units is None:
+        units = frozenset()  # a scope is missing: nothing rather than everything
+    elif role not in {'faculty_admin', 'teacher'}:
+        units = None
     if role == 'owner':
         return (Grant(ALL),)
     if not is_staff(role):
         return ()
+    if role == 'teacher':
+        # A teacher marks, plans and publishes in their own courses, never in a colleague's.
+        teaching = Grant(permissions & OWN_COURSES, own_courses=True)
+        return (teaching, *_within(permissions - OWN_COURSES, units))
+    return _within(permissions, units)
+
+
+def _within(permissions, units):
     if units is None:
         return (Grant(permissions),)
     return (Grant(permissions - LIMITABLE), Grant(permissions & LIMITABLE, units))

@@ -1,6 +1,7 @@
 """Read side of the admission campaigns: nothing here writes."""
+from app.modules.access_control.application.contracts import Permission as P, may, may_somewhere
 from app.modules.admissions_catalog.application.read_models import PublicCampaignDetail, PublicCampaignList
-from app.modules.admissions_catalog.domain.policies import availability, publication_issues, can_manage_campaigns, ensure_campaign_scope, is_faculty_scoped
+from app.modules.admissions_catalog.domain.policies import availability, publication_issues, ensure_campaign_right, ensure_campaign_scope
 
 
 class AdmissionCampaignQueries:
@@ -14,8 +15,7 @@ class AdmissionCampaignQueries:
         member = self.access.active_member(institution_id, actor_id)
         if not member:
             raise PermissionError("campus_membership_required")
-        if not can_manage_campaigns(member.role):
-            raise PermissionError("campus_role_forbidden")
+        ensure_campaign_right(may_somewhere(member, P.CAMPAIGNS_VIEW))
         return member
 
     def _campaign(self, actor_id, institution_id, campaign_id):
@@ -23,18 +23,13 @@ class AdmissionCampaignQueries:
         campaign = self.repo.campaign(institution_id, campaign_id)
         if not campaign:
             raise ValueError("admissions_campaign_not_found")
-        if is_faculty_scoped(member.role):
-            ensure_campaign_scope(member.role, campaign.program_unit_id,
-                                  self.access.unit_subtree_ids(institution_id, member.unit_id))
+        ensure_campaign_scope(may(member, P.CAMPAIGNS_VIEW, campaign.program_unit_id))
         return campaign
 
     def list_managed(self, actor_id, institution_id):
         member = self._manager(actor_id, institution_id)
         campaigns = self.repo.list(institution_id)
-        if not is_faculty_scoped(member.role):
-            return campaigns
-        allowed = self.access.unit_subtree_ids(institution_id, member.unit_id)
-        return tuple(c for c in campaigns if c.program_unit_id in allowed)
+        return tuple(c for c in campaigns if may(member, P.CAMPAIGNS_VIEW, c.program_unit_id))
 
     def detail_managed(self, actor_id, institution_id, campaign_id):
         campaign = self._campaign(actor_id, institution_id, campaign_id)

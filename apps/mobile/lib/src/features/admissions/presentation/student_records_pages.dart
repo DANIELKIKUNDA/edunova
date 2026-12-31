@@ -248,7 +248,7 @@ class _StudentDossierState
                     onPressed: () => _state(d),
                     icon: const Icon(Icons.rule_outlined),
                     label: const Text('Modifier l’état du dossier')),
-              if (_may('records.enrol')) FilledButton.icon(
+              if (_may('records.reenrol')) FilledButton.icon(
                   onPressed: () => _register(d),
                   icon: const Icon(Icons.event_repeat_outlined),
                   label: const Text('Réinscrire à une année')),
@@ -272,7 +272,7 @@ class _StudentDossierState
                                   admissionStatus(reg.state),
                                   'Inscrit le ${reg.at.split('T').first}',
                                 ].join(' · '))),
-                            if (!_own && reg.allowed.isNotEmpty && _may('records.state'))
+                            if (!_own && reg.allowed.isNotEmpty && _may('records.registration_state'))
                               OutlinedButton.icon(
                                   onPressed: () => _registration(d, reg),
                                   icon:

@@ -23,5 +23,5 @@ def test_adjournment_leaves_the_work_open():
 
 
 def test_research_staff_are_the_academic_officers():
-    from app.modules.research.domain.policies import is_staff
-    assert is_staff('academic_admin') and not is_staff('admin')
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.RESEARCH_CREATE in DEFAULTS['academic_admin'] - DEFAULTS['admin']

@@ -4,7 +4,8 @@ Other contexts depend on these types only, never on Campus entities.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
@@ -49,6 +50,12 @@ class ActiveMember:
     account_id: str
     role: MemberRole
     unit_id: str | None = None
+    find_rights: Callable | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def rights(self):
+        """What this institution allows the member to do, looked up only when asked."""
+        return self.find_rights() if self.find_rights else None
 
 
 @dataclass(frozen=True, slots=True)

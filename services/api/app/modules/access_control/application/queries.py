@@ -1,6 +1,6 @@
 """Read side: who may do what, and the settings screen. Never writes."""
 from app.modules.access_control.application.ports import AccessRepository, CampusAccess, People
-from app.modules.access_control.domain.catalog import CATALOG, DEFAULTS, FIXED_ROLES, MODELS, Permission
+from app.modules.access_control.domain.catalog import CATALOG, DEFAULTS, FIXED_ROLES, MODELS, WATCHED_PAIRS, Permission
 from app.modules.access_control.domain.model import (
     Profile, Rights, ensure_allowed, function_grant, is_staff, role_grants)
 
@@ -13,6 +13,9 @@ class AccessQueries:
 
     def profile(self, institution, key):
         return self.repo.profile(institution, key) or Profile.starting(institution, key)
+
+    def role_permissions(self, institution, role):
+        return self.profile(institution, role).permissions
 
     def rights_of(self, institution, account) -> Rights:
         member = self.campus.active_member(institution, account)
@@ -39,13 +42,15 @@ class AccessQueries:
         return {'titles': titles, 'permissions': sorted(self._rights(institution, member).somewhere())}
 
     def settings(self, actor, institution):
-        ensure_allowed(self.rights_of(institution, actor), Permission.SETTINGS_ACCESS)
+        ensure_allowed(self.rights_of(institution, actor), Permission.SETTINGS_ACCESS_VIEW)
         saved = {p.key: p for p in self.repo.profiles(institution)}
         profiles = [saved.get(role) or Profile.starting(institution, role) for role in DEFAULTS]
         profiles += [p for p in saved.values() if p.custom]
-        return {'permissions': [{'code': i.code, 'module': i.module, 'label': i.label, 'limitable': i.limitable,
+        return {'permissions': [{'code': i.code, 'module': i.module, 'group': i.group, 'writes': i.writes, 'own_courses': i.own_courses,
+                                 'needs': sorted(i.needs), 'label': i.label, 'limitable': i.limitable,
                                  'sensitive': i.sensitive} for i in CATALOG],
                 'profiles': [profile_view(p) for p in profiles],
+                'watched_pairs': [{'codes': [a, b], 'message': message} for a, b, message in WATCHED_PAIRS],
                 'models': [{'code': code, 'label': label} for code, (label, _) in MODELS.items()],
                 'members': [{'account_id': m.account_id, 'role': m.role.value,
                              'name': self.people(institution, m.account_id)}

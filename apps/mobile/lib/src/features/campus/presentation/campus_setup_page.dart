@@ -6,6 +6,7 @@ import '../../../core/di/providers.dart';
 import '../../../core/security/local_account_access.dart';
 import '../infrastructure/campus_setup_gateway.dart';
 import 'campus_membership_actions.dart';
+import '../domain/member_permissions.dart';
 
 final campusSetupAccountAccessProvider = Provider<LocalAccountAccess>(
   (ref) => LocalAccountAccess(),
@@ -70,8 +71,10 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
       _members = [];
   String _filter = '';
   CampusSetupGateway get _gateway => ref.read(campusSetupGatewayProvider);
-  bool get _canCurriculum =>
-      campusCurriculumRoles.contains(_membership['role']);
+  bool get _canCurriculum => _may('curricula.view',
+      byRole: campusCurriculumRoles.contains(_membership['role']));
+  bool _may(String permission, {bool byRole = true}) =>
+      memberMay(_membership, permission, byRole: byRole);
   bool get _facultyOnly => _membership['role'] == 'faculty_admin';
 
   @override
@@ -230,7 +233,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
       final membership = CampusRow.from(row['membership'] as Map);
       if (institution['state'] != 'active' ||
           membership['state'] != 'active' ||
-          !campusStructureRoles.contains(membership['role'])) {
+          !campusMayOrganize(membership)) {
         throw StateError('structure_role_required');
       }
       final iid = _iid!;
@@ -240,7 +243,8 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
         _gateway.units(iid),
         _gateway.periods(iid),
         _gateway.cohorts(iid),
-        if (campusCurriculumRoles.contains(membership['role']))
+        if (memberMay(membership, 'curricula.view',
+            byRole: campusCurriculumRoles.contains(membership['role'])))
           _gateway.curricula(iid),
       ]);
       await _guard(epoch);
@@ -489,7 +493,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
   }
 
   List<CampusRow> get _assignable => [
-        for (final role in campusAssignableRoles(_membership['role']))
+        for (final role in campusOfferedRoles(_membership))
           {'id': role, 'name': campusRoleLabel(role)},
       ];
 
@@ -1140,7 +1144,24 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
         ),
       );
 
-  Widget _action(String text, VoidCallback? action) => OutlinedButton.icon(
+  static const _needs = {
+    'Campus': 'structure.units',
+    'Section': 'structure.units',
+    'Faculté': 'structure.units',
+    'Département': 'structure.units',
+    'Programme': 'structure.units',
+    'Année académique': 'structure.years',
+    'Semestre': 'structure.years',
+    'Trimestre': 'structure.years',
+    'Promotion': 'structure.cohorts',
+    'Programme de cours': 'curricula.create',
+    'Inviter un membre': 'members.invite',
+  };
+
+  Widget _action(String text, VoidCallback? action) =>
+      _needs[text] != null && !_may(_needs[text]!)
+          ? const SizedBox.shrink()
+          : OutlinedButton.icon(
         onPressed: _busy ? null : action,
         icon: const Icon(Icons.add),
         label: Text(text),
@@ -1216,7 +1237,9 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
                       'Les accès, modifications et validations sont contrôlés par le serveur. Aucun changement n’est mis en file hors connexion.',
                     ),
                     trailing:
-                        !_facultyOnly && _institution['row_version'] is int
+                        !_facultyOnly &&
+                                _may('structure.identity') &&
+                                _institution['row_version'] is int
                             ? IconButton(
                                 tooltip: 'Modifier l’établissement',
                                 onPressed: _busy ? null : _editInstitution,
@@ -1520,21 +1543,25 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
                                       }
                                     },
                                     itemBuilder: (_) => [
-                                      const PopupMenuItem(
+                                      if (_may('members.role'))
+                                        const PopupMenuItem(
                                         value: 'role',
                                         child: Text('Modifier le rôle'),
                                       ),
-                                      if (member['state'] == 'active')
+                                      if (member['state'] == 'active' &&
+                                          _may('members.state'))
                                         const PopupMenuItem(
                                           value: 'suspended',
                                           child: Text('Suspendre'),
                                         ),
-                                      if (member['state'] == 'suspended')
+                                      if (member['state'] == 'suspended' &&
+                                          _may('members.state'))
                                         const PopupMenuItem(
                                           value: 'active',
                                           child: Text('Réactiver'),
                                         ),
-                                      const PopupMenuItem(
+                                      if (_may('members.state'))
+                                        const PopupMenuItem(
                                         value: 'revoked',
                                         child: Text('Révoquer'),
                                       ),

@@ -8,7 +8,7 @@ from app.modules.access_control.application.ports import AccessRights
 
 class OfficialDocumentQueries:
  def __init__(self,repo,service_desk,campus:CampusAccess,students,now,rights:AccessRights,jury=None,audit=None,academic_delivery_repo=None):self.rights=rights;self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
- def _staff(self,a,i):ensure_document_staff(self.rights.rights_of(i,a).allows(Permission.DOCUMENTS_ISSUE))
+ def _staff(self,a,i,permission=Permission.DOCUMENTS_VIEW):ensure_document_staff(self.rights.rights_of(i,a).allows(permission))
  def _governance(self,a,i,permission):ensure_document_governance(self.rights.rights_of(i,a).allows(permission))
  def get(self,a,i,d):
   doc=self.repo.get(i,d)

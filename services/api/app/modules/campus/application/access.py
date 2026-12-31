@@ -1,6 +1,7 @@
 """Read-only queries that Campus offers to the other contexts."""
 from __future__ import annotations
 
+from app.modules.access_control.application.contracts import default_rights
 from app.modules.campus.application.contracts import (
     ActiveMember, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
     NamedRef, PublicInstitution,
@@ -10,14 +11,25 @@ from app.modules.campus.domain.model import is_active_institution, is_active_mem
 
 
 class CampusAccessQueries:
-    def __init__(self, repository):
+    def __init__(self, repository, rights_source=None):
         self.repository = repository
+        self.rights_source = rights_source
+
+    def _member(self, institution_id, account_id, membership) -> ActiveMember:
+        role, unit_id = MemberRole(membership.role.value), getattr(membership, "unit_id", None)
+
+        def rights():
+            if self.rights_source:
+                return self.rights_source.rights_of(institution_id, account_id)
+            return default_rights(role.value, self.unit_subtree_ids(institution_id, unit_id) if unit_id else None)
+
+        return ActiveMember(account_id, role, unit_id, rights)
 
     def active_member(self, institution_id: str, account_id: str) -> ActiveMember | None:
         membership = self.repository.membership(institution_id, account_id)
         if not membership or not is_active_membership(membership.state):
             return None
-        return ActiveMember(account_id, MemberRole(membership.role.value), getattr(membership, "unit_id", None))
+        return self._member(institution_id, account_id, membership)
 
     def enrolled_cohort_ids(self, institution_id: str, student_id: str) -> frozenset[str]:
         enrollments = self.repository.enrollments_for_student(institution_id, student_id)
@@ -99,7 +111,7 @@ class CampusAccessQueries:
 
     def active_members(self, institution_id: str) -> tuple[ActiveMember, ...]:
         return tuple(
-            ActiveMember(m.account_id, MemberRole(m.role.value), getattr(m, "unit_id", None))
+            self._member(institution_id, m.account_id, m)
             for m in self.repository.list_members(institution_id)
             if is_active_membership(m.state)
         )

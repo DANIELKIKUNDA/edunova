@@ -11,13 +11,9 @@ class ReviewState(StrEnum):NEEDS_REVIEW='needs_review';CLEARED='cleared';ESCALAT
 OPEN_STATES=frozenset({AssignmentState.PUBLISHED,AssignmentState.SCHEDULED})
 STUDENT_VISIBLE_STATES=frozenset({AssignmentState.SCHEDULED,AssignmentState.PUBLISHED,AssignmentState.CLOSED,AssignmentState.GRADING,AssignmentState.RESULTS_PUBLISHED})
 MAX_ATTACHMENT_BYTES=20*1024*1024
-# Campus roles (their string values) that act on any course of the institution.
-ACADEMIC_STAFF_ROLES=frozenset({'owner','rector','admin','academic_admin','faculty_admin'})
 DEFAULT_SIMILARITY_THRESHOLD=.75
 MIN_SIMILARITY_WORD_CHARS=3
 
-def manages_every_course(role):
- return role in ACADEMIC_STAFF_ROLES
 def teaches_course(role,course_assignment):
  """A teacher acts only on a course actively assigned to them."""
  return bool(role=='teacher' and course_assignment and course_assignment.active)

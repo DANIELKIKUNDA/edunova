@@ -18,8 +18,8 @@ def test_a_course_is_not_its_own_prerequisite():
 
 
 def test_curricula_are_not_edited_by_faculty_admins():
-    from app.modules.academic_catalog.domain.policies import CURRICULUM_EDITOR_ROLES
-    assert 'academic_admin' in CURRICULUM_EDITOR_ROLES and 'faculty_admin' not in CURRICULUM_EDITOR_ROLES
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.CURRICULA_COURSES in DEFAULTS['academic_admin'] - DEFAULTS['faculty_admin']
 
 
 def test_only_a_published_curriculum_is_published():

@@ -21,6 +21,9 @@ final juryReadProvider = Provider<JuryReadPort>((ref) => ref.watch(_juryApi));
 final juryCommandProvider = Provider<JuryCommandPort>(
   (ref) => ref.watch(_juryApi),
 );
+bool juryReader(CampusWorkspace w) =>
+    w.permissions?.contains('jury.view') ?? juryOfficer(w.role);
+
 bool juryOfficer(CampusWorkspaceRole r) => const {
       CampusWorkspaceRole.owner,
       CampusWorkspaceRole.rector,
@@ -65,8 +68,8 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
   @override
   String get title => 'Jury et délibérations';
   @override
-  bool allowed(CampusWorkspaceRole role) =>
-      juryOfficer(role) || role == CampusWorkspaceRole.student;
+  bool allowedIn(CampusWorkspace w) =>
+      w.role == CampusWorkspaceRole.student || juryReader(w);
   @override
   Future<JuryHomeView> readBoard(CampusWorkspace w) => ref
       .read(juryReadProvider)
@@ -162,7 +165,7 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
         ] else ...[
           section('Sessions de délibération', Icons.gavel_outlined),
           if (b.options.isNotEmpty)
-            action('Créer une session de jury', Icons.add, () => _create(b))
+            action(needs: 'jury.create', 'Créer une session de jury', Icons.add, () => _create(b))
           else
             card('Aucune promotion avec un programme publié et des étudiants.'),
           if (b.sessions.isEmpty) card('Aucune session de jury.'),
@@ -204,7 +207,7 @@ class _JurySessionPageState
   @override
   String get title => 'Session de jury';
   @override
-  bool allowed(CampusWorkspaceRole role) => juryOfficer(role);
+  bool allowedIn(CampusWorkspace w) => juryReader(w);
   @override
   Future<JuryBoard> readBoard(CampusWorkspace w) =>
       ref.read(juryReadProvider).juryBoard(institution, widget.sessionId);
@@ -316,7 +319,7 @@ class _JurySessionPageState
           ),
         ),
       if (draft && b.eligible.isNotEmpty)
-        action('Nommer un membre', Icons.person_add_alt, () => _appoint(b)),
+        action(needs: 'jury.members', 'Nommer un membre', Icons.person_add_alt, () => _appoint(b)),
       section('Dossiers à délibérer', Icons.school_outlined),
       if (b.students.isEmpty)
         card('Aucun étudiant admissible à la délibération.'),
@@ -326,7 +329,7 @@ class _JurySessionPageState
         children: [
           if (s.lmd)
             action(
-              'Grille et palmarès',
+              needs: 'jury.documents', 'Grille et palmarès',
               Icons.table_chart_outlined,
               () => context.push(
                 '/campus/jury/${Uri.encodeComponent(institution)}/${Uri.encodeComponent(s.id)}/grid',
@@ -334,7 +337,7 @@ class _JurySessionPageState
             ),
           if (draft && b.students.length > 1)
             action(
-              'Calculer toute la promotion',
+              needs: 'jury.evaluate', 'Calculer toute la promotion',
               Icons.calculate_outlined,
               () => _together(
                 'Calculer toute la promotion',
@@ -344,7 +347,7 @@ class _JurySessionPageState
             ),
           if (draft && ownVoting && b.students.length > 1)
             action(
-              'Adopter tous les dossiers restants',
+              needs: 'jury.vote', 'Adopter tous les dossiers restants',
               Icons.done_all,
               () => _together(
                 'Adopter tous les dossiers restants',
@@ -370,7 +373,7 @@ class _JurySessionPageState
                   const Text('Non évalué'),
                   if (draft)
                     action(
-                      'Évaluer le dossier',
+                      needs: 'jury.evaluate', 'Évaluer le dossier',
                       Icons.rule,
                       () => _evaluate(student),
                     ),
@@ -388,7 +391,7 @@ class _JurySessionPageState
                       ownVoting &&
                       !student.votes.any((v) => v.accountId == w.accountId))
                     action(
-                      'Voter',
+                      needs: 'jury.vote', 'Voter',
                       Icons.how_to_vote_outlined,
                       () => _vote(student),
                     ),
@@ -399,7 +402,7 @@ class _JurySessionPageState
         ),
       section('Procès-verbal et publication', Icons.description_outlined),
       if (draft)
-        action('Verrouiller la délibération', Icons.lock_outline, () async {
+        action(needs: 'jury.lock', 'Verrouiller la délibération', Icons.lock_outline, () async {
           if (await confirm(
                 'Verrouiller les résultats et les votes ? Le serveur vérifie le quorum et les preuves académiques.',
               ) &&
@@ -413,12 +416,12 @@ class _JurySessionPageState
         ),
       if (s.state == 'locked' && b.minutes == null)
         action(
-          'Générer le procès-verbal',
+          needs: 'jury.minutes', 'Générer le procès-verbal',
           Icons.description_outlined,
           () => perform(() => api.generateJuryMinutes(institution, s.id)),
         ),
       if (s.state == 'locked' && b.minutes != null)
-        action('Publier les décisions', Icons.publish, () async {
+        action(needs: 'jury.publish', 'Publier les décisions', Icons.publish, () async {
           if (await confirm(
                 'Rendre chaque décision officielle visible uniquement à son étudiant ?',
               ) &&
@@ -447,7 +450,7 @@ class _JuryGridPageState extends SecureBoardState<JuryGridPage, JuryGrid> {
   @override
   String get title => 'Grille et palmarès';
   @override
-  bool allowed(CampusWorkspaceRole role) => juryOfficer(role);
+  bool allowedIn(CampusWorkspace w) => juryReader(w);
   @override
   Future<JuryGrid> readBoard(CampusWorkspace w) =>
       ref.read(juryReadProvider).juryGrid(institution, widget.sessionId);

@@ -1,8 +1,9 @@
 """Read side of campus_services: never writes."""
 from urllib.parse import urlsplit
 from ipaddress import ip_address
+from app.modules.access_control.application.contracts import Permission as P, may
 from app.modules.campus_services.application.ports import CampusAccess
-from app.modules.campus_services.domain.policies import (alumni_access_is_revoked, can_administer,
+from app.modules.campus_services.domain.policies import (alumni_access_is_revoked,
     holds_active_membership, is_verified_alumni)
 
 
@@ -30,9 +31,9 @@ class CampusAlumniQueries:
         p = self.repo.own(institution, account)
         if not p or not is_verified_alumni(p['status']):
             raise PermissionError('alumni_verified_membership_required')
-    def staff(self, account, institution):
+    def staff(self, account, institution, permission):
         m = self.member(account, institution)
-        if not can_administer(m.role):
+        if not may(m, permission):
             raise PermissionError('alumni_administrator_required')
     def my_institutions(self, account):
         """Discover only verified personal alumni networks without active enrollment.
@@ -53,7 +54,7 @@ class CampusAlumniQueries:
         self._viewer(account, institution) if self.repo.own(institution, account) else self.member(account, institution)
         return self.repo.own(institution, account)
     def pending(self, account, institution):
-        self.staff(account, institution)
+        self.staff(account, institution,P.ALUMNI_VERIFY)
         return self.repo.pending(institution)
     def directory(self, account, institution):
         self._viewer(account, institution)

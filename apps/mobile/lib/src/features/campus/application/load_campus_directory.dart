@@ -19,7 +19,8 @@ class LoadCampusDirectory {
     }
     final directory = await readPort.loadDirectory(institutionId);
     if (directory.workspace.institutionId != institutionId ||
-        directory.workspace.role != CampusWorkspaceRole.auditor) {
+        !(directory.workspace.permissions?.contains('members.view') ??
+            directory.workspace.role == CampusWorkspaceRole.auditor)) {
       throw const CampusWorkspaceException(CampusWorkspaceFailure.forbidden);
     }
     return directory;

@@ -200,11 +200,6 @@ def may_read_own_finance(account_id, student):
     return account_id == student.account_id
 
 
-def sees_only_own_drawer(may_collect, may_manage):
-    """A cashier counts their own drawer; whoever manages or only reviews sees them all."""
-    return may_collect and not may_manage
-
-
 def ensure_cash_refund_allowed(receipt, actor, session):
     if receipt.payment_method != 'cash':
         raise ValueError('finance_provider_refund_confirmation_required')

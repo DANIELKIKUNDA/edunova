@@ -148,7 +148,7 @@ def ensure_document_governance(allowed):
         raise PermissionError('official_document_governance_required')
 
 
-_HELD_KINDS = {'transcript': 'transcript', 'diploma': 'diploma'}
+_HELD_KINDS = {'transcript': 'transcript', 'diploma': 'diploma', 'attestation': 'attestation', 'certificate': 'attestation'}
 
 
 def held_process(kind):

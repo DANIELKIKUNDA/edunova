@@ -1,5 +1,6 @@
 """Write side of campus_services: each command is one transaction."""
 from __future__ import annotations
+from app.modules.access_control.application.contracts import Permission as P, may
 from app.shared.application.ports.unit_of_work import transactional
 """Business rules for university physical-resource reservations.
 
@@ -11,7 +12,7 @@ from app.modules.campus_services.application.ports import CampusAccess
 from app.modules.campus_services.domain.model import CampusResource, CampusBooking, MaintenanceTicket
 from app.modules.campus_services.domain.policies import (ensure_academic_allocation_version, ensure_maintenance_transition_request,
     ensure_resource_version, ensure_teaching_assignment_version,
-    can_administer, is_read_only)
+    is_read_only)
 
 
 class CampusServicesCommands:
@@ -25,7 +26,7 @@ class CampusServicesCommands:
                              entity_type=target, entity_id=id, metadata={})
     @transactional
     def register_resource(self, account, institution, *, kind, code, name, location='', capacity=1):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_MANAGE)
         resource = CampusResource.register('res_' + uuid.uuid4().hex, institution, kind=kind,
                                            code=code, name=name, location=location,
                                            capacity=capacity, now=self.now())
@@ -45,7 +46,7 @@ class CampusServicesCommands:
         return result
     @transactional
     def transition_maintenance(self, account, institution, ticket_id, expected_version, action, note=''):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_MAINTENANCE)
         ensure_maintenance_transition_request(expected_version, action, note)
         result = self.repo.transition_maintenance(
             institution, ticket_id, expected_version, action, note.strip(), self.now())
@@ -53,7 +54,7 @@ class CampusServicesCommands:
         return result
     @transactional
     def deactivate_resource(self, account, institution, resource_id, expected_version):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_MANAGE)
         ensure_resource_version(expected_version)
         resource = self.repo.deactivate_resource(institution, resource_id, expected_version, self.now())
         self._audit(account, 'campus.resource.deactivated', 'campus_resource', resource.id)
@@ -74,28 +75,28 @@ class CampusServicesCommands:
         return booking
     @transactional
     def assign_teaching_room(self, account, institution, teaching_session_id, resource_id):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_ALLOCATE)
         result = self.repo.assign_teaching_room(institution, teaching_session_id,
                                                  resource_id, account, self.now())
         self._audit(account, 'campus.teaching_room.assigned', 'campus_teaching_room', result['id'])
         return result
     @transactional
     def release_teaching_room(self, account, institution, assignment_id, expected_version):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_ALLOCATE)
         ensure_teaching_assignment_version(expected_version)
         result = self.repo.release_teaching_room(institution, assignment_id, expected_version)
         self._audit(account, 'campus.teaching_room.released', 'campus_teaching_room', assignment_id)
         return result
     @transactional
     def assign_calendar_resource(self, account, institution, event_id, resource_id):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_ALLOCATE)
         result = self.repo.assign_calendar_resource(institution, event_id, resource_id,
                                                    account, self.now())
         self._audit(account, 'campus.academic_resource.assigned', 'campus_academic_allocation', result['id'])
         return result
     @transactional
     def release_calendar_resource(self, account, institution, allocation_id, expected_version):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ROOMS_ALLOCATE)
         ensure_academic_allocation_version(expected_version)
         result = self.repo.release_calendar_resource(institution, allocation_id, expected_version)
         self._audit(account, 'campus.academic_resource.released', 'campus_academic_allocation', allocation_id)
@@ -106,7 +107,7 @@ class CampusServicesCommands:
         current = self.repo.booking(institution, booking_id)
         if current is None:
             raise ValueError('campus_booking_not_found')
-        if current.requested_by != account and not can_administer(member.role):
+        if current.requested_by != account and not may(member, P.ROOMS_BOOKINGS_CANCEL):
             raise PermissionError('campus_booking_owner_required')
         if is_read_only(member.role):
             raise PermissionError('campus_services_auditor_read_only')

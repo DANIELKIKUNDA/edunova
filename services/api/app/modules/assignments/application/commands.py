@@ -1,4 +1,5 @@
 """Write side of assignments: each command is one transaction."""
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.assignments.application.policy import AssignmentPolicy
 from app.shared.application.ports.unit_of_work import transactional
 from dataclasses import replace
@@ -15,19 +16,19 @@ class AssignmentCommands(AssignmentPolicy):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type=t,entity_id=id,metadata=meta or {})
  @transactional
  def create(self,a,i,offering_id,*,title,instructions='',kind=AssignmentKind.INDIVIDUAL,opens_at=None,due_at,closes_at=None,max_attempts=1,max_score=20.0):
-  self.queries.teacher(a,i,offering_id)
+  self.queries.teacher(a,i,offering_id,P.WORK_CREATE)
   x=Assignment.create(uuid4().hex,i,offering_id,title=title,instructions=instructions,kind=kind,opens_at=opens_at,due_at=due_at,closes_at=closes_at,max_attempts=max_attempts,max_score=max_score,created_by=a,now=self.now());self.repo.save_assignment(x);self._audit(a,'assignment.created','assignment',x.id);return x
  @transactional
  def add_criterion(self,a,i,assignment_id,*,label,description='',max_points):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_CREATE)
   c=x.new_criterion(uuid4().hex,len(self.repo.criteria(assignment_id))+1,label=label,description=description,max_points=max_points,now=self.now());self.repo.save_criterion(c);return c
  @transactional
  def publish(self,a,i,assignment_id,expected_version):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_PUBLISH)
   y=x.publish(expected_version,self.repo.criteria(x.id),self.now());self.repo.save_assignment(y,x.row_version);self._audit(a,'assignment.published','assignment',x.id,{'state':y.state.value});self._announce(y);return y
  @transactional
  def submit(self,a,i,assignment_id,*,text_content='',attachment_refs=(),group_key=None):
@@ -44,21 +45,21 @@ class AssignmentCommands(AssignmentPolicy):
  def propose_grade(self,a,i,submission_id,*,proposed_score,feedback='',criterion_scores=(),confidence=None,source='ai_assist'):
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
-  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id,P.WORK_GRADE)
   if proposed_score is not None:x.ensure_score(proposed_score)
   g=GradingDecision(uuid4().hex,i,s.id,proposed_score,None,feedback.strip(),tuple(criterion_scores),confidence,source,None,self.now(),self.now());self.repo.save_grade(g);self._audit(a,'assignment.grade.proposed','grading_decision',g.id,{'source':source});return g
  @transactional
  def validate_grade(self,a,i,submission_id,*,final_score,feedback=None):
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
-  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id,P.WORK_VALIDATE)
   x.ensure_score(final_score)
   n=self.now();g=GradingDecision.validated(uuid4().hex,self.repo.grade_for_submission(s.id),s,final_score,feedback,a,n);self.repo.save_grade(g);self.repo.save_submission(s.graded(n),s.row_version);self._audit(a,'assignment.grade.validated','grading_decision',g.id);return g
  @transactional
  def similarity_flags(self,a,i,assignment_id,threshold=DEFAULT_SIMILARITY_THRESHOLD):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id);subs=self.repo.submissions(assignment_id);out=[]
+  self.queries.teacher(a,i,x.offering_id,P.WORK_SIMILARITY);subs=self.repo.submissions(assignment_id);out=[]
   for n,p in enumerate(subs):
    A=similarity_tokens(p.text_content)
    if not A:continue
@@ -73,13 +74,13 @@ class AssignmentCommands(AssignmentPolicy):
  def transition(self,a,i,assignment_id,*,to_state,expected_version):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_STATE)
   y=x.transition(to_state,expected_version,self.now());self.repo.save_assignment(y,x.row_version);self._audit(a,'assignment.state.changed','assignment',x.id,{'from':x.state.value,'to':y.state.value});self._announce(y);return y
  @transactional
  def create_group(self,a,i,assignment_id,*,group_key,members):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_GROUPS)
   g=x.new_group(uuid4().hex,group_key,members,self.now())
   for stu in g.member_account_ids:self.queries.student_access(stu,i,x.offering_id)
   self.repo.save_group(g);self._audit(a,'assignment.group.created','assignment_group',g.id);return g
@@ -87,14 +88,14 @@ class AssignmentCommands(AssignmentPolicy):
  def add_auto_item(self,a,i,assignment_id,*,kind,prompt,expected_answer,points,tolerance=None):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_CREATE)
   q=x.new_auto_item(uuid4().hex,kind=kind,prompt=prompt,expected_answer=expected_answer,points=points,tolerance=tolerance,now=self.now());self.repo.save_auto_item(q);return q
  @transactional
  def deterministic_grade(self,a,i,submission_id,*,answers):
   import sympy as sp
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
-  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id,P.WORK_GRADE)
   items=self.repo.auto_items(x.id);score=0.0;details=[]
   amap=dict(answers)
   def symbolically_equal(got,expected):
@@ -110,19 +111,19 @@ class AssignmentCommands(AssignmentPolicy):
  def grant_reopen(self,a,i,assignment_id,*,until,reason,student_account_id=None,group_key=None):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_REOPEN)
   g=x.new_reopening(uuid4().hex,until=until,reason=reason,student_account_id=student_account_id,group_key=group_key,granted_by=a,now=self.now());self.repo.save_reopen(g);self._audit(a,'assignment.reopened','assignment',x.id,{'reason':reason});return g
  @transactional
  def review_similarity(self,a,i,flag_id,*,decision):
   f=self.repo.similarity(flag_id)
   if not f or f.institution_id!=i:raise ValueError('similarity_not_found')
-  x=self.repo.assignment(i,f.assignment_id);self.queries.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,f.assignment_id);self.queries.teacher(a,i,x.offering_id,P.WORK_SIMILARITY)
   state=ReviewState(decision);y=replace(f,review_state=state.value);self.repo.save_similarity(y);self._audit(a,'assignment.similarity.reviewed','similarity_flag',f.id,{'decision':state.value});return y
  @transactional
  def publish_results(self,a,i,assignment_id,*,expected_version):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_RESULTS_PUBLISH)
   subs=self.repo.submissions(x.id)
   x.ensure_results_publishable(expected_version,subs,[self.repo.grade_for_submission(s.id) for s in subs] if x.is_in_grading else [])
   return self.transition(a,i,x.id,to_state=AssignmentState.RESULTS_PUBLISHED,expected_version=expected_version)
@@ -130,7 +131,7 @@ class AssignmentCommands(AssignmentPolicy):
  def retract_results(self,a,i,assignment_id,*,expected_version,reason):
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.queries.teacher(a,i,x.offering_id)
+  self.queries.teacher(a,i,x.offering_id,P.WORK_RESULTS_RETRACT)
   x.ensure_results_retractable(expected_version,reason)
   y=self.transition(a,i,x.id,to_state=AssignmentState.GRADING,expected_version=expected_version)
   self._audit(a,'assignment.results.retracted','assignment',x.id,{'reason':reason.strip()})
@@ -170,7 +171,7 @@ class AssignmentCommands(AssignmentPolicy):
   """Ask the AI for a proposed score. It stays a proposal: only the teacher validates."""
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
-  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,s.assignment_id);self.queries.teacher(a,i,x.offering_id,P.WORK_GRADE_AI)
   if not self.ai_grader:raise ValueError('assignment_ai_unavailable')
   s.ensure_has_text_answer()
   criteria=self.repo.criteria(x.id)

@@ -2,13 +2,14 @@
 from hashlib import sha256
 import json
 from uuid import uuid4
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.jury.domain.model import JurySession,JuryOutcome,JuryState,JuryDecision,JuryMember,JuryMemberRole,JuryVote,JuryVoteChoice,JuryMinutes
 from app.modules.jury.domain.policies import (
     deliberate, ensure_academic_registration, ensure_course_results, ensure_curriculum_governs_cohort,
     ensure_evidence_current, ensure_quorum, ensure_student_in_scope, registered_courses,
-    session_registrations, eligible_jury_member, ensure_eligible_jury_member)
+    session_registrations, ensure_eligible_jury_member)
 from app.modules.jury.application.ports import CampusAccess
-from app.modules.jury.application.access import require_officer, require_session
+from app.modules.jury.application.access import may_sit, require_right, require_session
 from app.modules.jury.application.transcripts import Transcripts
 from app.modules.jury.domain.lmd import LmdRules
 from app.shared.application.ports.unit_of_work import transactional
@@ -18,16 +19,21 @@ class JuryCommands:
     def __init__(self,repo,campus:CampusAccess,students,unit_of_work,now,audit=None,academic=None,results=None):
         self.transcripts=Transcripts(students,academic,results)
         self.repo=repo;self.campus=campus;self.students=students;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit;self.academic=academic
-    def _staff(self,actor,institution):require_officer(self.campus,institution,actor)
     def _get(self,institution,session_id):
         # Writers of one session are serialized: no vote can slip in while it is locked.
         self.repo.lock_session(session_id)
         return require_session(self.repo,institution,session_id)
+    def _open(self,actor,institution,session_id,permission):
+        """The locked session, once the actor's right over its cohort is checked."""
+        require_right(self.campus,institution,actor,permission)
+        x=self._get(institution,session_id)
+        require_right(self.campus,institution,actor,permission,x.cohort_id)
+        return x
     def _audit(self,actor,action,target,metadata=None):
         if self.audit:self.audit.record(actor_id=actor,action=action,target_type='jury',target_id=target,metadata=metadata or {})
     @transactional
     def create(self,actor,institution,cohort_id,academic_year_id,curriculum_id,name,min_credits,quorum=1,rules=None):
-        self._staff(actor,institution)
+        require_right(self.campus,institution,actor,P.JURY_CREATE,cohort_id)
         cohort=self.campus.cohort(institution,cohort_id)
         if not cohort:raise ValueError('jury_cohort_not_found')
         JurySession.ensure_rule_is_valid(name,min_credits,quorum)
@@ -39,12 +45,12 @@ class JuryCommands:
         self.repo.create(x);self._audit(actor,'jury.session.created',x.id);return x
     @transactional
     def evaluate(self,actor,institution,session_id,student_id,reason):
-        self._staff(actor,institution);session=self._get(institution,session_id)
+        session=self._open(actor,institution,session_id,P.JURY_EVALUATE)
         return self._evaluate(actor,institution,session,student_id,reason)
     @transactional
     def evaluate_all(self,actor,institution,session_id,reason):
         """The whole cohort in one decision; students who cannot be judged are named, not hidden."""
-        self._staff(actor,institution);session=self._get(institution,session_id)
+        session=self._open(actor,institution,session_id,P.JURY_EVALUATE)
         session.ensure_open();JuryOutcome.ensure_reason(reason)
         done={o.id for o in self.repo.outcomes(session_id)};recorded=0;skipped=[]
         for student in self.students.list_by_institution(institution):
@@ -56,7 +62,7 @@ class JuryCommands:
     @transactional
     def adopt_all(self,actor,institution,session_id,rationale):
         """One approval for every file this member has not voted on yet; earlier votes stand."""
-        self._staff(actor,institution);x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_VOTE)
         x.ensure_open();self._ensure_voter(actor,session_id);adopted=0
         for outcome in self.repo.outcomes(session_id):
             votes=self.repo.votes(session_id,outcome.student_id)
@@ -87,20 +93,20 @@ class JuryCommands:
         self.repo.save_outcome(x);self._audit(actor,'jury.outcome.recorded',x.id,{'student_id':student_id,'decision':decision.value,'evidence_hash':digest});return x
     @transactional
     def add_member(self,actor,institution,session_id,account_id,role='member',voting=True):
-        self._staff(actor,institution); x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_MEMBERS)
         x.ensure_open()
         member=self.campus.active_member(institution,account_id)
-        ensure_eligible_jury_member(member)
+        ensure_eligible_jury_member(may_sit(self.campus,institution,member,x.cohort_id))
         m=JuryMember.appoint(uuid4().hex,session_id,account_id,role=role,voting=voting,member=member,existing=lambda:self.repo.members(session_id),now=self.now()); self.repo.add_member(m); self._audit(actor,'jury.member.added',m.id,{'session_id':session_id,'account_id':account_id,'role':role}); return m
     @transactional
     def vote(self,actor,institution,session_id,student_id,choice,rationale):
-        self._staff(actor,institution); x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_VOTE)
         x.ensure_open()
         self._ensure_voter(actor,session_id)
         v=JuryVote.cast(uuid4().hex,session_id,student_id,actor,outcome=self.repo.outcome(session_id,student_id),votes=lambda:self.repo.votes(session_id,student_id),choice=choice,rationale=rationale,now=self.now()); self.repo.save_vote(v); self._audit(actor,'jury.vote.cast',v.id,{'student_id':student_id,'choice':choice}); return v
     @transactional
     def generate_minutes(self,actor,institution,session_id):
-        self._staff(actor,institution); x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_MINUTES)
         x.ensure_minutes_allowed()
         old=self.repo.minutes(session_id)
         if old:return old
@@ -109,15 +115,15 @@ class JuryCommands:
         digest=sha256(json.dumps(payload,sort_keys=True,separators=(',',':')).encode()).hexdigest(); m=JuryMinutes(uuid4().hex,session_id,digest,len(outcomes),actor,self.now()); self.repo.save_minutes(m); self._audit(actor,'jury.minutes.generated',m.id,{'session_id':session_id,'hash':digest}); return m
     @transactional
     def lock(self,actor,institution,session_id,expected_version):
-        self._staff(actor,institution);x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_LOCK)
         x.ensure_version(expected_version);x.ensure_lockable(self.repo.outcomes(x.id))
-        active=[m for m in self.repo.members(x.id) if eligible_jury_member(self.campus.active_member(institution,m.account_id))]
+        active=[m for m in self.repo.members(x.id) if may_sit(self.campus,institution,self.campus.active_member(institution,m.account_id),x.cohort_id)]
         ensure_quorum(x,active,lambda:self.repo.outcomes(x.id),lambda student_id:self.repo.votes(x.id,student_id))
         ensure_evidence_current(self.repo.outcomes(x.id),lambda student_id:self._evidence_hash(x,student_id))
         y=x.locked(self.now());self.repo.transition(y,x.row_version);self._audit(actor,'jury.session.locked',x.id);return y
     @transactional
     def publish(self,actor,institution,session_id,expected_version):
-        self._staff(actor,institution);x=self._get(institution,session_id)
+        x=self._open(actor,institution,session_id,P.JURY_PUBLISH)
         JurySession.ensure_version(x,expected_version);JurySession.ensure_publishable(x,lambda:self.repo.minutes(x.id))
         ensure_evidence_current(self.repo.outcomes(x.id),lambda student_id:self._evidence_hash(x,student_id))
         y=x.published(self.now());self.repo.transition(y,x.row_version);self._audit(actor,'jury.session.published',x.id);return y

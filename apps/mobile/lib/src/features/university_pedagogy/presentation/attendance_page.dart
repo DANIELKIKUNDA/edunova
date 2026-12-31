@@ -75,7 +75,7 @@ class _AttendancePageState
 
   @override
   List<Widget> content(AttendanceBoard b, CampusWorkspace w) {
-    final staff = pedagogicalStaff(w.role), s = b.session;
+    final staff = staffFor(w, 'attendance.view'), s = b.session;
     final api = ref.read(attendanceCommandProvider);
     return [
       section('Feuille de présence', Icons.fact_check_outlined),
@@ -83,7 +83,7 @@ class _AttendancePageState
         card('Aucun appel créé pour cette séance.'),
         if (staff)
           action(
-              'Préparer l’appel',
+              needs: 'attendance.open', 'Préparer l’appel',
               Icons.add,
               () => perform(
                   () => api.createAttendance(institution, widget.lessonId)))
@@ -94,13 +94,13 @@ class _AttendancePageState
         if (staff) ...[
           if (s.state == 'draft')
             action(
-                'Ouvrir l’appel',
+                needs: 'attendance.open', 'Ouvrir l’appel',
                 Icons.play_arrow,
                 () => perform(
                     () => api.transitionAttendance(institution, s, true))),
           if (s.state == 'open') ...[
             if (_code == null)
-              action('Afficher le QR dynamique', Icons.qr_code_2,
+              action(needs: 'attendance.open', 'Afficher le QR dynamique', Icons.qr_code_2,
                   () => _showCode(s)),
             if (_code != null)
               Card(
@@ -130,7 +130,7 @@ class _AttendancePageState
                             },
                             child: const Text('Masquer le code'))
                       ]))),
-            action('Clôturer l’appel', Icons.lock_outline, () async {
+            action(needs: 'attendance.close', 'Clôturer l’appel', Icons.lock_outline, () async {
               if (await confirm(
                       'Clôturer la séance et enregistrer les absents restants ?') &&
                   mounted) {

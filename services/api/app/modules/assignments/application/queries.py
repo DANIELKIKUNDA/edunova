@@ -1,4 +1,5 @@
 """Read side of assignments: never writes."""
+from app.modules.access_control.application.contracts import Permission as P, may
 from app.modules.assignments.application.policy import AssignmentPolicy
 from dataclasses import replace
 from uuid import uuid4
@@ -13,12 +14,12 @@ class AssignmentQueries(AssignmentPolicy):
   m=self.campus.active_member(i,a)
   if not m:raise PermissionError('assignment_membership_required')
   return m
- def teacher(self,a,i,o):
+ def teacher(self,a,i,o,permission):
   m=self._member(a,i);off=self.teaching_repo.offering(i,o)
   if not off:raise ValueError('assignment_offering_not_found')
-  if manages_every_course(m.role):return m
-  ass=self.teaching_repo.assignment(o,a)
-  if teaches_course(m.role,ass):return m
+  def unit():
+   cohort=self.campus.cohort(i,off.cohort_id);return cohort.program_unit_id if cohort else None
+  if may(m,permission,unit,teaches=teaches_course(m.role,self.teaching_repo.assignment(o,a))):return m
   raise PermissionError('assignment_teacher_required')
  def student_access(self,a,i,o):
   m=self._member(a,i)
@@ -51,7 +52,7 @@ class AssignmentQueries(AssignmentPolicy):
   return tuple(dict.fromkeys(self.campus.cohort_student_ids(off.cohort_id)))
  def offering_students(self,a,i,offering_id):
   """The list of students a teacher sees for a course (its cohort)."""
-  self.teacher(a,i,offering_id)
+  self.teacher(a,i,offering_id,P.WORK_VIEW)
   rows=[self._person(i,stu) for stu in self.offering_students_of(i,offering_id)]
   return tuple(sorted(rows,key=lambda r:(str(r['display_name']).casefold(),r['account_id'])))
  def _status_rows(self,x):
@@ -94,7 +95,7 @@ class AssignmentQueries(AssignmentPolicy):
   return c
  def teacher_assignments(self,a,i,offering_id):
   """Every TP of a course for its teacher, drafts included, with hand-in counts."""
-  self.teacher(a,i,offering_id)
+  self.teacher(a,i,offering_id,P.WORK_VIEW)
   out=[]
   for x in sorted(self.repo.assignments_for_offering(offering_id),key=lambda z:z.due_at,reverse=True):
    if x.institution_id!=i:continue
@@ -104,7 +105,7 @@ class AssignmentQueries(AssignmentPolicy):
   """The teacher's dashboard for one TP: who handed in, who is late, who is missing."""
   x=self.repo.assignment(i,assignment_id)
   if not x:raise ValueError('assignment_not_found')
-  self.teacher(a,i,x.offering_id)
+  self.teacher(a,i,x.offering_id,P.WORK_VIEW)
   rows=self._status_rows(x)
   return {'assignment':x,'criteria':self.repo.criteria(x.id),'auto_items':self.repo.auto_items(x.id) if hasattr(self.repo,'auto_items') else (),'counts':self._counts(rows),'students':tuple(rows)}
  def _attachments(self,s):
@@ -116,7 +117,7 @@ class AssignmentQueries(AssignmentPolicy):
  def submission_detail(self,a,i,submission_id):
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
-  x=self.repo.assignment(i,s.assignment_id);self.teacher(a,i,x.offering_id)
+  x=self.repo.assignment(i,s.assignment_id);self.teacher(a,i,x.offering_id,P.WORK_VIEW)
   return {'assignment':x,'submission':s,'grade':self.repo.grade_for_submission(s.id),'student':self._person(i,s.student_account_id),'attachments':self._attachments(s),'criteria':self.repo.criteria(x.id)}
  def student_overview(self,a,i,offering_id):
   """The TPs a student sees for a course, with where their own work stands."""
@@ -146,7 +147,7 @@ class AssignmentQueries(AssignmentPolicy):
   s=self.repo.submission(i,submission_id)
   if not s:raise ValueError('submission_not_found')
   x=self.repo.assignment(i,s.assignment_id)
-  if a!=s.student_account_id:self.teacher(a,i,x.offering_id)
+  if a!=s.student_account_id:self.teacher(a,i,x.offering_id,P.WORK_VIEW)
   if not 0<=index<len(s.attachment_refs):raise ValueError('assignment_attachment_not_found')
   key=key_under(s.attachment_refs[index],f'assignments/{i}/{s.assignment_id}/{s.student_account_id}/')
   Submission.ensure_attachment_is_file(key if self.storage is not None else None)

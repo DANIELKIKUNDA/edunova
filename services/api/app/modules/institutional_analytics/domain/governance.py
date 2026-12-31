@@ -30,14 +30,11 @@ def is_releasable_archive(status):
 
 
 class InstitutionalAnalyticsPolicy:
-    STAFF={'owner','rector','admin','academic_admin','faculty_admin','teacher','auditor'}
     ARCHIVE_CONTRACT_VERSION=5
     ARCHIVE_NONCE_BYTES=24
     ARCHIVE_NONCE_HEX_LENGTH=48
     ARCHIVE_DIGEST_HEX_LENGTH=64
     MIN_SNAPSHOTS_TO_COMPARE=2
-    INTELLIGENCE_ROLES={'owner','rector','admin',
-                        'academic_admin','faculty_admin','auditor'}
     MIN_DISCLOSURE_STUDENTS=3
     MIN_DISCLOSURE_OBSERVATIONS=3
     MIN_PERIOD_COMPARISON_STUDENTS=5
@@ -84,19 +81,6 @@ SIGNAL_TITLES = {
     'results.pass_rate': (SignalKind.PERFORMANCE, 'Résultats à examiner'),
     'teaching.completion_rate': (SignalKind.DELIVERY, 'Réalisation pédagogique à examiner'),
 }
-
-
-def is_scoped_to_own_offering(role):
-    return role == 'teacher'
-
-
-def is_scoped_to_own_unit(role):
-    return role == 'faculty_admin'
-
-
-def may_capture_archive(role):
-    """The auditor may inspect governed analytics, never create a new archive."""
-    return role != 'auditor'
 
 
 def population_is_disclosable(audience):

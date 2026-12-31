@@ -27,6 +27,10 @@ bool pedagogicalStaff(CampusWorkspaceRole role) => const {
       CampusWorkspaceRole.academicAdmin,
       CampusWorkspaceRole.teacher
     }.contains(role);
+/// Staff side of a page: the institution's boxes first, the role with an older server.
+bool staffFor(CampusWorkspace w, String permission) =>
+    w.role != CampusWorkspaceRole.student &&
+    (w.permissions?.contains(permission) ?? pedagogicalStaff(w.role));
 bool academicOfficer(CampusWorkspaceRole role) =>
     pedagogicalStaff(role) && role != CampusWorkspaceRole.teacher;
 String readableState(String value) => switch (value) {
@@ -79,7 +83,8 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
   String get title;
   bool allowed(CampusWorkspaceRole role) =>
       pedagogicalStaff(role) || role == CampusWorkspaceRole.student;
-  bool allowedIn(CampusWorkspace workspace) => allowed(workspace.role);
+  bool allowedIn(CampusWorkspace workspace) =>
+      allowed(workspace.role) || workspace.permissions != null;
   Future<T> readBoard(CampusWorkspace workspace);
   List<Widget> content(T board, CampusWorkspace workspace);
   CampusWorkspace? workspace;
@@ -230,8 +235,12 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
         Expanded(
             child: Text(label, style: Theme.of(context).textTheme.titleLarge))
       ]));
-  Widget action(String text, IconData icon, VoidCallback run) =>
-      FilledButton.tonalIcon(
+  /// `needs`: the permission behind the button. Without it, the button does not exist.
+  Widget action(String text, IconData icon, VoidCallback run,
+          {String? needs}) =>
+      needs != null && workspace?.can(needs) == false
+          ? const SizedBox.shrink()
+          : FilledButton.tonalIcon(
           onPressed: busy ? null : run, icon: Icon(icon), label: Text(text));
   Widget card(String text) => Card(
       child: Padding(padding: const EdgeInsets.all(14), child: Text(text)));

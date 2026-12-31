@@ -24,8 +24,11 @@ def test_quorum_counts_the_chair_once():
 
 
 def test_faculty_admins_handle_files_but_do_not_convene_committees():
-    from app.modules.admissions_center.domain.policies import DECIDER_ROLES, FILE_HANDLER_ROLES
-    assert FILE_HANDLER_ROLES - DECIDER_ROLES == {'faculty_admin', 'registrar'}
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    for role in ('faculty_admin', 'registrar'):
+        assert P.ADMISSIONS_COMPLETE in DEFAULTS[role]
+        assert not {P.ADMISSIONS_DECIDE, P.ADMISSIONS_COMMITTEE} & DEFAULTS[role]
+    assert P.ADMISSIONS_VOTE not in DEFAULTS['registrar']
 
 
 def test_admission_and_correction_predicates():

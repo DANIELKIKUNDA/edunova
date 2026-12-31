@@ -6,7 +6,7 @@ import pytest
 
 from app.modules.student_success.domain.model import SuccessCase, SuccessPlan
 from app.modules.student_success.domain.policies import (
-    can_supervise_actions, detect_signals, is_success_staff, reassessment_outcome)
+    detect_signals, reassessment_outcome)
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -27,8 +27,9 @@ def test_a_plan_with_pending_actions_stays_open():
 
 
 def test_only_four_roles_supervise_somebody_elses_action():
-    assert is_success_staff("teacher") and not can_supervise_actions("teacher")
-    assert can_supervise_actions("rector") and not is_success_staff("student")
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.SUCCESS_ACTIONS in DEFAULTS["teacher"] and P.SUCCESS_SUPERVISE in DEFAULTS["rector"] - DEFAULTS["teacher"]
+    assert not DEFAULTS["student"]
 
 
 def test_attendance_signal_grades_with_the_rate():

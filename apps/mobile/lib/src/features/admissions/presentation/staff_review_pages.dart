@@ -93,12 +93,14 @@ class _ReviewState
   Future<ReviewWork> fetch(StaffAdmissionQueries queries) =>
       queries.review(institution, widget.reviewId);
   bool get _registrar =>
+      workspace?.permissions?.contains('records.matriculate') ??
       workspace != null &&
       CampusWorkspacePolicy.actions(workspace!)
           .contains(CampusWorkspaceAction.studentRecords);
 
   /// The registrar prepares a file; the decision stays with those who run campaigns.
   bool get _decider =>
+      workspace?.permissions?.contains('admissions.decide') ??
       _registrar &&
       CampusWorkspacePolicy.actions(workspace!)
           .contains(CampusWorkspaceAction.admissions);
@@ -184,7 +186,7 @@ class _ReviewState
               if (detail.email != null) Text('E-mail : ${detail.email}'),
               if (detail.phone != null) Text('Téléphone : ${detail.phone}'),
               if (detail.city != null) Text('Ville : ${detail.city}'),
-              if (!closed)
+              if (!closed && can('admissions.assign'))
                 OutlinedButton.icon(
                     onPressed: () => _assign(work),
                     icon: const Icon(Icons.person_add_alt_outlined),
@@ -212,11 +214,12 @@ class _ReviewState
                                   subtitle: Text(
                                       '${doc.requirementCode} · ${admissionStatus(doc.reviewState ?? 'pending')}')),
                               if (doc.reviewNote != null) Text(doc.reviewNote!),
+                              if (can('admissions.documents_open'))
                               OutlinedButton.icon(
                                   onPressed: () => _preview(doc),
                                   icon: const Icon(Icons.visibility_outlined),
                                   label: const Text('Consulter la pièce')),
-                              if (!closed)
+                              if (!closed && can('admissions.documents_review'))
                                 Wrap(spacing: 8, runSpacing: 8, children: [
                                   OutlinedButton.icon(
                                       onPressed: () =>
@@ -237,7 +240,7 @@ class _ReviewState
                                 ])
                             ]))),
               if (!closed) ...[
-                OutlinedButton.icon(
+                if (can('admissions.correction')) OutlinedButton.icon(
                     onPressed: () async {
                       final reason = await askAdmissionReason(
                           context, 'Demander une correction');
@@ -248,7 +251,7 @@ class _ReviewState
                     },
                     icon: const Icon(Icons.reply_outlined),
                     label: const Text('Demander une correction')),
-                FilledButton.icon(
+                if (can('admissions.complete')) FilledButton.icon(
                     onPressed: () async {
                       if (await confirmAdmission(context, 'Dossier complet',
                               'Confirmer que les pièces requises ont été vérifiées ?') &&

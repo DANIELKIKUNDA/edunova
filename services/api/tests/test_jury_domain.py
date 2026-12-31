@@ -33,8 +33,8 @@ def test_quorum_requires_a_president():
 
 
 # --- business values held by the domain
-from app.modules.jury.domain.policies import is_jury_officer
+from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
 
 def test_only_academic_officers_run_a_jury():
-    assert all(is_jury_officer(r) for r in ('owner', 'rector', 'academic_admin'))
-    assert not is_jury_officer('admin')
+    assert all(P.JURY_VOTE in DEFAULTS[r] for r in ('owner', 'rector', 'academic_admin'))
+    assert P.JURY_VIEW not in DEFAULTS['admin']

@@ -296,19 +296,6 @@ def ensure_alumni_opportunity_version(expected_version) -> None:
 
 # Who may act ------------------------------------------------------------------
 
-ADMINISTRATOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
-# Administrators and auditors see every request and loan, others only their own.
-OVERSIGHT_ROLES = ADMINISTRATOR_ROLES | {'auditor'}
-
-
-def can_administer(role) -> bool:
-    return role in ADMINISTRATOR_ROLES
-
-
-def sees_all_records(role) -> bool:
-    return role in OVERSIGHT_ROLES
-
-
 def is_read_only(role) -> bool:
     """Auditors consult, they never request, borrow or register."""
     return role == 'auditor'

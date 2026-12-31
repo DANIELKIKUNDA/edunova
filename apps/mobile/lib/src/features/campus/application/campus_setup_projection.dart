@@ -1,3 +1,5 @@
+import '../domain/member_permissions.dart';
+
 /// Pure presentation projection of the server-authoritative Campus policies.
 /// These helpers choose available controls, never grant permission.
 typedef CampusRow = Map<String, dynamic>;
@@ -39,6 +41,15 @@ const campusStructureRoles = {
   'academic_admin',
   'faculty_admin',
 };
+/// The organisation page opens for whoever may change at least one thing on it.
+bool campusMayOrganize(CampusRow membership) =>
+    const [
+      'structure.identity', 'structure.units', 'structure.units_rename',
+      'structure.years', 'structure.years_rename', 'structure.cohorts',
+      'structure.cohorts_rename', 'structure.cohorts_place', 'curricula.create',
+      'members.invite', 'members.state', 'members.role',
+    ].any((permission) => memberMay(membership, permission,
+        byRole: campusStructureRoles.contains(membership['role'])));
 const campusCurriculumRoles = {'owner', 'rector', 'admin', 'academic_admin'};
 
 /// Mirrors the server's effective-year rule. A cohort may belong to an
@@ -162,4 +173,20 @@ List<({CampusRow row, int depth})> campusSetupHierarchy(List<CampusRow> rows) {
     visit(row, 0);
   }
   return result;
+}
+
+/// A function created by the institution may invite too: the server then checks
+/// that nobody gives more than they hold.
+List<String> campusOfferedRoles(CampusRow actor) {
+  final byRole = campusAssignableRoles(actor['role']);
+  return byRole.isEmpty && memberMay(actor, 'members.invite', byRole: false)
+      ? const [
+          'teacher',
+          'student',
+          'registrar',
+          'cashier',
+          'finance_officer',
+          'auditor'
+        ]
+      : byRole;
 }

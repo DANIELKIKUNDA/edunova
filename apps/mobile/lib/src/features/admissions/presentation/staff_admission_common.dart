@@ -20,6 +20,8 @@ abstract class StaffRemoteState<W extends ConsumerStatefulWidget, T>
   String? error;
   bool busy = true;
   int _generation = 0;
+  /// Is the button's permission held? With an older server the page's rule stands.
+  bool can(String permission) => workspace?.can(permission) ?? true;
   StaffAdmissionQueries get queries => ref.read(staffAdmissionQueriesProvider);
   StaffAdmissionCommands get commands =>
       ref.read(staffAdmissionCommandsProvider);

@@ -55,7 +55,8 @@ class _StaffCampaignsState
                             .push('/campus/admissions/$institution/queue');
                         if (mounted) await reload();
                       })),
-              FilledButton.icon(
+              if (can('campaigns.create'))
+                FilledButton.icon(
                   onPressed: _create,
                   icon: const Icon(Icons.add_circle_outline),
                   label: const Text('Nouvelle campagne')),
@@ -190,7 +191,7 @@ class _StaffCampaignState
                         Text(c.instructions)
                       ],
                     ]))),
-        if (c.state == 'draft')
+        if (c.state == 'draft' && can('campaigns.edit'))
           OutlinedButton.icon(
               onPressed: () => _edit(c),
               icon: const Icon(Icons.edit_outlined),
@@ -205,7 +206,9 @@ class _StaffCampaignState
                   title: Text(r.label),
                   subtitle: Text(
                       '${r.code} · ${r.required ? 'Obligatoire' : 'Facultatif'}'),
-                  trailing: c.state == 'draft' && r.id != null
+                  trailing: c.state == 'draft' &&
+                          r.id != null &&
+                          can('campaigns.requirements')
                       ? IconButton(
                           tooltip: 'Supprimer la condition',
                           icon: const Icon(Icons.delete_outline),
@@ -220,7 +223,8 @@ class _StaffCampaignState
                           })
                       : null)),
         if (c.state == 'draft') ...[
-          OutlinedButton.icon(
+          if (can('campaigns.requirements'))
+            OutlinedButton.icon(
               onPressed: _add,
               icon: const Icon(Icons.add),
               label: const Text('Ajouter une condition')),
@@ -246,17 +250,19 @@ class _StaffCampaignState
                               style: Theme.of(context).textTheme.titleMedium),
                           for (final issue in _validation!.issues) Text(issue),
                         ]))),
-          FilledButton.icon(
+          if (can('campaigns.publish'))
+            FilledButton.icon(
               onPressed: () => _transition(c, 'publish', 'Publier la campagne'),
               icon: const Icon(Icons.publish_outlined),
               label: const Text('Publier la campagne')),
         ],
-        if (c.state == 'published')
+        if (c.state == 'published' && can('campaigns.close'))
           FilledButton.icon(
               onPressed: () => _transition(c, 'close', 'Clôturer la campagne'),
               icon: const Icon(Icons.event_busy_outlined),
               label: const Text('Clôturer la campagne')),
-        if (c.state == 'closed' || c.state == 'draft')
+        if ((c.state == 'closed' || c.state == 'draft') &&
+            can('campaigns.archive'))
           OutlinedButton.icon(
               onPressed: () =>
                   _transition(c, 'archive', 'Archiver la campagne'),

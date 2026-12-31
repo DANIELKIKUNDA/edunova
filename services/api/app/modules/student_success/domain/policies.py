@@ -1,7 +1,5 @@
 """Who follows students up, what raises a signal, and how a plan is judged to work."""
 
-STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'teacher'})
-ACTION_SUPERVISOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 PRESENT_STATUSES = ('present', 'late')
 SEVERAL_FAILED_RESULTS = 2
@@ -9,15 +7,6 @@ MIN_ATTENDANCE_RECORDS = 3
 ATTENDANCE_WARNING_RATE = 75
 ATTENDANCE_CRITICAL_RATE = 60
 ATTENDANCE_CHANGE_POINTS = 5
-
-
-def is_success_staff(role):
-    return role in STAFF_ROLES
-
-
-def can_supervise_actions(role):
-    """May complete an action assigned to somebody else."""
-    return role in ACTION_SUPERVISOR_ROLES
 
 
 def attendance_summary(attendance):
