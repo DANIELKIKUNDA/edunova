@@ -26,6 +26,7 @@ class SqlServiceDeskRepository:
   """Persist the request and its first timeline event in one DB transaction."""
   with self.sf() as s:
    s.add(ServiceRequestRow(**{**x.__dict__,'kind':x.kind.value,'state':x.state.value}))
+   s.flush()  # the event refers to the request
    s.add(RequestEventRow(**event.__dict__))
    s.commit()
  def save_with_event(self,x,expected,event):

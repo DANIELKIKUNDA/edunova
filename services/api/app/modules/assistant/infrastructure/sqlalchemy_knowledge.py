@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from sqlalchemy import Integer, String, Text, func, literal_column, select
+from sqlalchemy import Integer, String, Text, cast, func, literal_column, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.assistant.domain.model import SourceChunk
@@ -72,7 +73,9 @@ class SqlAlchemyKnowledgeRepository:
         config = literal_column("'french'")
         searchable = func.coalesce(KnowledgeChunkRow.section_title, "") + " " + KnowledgeChunkRow.text_content
         vector = func.to_tsvector(config, searchable)
-        tsquery = func.websearch_to_tsquery(config, query)
+        # A question never repeats the exact words of the course: one shared word is
+        # enough to be a candidate, and the rank puts the closest passages first.
+        tsquery = cast(func.replace(cast(func.plainto_tsquery(config, query), Text), "&", "|"), TSQUERY)
         rank = func.ts_rank_cd(vector, tsquery).label("rank")
         return (
             select(KnowledgeChunkRow, rank)

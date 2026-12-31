@@ -12,6 +12,7 @@ from app.modules.admissions_center.domain.model import ReviewState
 from app.modules.admissions_center.domain.policies import review_stage
 from app.modules.campus.domain.model import CampusRole
 from app.modules.daily_work.domain.model import applications_waiting, registrations_waiting, students_to_contact
+from app.modules.service_desk.domain.model import RequestKind
 from app.runtime import runtime
 from test_student_finance_phase6 import finance_student
 from test_student_overview import staff
@@ -89,6 +90,18 @@ def test_an_attestation_never_ends_without_its_document():
         desk.transition(owner, inst.id, request.id, state, version)
     with pytest.raises(ValueError, match='service_request_document_required'):
         desk.settle(owner, inst.id, request.id, 3, 'Fait')
+    template = runtime.official_documents_commands.create_template(owner, inst.id, 'attestation', 'v1', 'Attestation')
+    runtime.official_documents_commands.publish_template(owner, inst.id, template.id)
+    document, _ = runtime.official_documents_commands.issue(owner, inst.id, request.id, 'Attestation de fréquentation')
+    assert document.pdf_bytes.startswith(b'%PDF')
+    assert runtime.service_desk_queries.get(owner, inst.id, request.id).state == 'fulfilled'
+
+
+@pytest.mark.parametrize('kind', [k.value for k in RequestKind])
+def test_every_kind_of_request_can_be_sent(kind):
+    owner, inst, applicant, student, *_ = finance_student('dk' + uuid4().hex[:6])
+    sent = runtime.service_desk_commands.create(applicant.account_id, inst.id, student.id, kind, 'Demande', '')
+    assert runtime.daily_work_queries.request_queue(owner, inst.id)['items'][0]['id'] == sent.id
 
 
 def test_the_day_costs_the_same_whatever_the_number_of_requests():
