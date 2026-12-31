@@ -309,6 +309,16 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   await see(registrar,'Reste à payer');
   await goto(registrar,'/campus/workspace/'+fixture.institution.id);
   await see(registrar,'Appariteur central');
+  // A hold set by hand stops the student, says why, and is lifted with a reason.
+  const holds='/v1/student-holds/institutions/'+fixture.institution.id;
+  const held=await api(request,'POST',holds+'/students/'+fixture.student_record+'/holds',fixture.owner.auth,{reason:'Pièce fictive manquante',processes:['transcript'],expires_on:null});
+  await goto(registrar,'/campus/student-search/'+fixture.institution.id+'/student/'+fixture.student_record,true);
+  await see(registrar,'Pièce fictive manquante');
+  await shot(registrar,'07b-hold-on-file');
+  await goto(owner,'/campus/student-search/'+fixture.institution.id+'/student/'+fixture.student_record+'/holds');
+  await see(owner,'Pièce fictive manquante');
+  await shot(owner,'07c-holds');
+  await api(request,'POST',holds+'/students/'+fixture.student_record+'/holds/'+held.id+'/release',fixture.owner.auth,{note:'Pièce reçue'});
   await registrarCtx.close();
   await goto(owner,'/campus/access-settings/'+fixture.institution.id);
   await see(owner,'Appariteur central');

@@ -14,15 +14,14 @@ class Row:
 
 class Campus:
     def membership(self, iid, actor):
-        return Row(role=CampusRole.FACULTY_ADMIN, state=MembershipState.ACTIVE)
+        return Row(role=CampusRole.FACULTY_ADMIN, state=MembershipState.ACTIVE, unit_id='science')
+    def list_units(self, iid): return [Row(id='science', parent_id=None), Row(id='biology', parent_id='science'), Row(id='law', parent_id=None)]
+    def cohort(self, iid, cid): return Row(program_unit_id=cid, academic_period_id='y', active=True)
 
 
 class Teaching:
-    def __init__(self): self.scopes = []
-    def offering(self, iid, oid): return Row(id=oid, cohort_id='cohort1') if iid == 'uni1' else None
-    def my_offerings(self, actor, iid):
-        self.scopes.append((actor, iid))
-        return [Row(id='authorized-faculty-offering')]
+    def offering(self, iid, oid): return Row(id=oid, cohort_id='biology' if oid.startswith('authorized') else 'law') if iid == 'uni1' else None
+    def assignment(self, oid, actor): return None
 
 
 class Repo:
@@ -36,13 +35,12 @@ class Repo:
 def test_faculty_admin_cannot_modify_another_faculty_objective():
     teaching=Teaching()
     service=pedagogical_intelligence_service(Repo(), CampusAccessQueries(Campus()), teaching)
-    with pytest.raises(PermissionError,match='pedintel_faculty_scope_forbidden'):
+    with pytest.raises(PermissionError,match='pedintel_teaching_staff_required'):
         service.register_objective('faculty_staff','uni1','foreign-faculty-offering','obj','Title')
-    with pytest.raises(PermissionError,match='pedintel_faculty_scope_forbidden'):
+    with pytest.raises(PermissionError,match='pedintel_teaching_staff_required'):
         service.map_question('faculty_staff','uni1','foreign-faculty-offering','obj','q1')
-    with pytest.raises(PermissionError,match='pedintel_faculty_scope_forbidden'):
+    with pytest.raises(PermissionError,match='pedintel_teaching_staff_required'):
         service.bind_blueprint('faculty_staff','uni1','foreign-faculty-offering','b1')
-    assert teaching.scopes == [('faculty_staff','uni1')]*3
 
 
 def test_faculty_admin_can_edit_only_a_scoped_offering():
@@ -51,9 +49,9 @@ def test_faculty_admin_can_edit_only_a_scoped_offering():
     assert result['objective_id']=='obj'
 
 
-def test_faculty_scope_fails_closed_if_authorized_listing_is_unavailable():
-    class NoListing(Teaching):
-        def my_offerings(self, actor, iid): raise PermissionError('teaching_membership_required')
-    service=pedagogical_intelligence_service(Repo(), CampusAccessQueries(Campus()), NoListing())
+def test_faculty_scope_fails_closed_without_a_unit():
+    class NoUnit(Campus):
+        def membership(self, iid, actor): return Row(role=CampusRole.FACULTY_ADMIN, state=MembershipState.ACTIVE, unit_id=None)
+    service=pedagogical_intelligence_service(Repo(), CampusAccessQueries(NoUnit()), Teaching())
     with pytest.raises(PermissionError):
-        service.register_objective('faculty_staff','uni1','foreign-faculty-offering','obj','Titre')
+        service.register_objective('faculty_staff','uni1','authorized-faculty-offering','obj','Titre')

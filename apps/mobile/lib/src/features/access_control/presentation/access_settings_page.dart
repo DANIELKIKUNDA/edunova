@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
+import '../../../core/theme/tokens.dart';
 import '../../campus/domain/campus_workspace.dart';
 import '../../university_pedagogy/domain/teaching_models.dart';
 import '../../university_pedagogy/presentation/secure_board.dart';
@@ -12,6 +13,10 @@ import '../infrastructure/api_access.dart';
 final _api = Provider<ApiAccess>((ref) => ApiAccess(
     ref.watch(apiClientProvider), ref.watch(identityRepositoryProvider)));
 final accessReadProvider = Provider<AccessReadPort>((ref) => ref.watch(_api));
+final studentHoldsReadProvider =
+    Provider<StudentHoldsReadPort>((ref) => ref.watch(_api));
+final studentHoldsCommandProvider =
+    Provider<StudentHoldsCommandPort>((ref) => ref.watch(_api));
 final accessCommandProvider =
     Provider<AccessCommandPort>((ref) => ref.watch(_api));
 
@@ -43,7 +48,7 @@ class _AccessSettingsState
   Future<_Board> readBoard(CampusWorkspace workspace) async {
     final reads = ref.read(accessReadProvider);
     return (
-      access: workspace.may('settings.access')
+      access: workspace.may('settings.access_view')
           ? await reads.settings(institution)
           : null,
       holds: workspace.may('settings.holds')
@@ -84,9 +89,11 @@ class _AccessSettingsState
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           action('Créer une fonction', Icons.add_rounded,
-              () => _edit(settings, null)),
+              () => _edit(settings, null),
+              needs: 'settings.access'),
           action('Reprendre les noms d’un modèle', Icons.badge_outlined,
-              () => _model(settings)),
+              () => _model(settings),
+              needs: 'settings.access'),
         ]),
         const SizedBox(height: 12),
         for (final profile in settings.profiles)
@@ -101,9 +108,14 @@ class _AccessSettingsState
                   subtitle: Text(profile.fixed
                       ? 'Droits fixes'
                       : '${profile.permissions.length} permissions sur ${settings.permissions.length}'),
-                  trailing: profile.fixed
+                  trailing: profile.fixed ||
+                          workspace?.can('settings.access') != true
                       ? null
-                      : const Icon(Icons.chevron_right),
+                      : IconButton(
+                          tooltip: 'Dupliquer ${profile.title}',
+                          onPressed:
+                              busy ? null : () => _edit(settings, null, profile),
+                          icon: const Icon(Icons.copy_outlined)),
                   onTap: profile.fixed || busy
                       ? null
                       : () => _edit(settings, profile))),
@@ -121,7 +133,8 @@ class _AccessSettingsState
             ListTile(
                 title: Text(member.name),
                 subtitle: Text(settings.titleOf(member.role)),
-                trailing: settings.functions.isEmpty
+                trailing: settings.functions.isEmpty ||
+                        workspace?.can('settings.assign') != true
                     ? null
                     : IconButton(
                         tooltip: 'Ajouter une fonction à ${member.name}',
@@ -134,7 +147,7 @@ class _AccessSettingsState
                   leading: const Icon(Icons.subdirectory_arrow_right),
                   title: Text(settings.titleOf(given.profileKey)),
                   subtitle: Text(given.unit ?? 'Tout l’établissement'),
-                  trailing: IconButton(
+                  trailing: workspace?.can('settings.assign') != true ? null : IconButton(
                       tooltip:
                           'Retirer ${settings.titleOf(given.profileKey)}',
                       onPressed: busy
@@ -152,29 +165,37 @@ class _AccessSettingsState
 
   List<Widget> _rules(HoldRules rules) => [
         const Text(
-            'Quand un étudiant a un paiement en retard, que faut-il bloquer ? Rien n’est bloqué tant que vous ne l’activez pas.'),
-        const SizedBox(height: 12),
-        for (final process in rules.processes)
+            'Pour chaque situation, choisissez ce qu’elle bloque. Rien n’est bloqué tant que vous ne l’activez pas.'),
+        for (final reason in rules.reasons) ...[
+          section(reason.label, Icons.block_outlined),
           Card(
-              child: SwitchListTile(
+              child: Column(children: [
+            for (final process in rules.processes)
+              SwitchListTile(
                   title: Text(process.label),
-                  value: process.blocked,
+                  value: reason.blocked.contains(process.code),
                   onChanged: busy
                       ? null
-                      : (blocked) => perform(() =>
-                          _commands.saveHoldRules(institution, rules, {
-                            for (final p in rules.processes)
-                              if (p.code == process.code
-                                  ? blocked
-                                  : p.blocked)
-                                p.code
-                          })))),
+                      : (blocked) => perform(() => _commands.saveHoldRules(
+                          institution,
+                          rules,
+                          rules.withProcess(reason, process.code, blocked)))),
+          ])),
+        ],
+        const SizedBox(height: 12),
+        card(
+            'Un blocage pour une autre raison, ou une dérogation, se décide dans le dossier de l’étudiant.'),
       ];
 
-  Future<void> _edit(AccessSettings settings, AccessProfile? profile) async {
+  Future<void> _edit(AccessSettings settings, AccessProfile? profile,
+      [AccessProfile? copyOf]) async {
     final result = await Navigator.of(context).push<_Edited>(MaterialPageRoute(
         builder: (_) =>
-            AccessProfileEditor(settings: settings, profile: profile)));
+            AccessProfileEditor(
+                settings: settings,
+                profile: profile,
+                copyOf: copyOf,
+                readOnly: workspace?.can('settings.access') != true)));
     if (result != null) {
       await perform(() => _commands.saveProfile(
           institution, profile, result.title, result.permissions));
@@ -209,22 +230,38 @@ class _AccessSettingsState
 typedef _Edited = ({String title, Set<String> permissions});
 
 class AccessProfileEditor extends StatefulWidget {
-  const AccessProfileEditor({super.key, required this.settings, this.profile});
+  const AccessProfileEditor(
+      {super.key,
+      required this.settings,
+      this.profile,
+      this.copyOf,
+      this.readOnly = false});
   final AccessSettings settings;
-  final AccessProfile? profile;
+  final AccessProfile? profile, copyOf;
+  final bool readOnly;
   @override
   State<AccessProfileEditor> createState() => _AccessProfileEditorState();
 }
 
 class _AccessProfileEditorState extends State<AccessProfileEditor> {
-  late final _title = TextEditingController(text: widget.profile?.title);
-  late final _chosen = {...?widget.profile?.permissions};
+  AccessSettings get _settings => widget.settings;
+  late final _title = TextEditingController(
+      text: widget.copyOf == null
+          ? widget.profile?.title
+          : '${widget.copyOf!.title} (copie)');
+  late Set<String> _chosen = {
+    ...?(widget.copyOf ?? widget.profile)?.permissions
+  };
+  String _search = '';
 
   @override
   void dispose() {
     _title.dispose();
     super.dispose();
   }
+
+  void _set(Iterable<String> codes, bool ticked) => setState(() => _chosen =
+      ticked ? _settings.tick(_chosen, codes) : _settings.untick(_chosen, codes));
 
   void _save() {
     if (_title.text.trim().length < 2) {
@@ -236,47 +273,121 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
         context, (title: _title.text.trim(), permissions: _chosen));
   }
 
+  Widget _box(AccessPermission permission) => CheckboxListTile(
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Text(permission.label),
+      subtitle: permission.sensitive ? const Text('Droit sensible') : null,
+      value: _chosen.contains(permission.code),
+      onChanged: widget.readOnly
+          ? null
+          : (ticked) => _set([permission.code], ticked == true));
+
+  /// One line ticks or unticks the whole group.
+  Widget _group(String title, List<AccessPermission> boxes) {
+    final count = boxes.where((p) => _chosen.contains(p.code)).length;
+    return CheckboxListTile(
+        controlAffinity: ListTileControlAffinity.leading,
+        tristate: true,
+        title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: const Text('Tout le groupe'),
+        value: count == 0
+            ? false
+            : count == boxes.length
+                ? true
+                : null,
+        onChanged: widget.readOnly
+            ? null
+            : (_) =>
+                _set([for (final p in boxes) p.code], count < boxes.length));
+  }
+
+  Widget _module(String module) {
+    final boxes = _settings.inModule(module);
+    final groups = {for (final p in boxes) p.group};
+    final count = boxes.where((p) => _chosen.contains(p.code)).length;
+    return Card(
+        child: ExpansionTile(
+            key: PageStorageKey(module),
+            title: Text(module),
+            subtitle: Text('$count sur ${boxes.length}'),
+            children: [
+          for (final group in groups) ...[
+            if (group.isNotEmpty)
+              _group(group, boxes.where((p) => p.group == group).toList()),
+            for (final permission in boxes.where((p) => p.group == group))
+              Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: _box(permission)),
+          ]
+        ]));
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          title: Text(widget.profile == null
-              ? 'Nouvelle fonction'
-              : 'Modifier la fonction')),
-      body: SafeArea(
-          child: Center(
-              child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: ListView(padding: const EdgeInsets.all(16), children: [
-                    TextField(
-                        controller: _title,
-                        maxLength: 80,
-                        decoration: const InputDecoration(
-                            labelText: 'Nom utilisé dans l’établissement')),
-                    for (final module in widget.settings.modules)
-                      Card(
-                          child: Column(children: [
-                        ListTile(
-                            title: Text(module,
-                                style:
-                                    Theme.of(context).textTheme.titleMedium)),
-                        for (final permission in widget.settings.permissions
-                            .where((p) => p.module == module))
-                          CheckboxListTile(
-                              title: Text(permission.label),
-                              subtitle: permission.sensitive
-                                  ? const Text('Droit sensible')
-                                  : null,
-                              value: _chosen.contains(permission.code),
-                              onChanged: (ticked) => setState(() =>
-                                  ticked == true
-                                      ? _chosen.add(permission.code)
-                                      : _chosen.remove(permission.code)))
-                      ])),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
+  Widget build(BuildContext context) {
+    final asked = _search.trim().toLowerCase();
+    final found = asked.length < 2
+        ? null
+        : _settings.permissions
+            .where((p) =>
+                '${p.module} ${p.group} ${p.label}'.toLowerCase().contains(asked))
+            .toList();
+    return Scaffold(
+        appBar: AppBar(
+            title: Text(widget.readOnly
+                ? 'Permissions de la fonction'
+                : widget.profile == null
+                    ? 'Nouvelle fonction'
+                    : 'Modifier la fonction')),
+        bottomNavigationBar: widget.readOnly
+            ? null
+            : SafeArea(
+                child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: FilledButton.icon(
                         onPressed: _save,
                         icon: const Icon(Icons.check_rounded),
-                        label: const Text('Enregistrer')),
-                    const SizedBox(height: 24),
-                  ])))));
+                        label: const Text('Enregistrer')))),
+        body: SafeArea(
+            child: Center(
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          TextField(
+                              controller: _title,
+                              readOnly: widget.readOnly,
+                              maxLength: 80,
+                              decoration: const InputDecoration(
+                                  labelText:
+                                      'Nom utilisé dans l’établissement')),
+                          Text(
+                              '${_chosen.length} permissions sur ${_settings.permissions.length}'),
+                          for (final warning in _settings.warnings(_chosen))
+                            Card(
+                                child: ListTile(
+                                    leading: const Icon(
+                                        Icons.warning_amber_rounded,
+                                        color: EduNovaColors.accent),
+                                    title: Text(warning),
+                                    subtitle: const Text(
+                                        'Possible, mais à surveiller. Mieux vaut deux personnes.'))),
+                          const SizedBox(height: 12),
+                          TextField(
+                              onChanged: (text) =>
+                                  setState(() => _search = text),
+                              decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.search),
+                                  labelText: 'Chercher une permission')),
+                          const SizedBox(height: 12),
+                          if (found == null)
+                            for (final module in _settings.modules)
+                              _module(module)
+                          else if (found.isEmpty)
+                            const Text('Aucune permission trouvée.')
+                          else
+                            for (final permission in found) _box(permission),
+                        ])))));
+  }
 }

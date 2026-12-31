@@ -38,10 +38,9 @@ def test_an_ai_proposal_is_bounded_by_the_rubric():
 from types import SimpleNamespace
 
 from app.modules.assignments.domain.model import (
-    is_learner, manages_every_course, similarity_score, similarity_tokens, teaches_course)
+    is_learner, similarity_score, similarity_tokens, teaches_course)
 
 def test_who_acts_on_a_course():
-    assert manages_every_course('faculty_admin') and not manages_every_course('teacher')
     assert teaches_course('teacher', SimpleNamespace(active=True))
     assert not teaches_course('teacher', SimpleNamespace(active=False))
     assert is_learner('student') and not is_learner('teacher')

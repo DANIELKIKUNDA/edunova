@@ -55,9 +55,10 @@ def test_full_event_refuses_a_registration():
 
 
 def test_auditors_read_everything_and_change_nothing():
-    from app.modules.campus_services.domain.policies import can_administer, is_read_only, sees_all_records
-    assert sees_all_records('auditor') and is_read_only('auditor') and not can_administer('auditor')
-    assert not sees_all_records('faculty_admin')
+    from app.modules.access_control.domain.catalog import CATALOG, DEFAULTS, Permission as P
+    from app.modules.campus_services.domain.policies import is_read_only
+    assert P.LIBRARY_LOANS_ALL in DEFAULTS['auditor'] - DEFAULTS['faculty_admin'] and is_read_only('auditor')
+    assert not {i.code for i in CATALOG if i.writes} & DEFAULTS['auditor']
 
 
 def test_alerts_follow_their_windows():

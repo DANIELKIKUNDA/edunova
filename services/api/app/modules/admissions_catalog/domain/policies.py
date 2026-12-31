@@ -70,17 +70,11 @@ def availability(campaign, now) -> str:
     return "open"
 
 
-CAMPAIGN_MANAGER_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
+def ensure_campaign_right(allowed):
+    if not allowed:
+        raise PermissionError('campus_role_forbidden')
 
 
-def can_manage_campaigns(role) -> bool:
-    return role in CAMPAIGN_MANAGER_ROLES
-
-
-def ensure_campaign_scope(role, program_unit_id, allowed_units):
-    if role == 'faculty_admin' and program_unit_id not in allowed_units:
+def ensure_campaign_scope(allowed):
+    if not allowed:
         raise PermissionError('campus_scope_forbidden')
-
-
-def is_faculty_scoped(role):
-    return role == 'faculty_admin'

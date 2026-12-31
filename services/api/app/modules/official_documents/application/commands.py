@@ -59,7 +59,7 @@ class OfficialDocumentCommands:
   c.showPage();c.save();return out.getvalue()
  @transactional
  def issue(self,a,i,request_id,title,replaces_document_id=None):
-  self.queries._staff(a,i);req=self.desk.get(a,i,request_id)
+  self.queries._staff(a,i,Permission.DOCUMENTS_ISSUE);req=self.desk.get(a,i,request_id)
   ensure_request_issuable(req)
   title=document_title(title)
   st=self.students.get(req.student_id)
@@ -94,11 +94,11 @@ class OfficialDocumentCommands:
   self._audit(a,'official_document.issued',doc.id,{'kind':doc.kind,'serial':doc.serial_number,'source_evidence_hash':source_hash});return doc,token
  @transactional
  def create_template(self,a,i,kind,version,name):
-  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES);kind=kind.strip();version=version.strip();name=name.strip()
+  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES_CREATE);kind=kind.strip();version=version.strip();name=name.strip()
   t=OfficialDocumentTemplate.draft(uuid4().hex,i,kind,version,name,a,self.now());self.repo.create_template(t);return t
  @transactional
  def publish_template(self,a,i,tid):
-  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
+  self.queries._governance(a,i,Permission.DOCUMENTS_TEMPLATES_PUBLISH);self.repo.publish_template(i,tid,a,self.now());self._audit(a,'official_document.template_published',tid)
  @transactional
  def revoke(self,a,i,d,reason):
   self.queries._governance(a,i,Permission.DOCUMENTS_REVOKE)

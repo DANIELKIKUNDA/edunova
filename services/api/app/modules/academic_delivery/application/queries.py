@@ -1,7 +1,8 @@
 """Read side of academic delivery: never writes."""
+from app.modules.access_control.application.contracts import Permission as P, may, may_somewhere
 from app.modules.academic_delivery.application.ports import CampusAccess
 from app.modules.academic_delivery.domain.policies import (is_student, ensure_course_is_active, ensure_offering_bound,
-    is_active_student, is_current_registration, can_administer, ensure_faculty_scope, ensure_cohort_has_curriculum, ensure_published_curriculum, ensure_offering_fits_curriculum)
+    is_active_student, is_current_registration, ensure_cohort_in_reach, ensure_cohort_has_curriculum, ensure_published_curriculum, ensure_offering_fits_curriculum)
 
 class AcademicDeliveryQueries:
     def __init__(self,repo,campus:CampusAccess,teaching,academic,students,now,audit=None):
@@ -37,12 +38,12 @@ class AcademicDeliveryQueries:
 
     def binding_options(self,a,i,offering_id):
         member=self.campus.active_member(i,a)
-        if not member or not can_administer(member.role):
+        if not member or not may_somewhere(member,P.COURSES_LINK):
             raise PermissionError('academic_delivery_admin_required')
         offering=self.teaching.offering(i,offering_id)
         if not offering:raise ValueError('academic_delivery_offering_not_found')
         cohort=self.campus.cohort(i,offering.cohort_id)
-        ensure_faculty_scope(member.role,cohort,lambda:self.campus.unit_subtree_ids(i,member.unit_id))
+        ensure_cohort_in_reach(may(member,P.COURSES_LINK,cohort.program_unit_id if cohort else None))
         binding=self.academic.binding_for_cohort(i,offering.cohort_id)
         ensure_cohort_has_curriculum(binding)
         curriculum=self.academic.curriculum(i,binding.curriculum_id)

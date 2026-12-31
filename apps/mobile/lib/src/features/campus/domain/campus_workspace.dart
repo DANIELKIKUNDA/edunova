@@ -95,6 +95,9 @@ class CampusWorkspace {
 
   bool may(String permission) => permissions?.contains(permission) ?? false;
 
+  /// For a control on a page already open: with an older server, the page's own rule stands.
+  bool can(String permission) => permissions?.contains(permission) ?? true;
+
   bool get hasValidScope =>
       role != CampusWorkspaceRole.facultyAdmin ||
       (unitId != null && unitId!.isNotEmpty);
@@ -148,7 +151,40 @@ class CampusWorkspacePolicy {
     CampusWorkspaceAction.studentSearch: {'student.open'},
     CampusWorkspaceAction.studentRecords: {'records.view'},
     CampusWorkspaceAction.finance: {'finance.view'},
-    CampusWorkspaceAction.accessSettings: {'settings.access', 'settings.holds'},
+    CampusWorkspaceAction.accessSettings: {
+      'settings.access_view',
+      'settings.holds'
+    },
+    CampusWorkspaceAction.organization: {
+      'structure.identity',
+      'structure.units',
+      'structure.units_rename',
+      'structure.years',
+      'structure.years_rename',
+      'structure.cohorts',
+      'structure.cohorts_rename',
+      'structure.cohorts_place',
+      'members.state',
+      'members.role',
+    },
+    CampusWorkspaceAction.inviteMember: {'members.invite'},
+    CampusWorkspaceAction.memberDirectory: {'members.view'},
+    CampusWorkspaceAction.admissions: {'campaigns.view'},
+    CampusWorkspaceAction.admissionQueue: {'admissions.view'},
+    CampusWorkspaceAction.admissionCommittees: {
+      'admissions.vote',
+      'admissions.committee'
+    },
+    CampusWorkspaceAction.academicRooms: {'rooms.allocate'},
+    CampusWorkspaceAction.teachingManagement: {
+      'courses.view_all',
+      'courses.sessions',
+      'marks.view',
+      'attendance.view'
+    },
+    CampusWorkspaceAction.jury: {'jury.view'},
+    CampusWorkspaceAction.institutionalDashboard: {'analytics.reports'},
+    CampusWorkspaceAction.renewLicense: {'settings.license'},
   };
 
   static List<CampusWorkspaceAction> _forRole(CampusWorkspaceRole role) {

@@ -39,7 +39,7 @@ class Requests(Protocol):
 
 
 class StopRules(Protocol):
-    def stopped(self, institution_id: str, student_id: str) -> frozenset[str]: ...
+    def situations(self, institution_id: str, student: Any) -> tuple: ...
 
 
 class Documents(Protocol):

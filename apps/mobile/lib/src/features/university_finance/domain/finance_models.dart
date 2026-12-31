@@ -34,13 +34,13 @@ class FinancePolicy {
           ? w.may(permission)
           : byRole;
   static bool manageIn(CampusWorkspace w) =>
-      _ticked(w, 'finance.manage', manage(w.role));
+      _ticked(w, 'finance.assess', manage(w.role));
   static bool cashierIn(CampusWorkspace w) =>
-      _ticked(w, 'finance.cash', cashier(w.role));
+      _ticked(w, 'finance.collect', cashier(w.role));
   static bool readIn(CampusWorkspace w) =>
       _ticked(w, 'finance.view', read(w.role));
   static bool reconciliationIn(CampusWorkspace w) =>
-      _ticked(w, 'finance.online', reconciliation(w.role));
+      _ticked(w, 'finance.online_view', reconciliation(w.role));
   static bool manage(CampusWorkspaceRole role) => const {
     CampusWorkspaceRole.owner,
     CampusWorkspaceRole.rector,

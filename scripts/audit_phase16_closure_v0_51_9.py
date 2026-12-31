@@ -20,7 +20,7 @@ files={
 }
 source={key:(rel if isinstance(rel, UseCases) else root/rel).read_text() for key,rel in files.items()}
 checks={
- 'unassigned_staff_guard': ('service','self.queries.staff(account, institution)'),
+ 'unassigned_staff_guard': ('service','self.staff(account, institution,P.ROOMS_ALLOCATE)'),
  'future_unassigned_calendar': ('calendar_reads',"CalendarEventRow.state == 'scheduled'"),
  'calendar_read_port_used': ('repo','self.calendar.upcoming_scheduled_ids('),
  'future_unassigned_teaching': ('teaching_reads',"SessionRow.state == 'planned'"),

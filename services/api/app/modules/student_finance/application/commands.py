@@ -2,7 +2,7 @@
 from dataclasses import replace
 from uuid import uuid4
 
-from app.modules.student_finance.application.access import CASH_WRITE, FINANCE_WRITE, require_right, student_of
+from app.modules.student_finance.application.access import P, require_right, student_of
 from app.modules.access_control.application.ports import AccessRights
 from app.modules.student_finance.application.ports import CampusAccess
 from app.modules.student_finance.domain.model import *
@@ -18,10 +18,8 @@ from app.shared.application.ports.unit_of_work import transactional
 
 class StudentFinanceCommands:
  def __init__(self,repo,campus,structure:CampusAccess,student_repo,unit_of_work,now,rights:AccessRights,audit=None):self.rights=rights;self.repo=repo;self.campus=campus;self.structure=structure;self.student_repo=student_repo;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
- def _auth(self,a,i):
-  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,FINANCE_WRITE)
- def _cash_auth(self,a,i):
-  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,CASH_WRITE)
+ def _auth(self,a,i,permission):
+  self.campus.ensure_writable(i);return require_right(self.campus,self.rights,i,a,permission)
  def _student(self,i,sid):return student_of(self.student_repo,i,sid)
  def _balance(self,student_id,currency):
   # Locked first: two concurrent credits cannot both spend the same balance.
@@ -38,23 +36,23 @@ class StudentFinanceCommands:
   return replace(entries[0],amount_minor=amount_minor,charge_id=entries[0].charge_id if len(entries)==1 else None)
  @transactional
  def create_schedule(self,a,i,program_unit_id,academic_year_id,name,currency='CDF'):
-  self._auth(a,i);u=self.structure.unit(i,program_unit_id);y=self.structure.period(i,academic_year_id)
+  self._auth(a,i,P.FINANCE_SCHEDULES);u=self.structure.unit(i,program_unit_id);y=self.structure.period(i,academic_year_id)
   x=FeeSchedule.draft(uuid4().hex,i,program_unit_id,academic_year_id,name,currency,a,self.now(),program=u,academic_year=y);self.repo.save_schedule(x);return x
  @transactional
  def add_fee(self,a,i,schedule_id,code,label,amount_minor,due_on=None,mandatory=True,installment_no=1):
-  self._auth(a,i);s=self.repo.schedule(schedule_id)
+  self._auth(a,i,P.FINANCE_SCHEDULES);s=self.repo.schedule(schedule_id)
   if not s or s.institution_id!=i:raise ValueError('finance_schedule_not_found')
   x=s.new_fee(uuid4().hex,code,label,amount_minor,due_on,mandatory,installment_no);self.repo.add_item(x);return x
  @transactional
  def publish(self,a,i,sid):
-  self._auth(a,i);s=self.repo.schedule(sid)
+  self._auth(a,i,P.FINANCE_SCHEDULES_PUBLISH);s=self.repo.schedule(sid)
   if not s or s.institution_id!=i:raise ValueError('finance_schedule_not_found')
   x=s.publish(self.repo.items(sid),self.now())
   if x is s:return s
   self.repo.save_schedule(x);self._audit(a,'finance.schedule.published',x.id);return x
  @transactional
  def assess(self,a,i,sid,student_id,registration_id):
-  self._auth(a,i);s=self.repo.schedule(sid);student=self._student(i,student_id);reg=self.student_repo.registration(student_id,s.academic_year_id) if s else None
+  self._auth(a,i,P.FINANCE_ASSESS);s=self.repo.schedule(sid);student=self._student(i,student_id);reg=self.student_repo.registration(student_id,s.academic_year_id) if s else None
   ensure_assessable(s,i)
   ensure_registration_matches_schedule(student,s,reg,registration_id)
   existing={c.fee_item_id:c for c in self.repo.charges(student_id) if c.registration_id==registration_id};out=[]
@@ -64,7 +62,7 @@ class StudentFinanceCommands:
   return tuple(out)
  @transactional
  def payment(self,a,i,student_id,amount_minor,currency,method,external_reference=None,note=None,internal=False):
-  if not internal:self._cash_auth(a,i);ensure_manual_payment_method(method,external_reference)
+  if not internal:self._auth(a,i,P.FINANCE_COLLECT);ensure_manual_payment_method(method,external_reference)
   self._student(i,student_id)
   ensure_payment_amount(amount_minor)
   old=self.repo.receipt_by_external(i,external_reference) if external_reference else None
@@ -87,14 +85,14 @@ class StudentFinanceCommands:
   self._audit(a,'finance.payment.posted',r.id,{'amount_minor':amount_minor,'currency':currency});return r
  @transactional
  def credit(self,a,i,student_id,amount_minor,currency,kind,reference,note):
-  self._auth(a,i);self._student(i,student_id);k=TxKind(kind)
+  self._auth(a,i,P.FINANCE_CREDITS);self._student(i,student_id);k=TxKind(kind)
   ensure_credit_request(k,amount_minor,note)
   ensure_within_balance(amount_minor,self._balance(student_id,currency))
   ensure_reference_unused(self.repo.ledger(student_id),reference,k)
   e=self._apply_credit(a,i,student_id,amount_minor,currency,k,reference,note);self._audit(a,'finance.credit.posted',e.id,{'kind':k.value});return e
  @transactional
  def refund(self,a,i,receipt_id,reason):
-  self._auth(a,i);r=self.repo.receipt(receipt_id)
+  self._auth(a,i,P.FINANCE_REFUND);r=self.repo.receipt(receipt_id)
   if not r or r.institution_id!=i:raise ValueError('finance_receipt_not_found')
   session=self.repo.open_cash_session_for_update(i,a)
   self.repo.lock_student_account(r.student_id);r=self.repo.receipt(receipt_id)
@@ -107,31 +105,31 @@ class StudentFinanceCommands:
   self.repo.reverse_receipt(r.id);self._audit(a,'finance.refund.posted',r.id,{'reason':reason});return self.repo.receipt(r.id)
  @transactional
  def open_cash(self,a,i,currency='CDF',opening_float_minor=0):
-  self._cash_auth(a,i)
+  self._auth(a,i,P.FINANCE_CASH_OPEN)
   CashSession.ensure_valid_opening(currency,opening_float_minor)
   ensure_no_open_cash_session(self.repo.open_cash_session(i,a))
   x=CashSession(uuid4().hex,i,a,currency,opening_float_minor,CashState.OPEN,self.now(),None,None,None,None,None);self.repo.add_cash_session(x);self._audit(a,'finance.cash.opened',x.id);return x
  @transactional
  def close_cash(self,a,i,counted_minor,note=None):
-  self._cash_auth(a,i);x=self.repo.open_cash_session_for_update(i,a)
+  self._auth(a,i,P.FINANCE_CASH_CLOSE);x=self.repo.open_cash_session_for_update(i,a)
   ensure_cash_session_open(x)
   x.ensure_valid_count(counted_minor)
   now=self.now();cash=sum(r.amount_minor for r in self.repo.cash_receipts(i,a,x.opened_at,now))
   y=x.close(counted_minor,cash,note,now);self.repo.save_cash_session(y);self._audit(a,'finance.cash.closed',y.id,{'variance_minor':y.variance_minor});return y
  @transactional
  def create_sponsor(self,a,i,name,reference,currency,ceiling_minor,valid_from,valid_until):
-  self._auth(a,i)
+  self._auth(a,i,P.FINANCE_SPONSORS)
   x=SponsorAgreement.agree(uuid4().hex,i,name,reference,currency,ceiling_minor,valid_from,valid_until,a,self.now());self.repo.add_sponsor(x);self._audit(a,'finance.sponsor.created',x.id);return x
  @transactional
  def sponsor_student(self,a,i,agreement_id,student_id,amount_minor,note):
-  self._auth(a,i);self._student(i,student_id);x=self.repo.sponsor_for_update(agreement_id);today=self.now().date()
+  self._auth(a,i,P.FINANCE_SPONSORS_APPLY);self._student(i,student_id);x=self.repo.sponsor_for_update(agreement_id);today=self.now().date()
   ensure_sponsor_usable(x,i,today)
   x.ensure_can_cover(amount_minor,note)
   ensure_within_balance(amount_minor,self._balance(student_id,x.currency))
   e=self._apply_credit(a,i,student_id,amount_minor,x.currency,TxKind.SPONSOR,f'{x.reference}/{uuid4().hex[:8]}',note);self.repo.save_sponsor(x.consume(amount_minor));self._audit(a,'finance.sponsor.applied',e.id);return e
  @transactional
  def create_payment_plan(self,a,i,student_id,registration_id,name,reason,lines):
-  self._auth(a,i);self._student(i,student_id)
+  self._auth(a,i,P.FINANCE_PLANS);self._student(i,student_id)
   self.repo.lock_student_account(student_id)
   ensure_payment_plan_request(self.repo.plan_for_registration(registration_id),reason,lines)
   charges=[c for c in self.repo.charges(student_id) if c.registration_id==registration_id and not c.is_fully_paid]

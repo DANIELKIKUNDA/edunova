@@ -1,11 +1,12 @@
 """Read side of teaching: never writes."""
 from __future__ import annotations
+from app.modules.access_control.application.contracts import Permission as P, may, may_somewhere, units_of
 from app.modules.teaching.application.policy import TeachingPolicy
 from dataclasses import replace
 from uuid import uuid4
 from app.modules.teaching.application.ports import CampusAccess
 from app.modules.teaching.domain.model import *
-from app.modules.teaching.domain.policies import can_administer,completion_percent,is_limited_to_own_units,is_student,is_teacher
+from app.modules.teaching.domain.policies import completion_percent,is_student,is_teacher
 from app.shared.campus_files import CAMPUS_FILE_SCHEME,content_type_for_key,file_name_for_key,key_under,safe_file_name,sniff_content_type
 
 class TeachingQueries(TeachingPolicy):
@@ -16,19 +17,27 @@ class TeachingQueries(TeachingPolicy):
   return m
  def writable(self,i):
   if not self.campus.is_institution_active(i):raise PermissionError('teaching_institution_not_writable')
- def scope_offering(self,m,i,o):
+ def _unit_of(self,i,off):
+  """The programme a course is given in, looked up only when the right is limited to some units."""
+  def find():
+   cohort=self.campus.cohort(i,off.cohort_id);CourseOffering.ensure_academic_scope(cohort);return cohort.program_unit_id
+  return find
+ def teaches(self,m,o):
+  ass=self.repo.assignment(o,m.account_id);return bool(is_teacher(m.role) and ass and ass.active)
+ def scope_offering(self,m,i,o,permission):
   off=self.repo.offering(i,o)
   if not off:raise ValueError('teaching_offering_not_found')
-  if is_limited_to_own_units(m.role):
-   cohort=self.campus.cohort(i,off.cohort_id)
-   CourseOffering.ensure_academic_scope(cohort)
-   if cohort.program_unit_id not in self.campus.unit_subtree_ids(i,m.unit_id):raise PermissionError('teaching_scope_forbidden')
+  if not may(m,permission,self._unit_of(i,off)):raise PermissionError('teaching_scope_forbidden')
   return off
- def teacher_for(self,a,i,o):
-  m=self.member(a,i);self.scope_offering(m,i,o)
-  if can_administer(m.role):return m
-  ass=self.repo.assignment(o,a)
-  if is_teacher(m.role) and ass and ass.active:return m
+ def admin(self,a,i,permission):
+  """An institution function, somewhere at least; the caller then checks the unit."""
+  m=self.member(a,i)
+  if not may_somewhere(m,permission):raise PermissionError('teaching_admin_required')
+  return m
+ def teacher_for(self,a,i,o,permission):
+  m=self.member(a,i);off=self.repo.offering(i,o)
+  if not off:raise ValueError('teaching_offering_not_found')
+  if may(m,permission,self._unit_of(i,off),teaches=self.teaches(m,o)):return m
   raise PermissionError('teaching_offering_write_forbidden')
  def teaching_progress(self,a,i,offering_id):
   if offering_id not in {o.id for o in self.my_offerings(a,i)}:raise PermissionError('teaching_offering_read_forbidden')
@@ -39,11 +48,7 @@ class TeachingQueries(TeachingPolicy):
   m=self.member(a,i)
   if is_student(m.role):
    cohort_ids=self.campus.enrolled_cohort_ids(i,a);return tuple(o for o in self.repo.list_offerings(i) if o.cohort_id in cohort_ids and o.is_published)
-  if is_teacher(m.role):return tuple(o for o in self.repo.list_offerings(i) if self.repo.assignment(o.id,a) and self.repo.assignment(o.id,a).active)
-  if is_limited_to_own_units(m.role):
-   allowed=self.campus.unit_subtree_ids(i,m.unit_id);return tuple(o for o in self.repo.list_offerings(i) if (self.campus.cohort(i,o.cohort_id) and self.campus.cohort(i,o.cohort_id).program_unit_id in allowed))
-  if can_administer(m.role):return self.repo.list_offerings(i)
-  return ()
+  return tuple(o for o in self.repo.list_offerings(i) if self.teaches(m,o.id) or may(m,P.COURSES_VIEW_ALL,self._unit_of(i,o)))
  def offering_detail(self,a,i,offering_id):
   allowed={o.id for o in self.my_offerings(a,i)}
   if offering_id not in allowed:raise PermissionError('teaching_offering_read_forbidden')
@@ -62,17 +67,15 @@ class TeachingQueries(TeachingPolicy):
   return file_name_for_key(key),content_type_for_key(key),self.storage.read(key)
 
  def course_catalog(self,a,i):
-  member=self.member(a,i)
-  if not can_administer(member.role):raise PermissionError('teaching_admin_required')
+  self.admin(a,i,P.COURSES_CATALOGUE)
   return self.repo.list_courses(i)
  def eligible_teachers(self,a,i,offering_id):
-  actor=self.member(a,i)
-  if not can_administer(actor.role):raise PermissionError('teaching_admin_required')
-  self.scope_offering(actor,i,offering_id)
+  actor=self.admin(a,i,P.COURSES_TEACHERS);units=units_of(actor,P.COURSES_TEACHERS)
+  self.scope_offering(actor,i,offering_id,P.COURSES_TEACHERS)
   rows=[]
   for member in self.campus.active_members(i):
    if not is_teacher(member.role):continue
-   if is_limited_to_own_units(actor.role) and member.unit_id not in self.campus.unit_subtree_ids(i,actor.unit_id):continue
+   if units is not None and member.unit_id not in units:continue
    label=self.people(i,member.account_id).get('display_name') if getattr(self,'people',None) else None
    rows.append({'account_id':member.account_id,'display_name':label})
   return rows

@@ -85,8 +85,8 @@ def test_recorded_canonical_results_block_retraction():
 
 
 def test_teachers_are_not_academic_staff():
-    from app.modules.gradebook.domain.policies import is_academic_staff
-    assert is_academic_staff('academic_admin') and not is_academic_staff('teacher')
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert {P.MARKS_UNLOCK, P.MARKS_RETRACT} <= DEFAULTS['academic_admin'] - DEFAULTS['teacher']
 
 
 def test_only_the_teacher_role_is_a_teacher():

@@ -1,5 +1,6 @@
 """Write side of campus_services: each command is one transaction."""
 from __future__ import annotations
+from app.modules.access_control.application.contracts import Permission as P
 from app.shared.application.ports.unit_of_work import transactional
 """Opt-in university events, reusing the existing Campus Operations calendar.
 
@@ -23,7 +24,7 @@ class CampusEventRegistrationCommands:
                              entity_type='campus_event', entity_id=event_id, metadata={})
     @transactional
     def configure(self, account, institution, event_id, expected_version, capacity):
-        self.services.staff(account, institution)
+        self.services.staff(account, institution,P.EVENTS_CAPACITY)
         ensure_event_version(expected_version)
         ensure_event_capacity(capacity)
         self.queries.visible(account, institution, event_id)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 from uuid import uuid4, uuid5, NAMESPACE_URL
+from app.modules.access_control.application.contracts import Permission as P, may
 from app.modules.commerce.domain.commercial import *
 from app.modules.commerce.application.campus_access import CampusAccess
 
@@ -14,7 +15,7 @@ class CommercialQueries:
         ensure_may_manage_partner_money(m.permissions if m and m.active else ())
     def admin(self,institution_id,actor_id):
         m=self.campus.active_member(institution_id,actor_id)
-        if not m or not may_administer_campus_commerce(m.role): raise PermissionError('campus_commerce_admin_required')
+        if not m or not may(m, P.SETTINGS_LICENSE): raise PermissionError('campus_commerce_admin_required')
     def license_for_access(self, institution_id, *, now):
         latest = self.repo.current_license(institution_id)
         # A future prepaid renewal must not interrupt the currently paid term.

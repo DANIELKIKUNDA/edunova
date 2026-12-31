@@ -16,11 +16,12 @@ def test_mfa_is_not_enabled_without_a_verified_code():
 
 
 # --- business values held by the domain
-from app.modules.trust_governance.domain.model import RETENTION_GOVERNOR_ROLES, is_personal_only
+from app.modules.trust_governance.domain.model import is_personal_only
 
 def test_personal_space_and_retention_governors():
     assert is_personal_only('personal_note') and not is_personal_only('grade')
-    assert RETENTION_GOVERNOR_ROLES == {'owner', 'rector', 'admin'}
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert {r for r, granted in DEFAULTS.items() if P.SETTINGS_RETENTION in granted} == {'owner', 'rector', 'admin'}
 
 
 def test_a_withdrawn_consent_is_not_granted():

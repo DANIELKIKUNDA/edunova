@@ -1,25 +1,8 @@
 """Who may act in campus operations, and how campus notices are delivered."""
 from datetime import timedelta
 
-ADMINISTRATOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
-# Announcements and calendar events are also published by teachers, for their own courses.
-PUBLISHER_ROLES = ADMINISTRATOR_ROLES | {'teacher'}
-DASHBOARD_ROLES = PUBLISHER_ROLES | {'faculty_admin'}
-
 CAMPUS_NOTICE_LIFETIME = timedelta(days=7)
 CAMPUS_NOTICE_PRIORITY = 85
-
-
-def can_administer(role) -> bool:
-    return role in ADMINISTRATOR_ROLES
-
-
-def can_publish(role) -> bool:
-    return role in PUBLISHER_ROLES
-
-
-def can_view_operations_dashboard(role) -> bool:
-    return role in DASHBOARD_ROLES
 
 
 def is_student(role) -> bool:
@@ -47,14 +30,7 @@ def teaches_course(role, assignment) -> bool:
     """A withdrawn teaching assignment grants nothing."""
     return bool(is_teacher(role) and assignment and assignment.active)
 
-def can_read_absence_requests(role):
-    return can_administer(role) or is_teacher(role) or is_student(role)
-
-
-def ensure_calendar_scope(role, offering_id, cohort_id, offering, cohort_exists):
-    """A teacher may post only to their own course, never institution-wide."""
-    if is_teacher(role) and not offering_id:
-        raise PermissionError('calendar_teacher_offering_required')
+def ensure_calendar_scope(offering_id, cohort_id, offering, cohort_exists):
     if offering_id:
         if not offering:
             raise ValueError('calendar_offering_not_found')

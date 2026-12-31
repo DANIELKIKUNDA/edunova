@@ -1,12 +1,17 @@
 """Read side of the jury: nothing here writes."""
-from app.modules.jury.application.access import require_officer, require_session
+from app.modules.student_holds.application.contracts import Process
+from app.modules.student_holds.application.ports import StudentHolds
+from app.modules.access_control.application.contracts import Permission as P
+from app.modules.jury.application.access import holds, may_sit, require_right, require_session
 from app.modules.jury.application.transcripts import Transcripts
 from app.modules.jury.domain.lmd import grid_columns, ranked
-from app.modules.jury.domain.policies import (ensure_evidence_current, eligible_jury_member, ensure_student_in_scope, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
+from app.modules.jury.domain.policies import (ensure_evidence_current, ensure_student_in_scope, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
 
 
 class JuryQueries:
-    def __init__(self, repo, campus, students=None, academic=None, results=None, renderers=None):
+    def __init__(self, repo, campus, students=None, academic=None, results=None, renderers=None,
+                 holds: StudentHolds | None = None):
+        self.holds = holds
         self.repo = repo
         self.campus = campus
         self.students = students
@@ -14,26 +19,30 @@ class JuryQueries:
         self.transcripts = Transcripts(students, academic, results)
         self.renderers = renderers or {}
 
-    def get(self, actor, institution, session_id):
-        require_officer(self.campus, institution, actor)
-        return require_session(self.repo, institution, session_id)
+    def get(self, actor, institution, session_id, permission=P.JURY_VIEW):
+        require_right(self.campus, institution, actor, permission)
+        session = require_session(self.repo, institution, session_id)
+        require_right(self.campus, institution, actor, permission, session.cohort_id)
+        return session
 
     def outcomes(self, actor, institution, session_id):
         self.get(actor, institution, session_id)
         return self.repo.outcomes(session_id)
 
     def sessions(self, actor, institution):
-        require_officer(self.campus,institution,actor)
-        return self.repo.list_sessions(institution)
+        require_right(self.campus,institution,actor,P.JURY_VIEW)
+        member=self.campus.active_member(institution,actor)
+        return [x for x in self.repo.list_sessions(institution) if holds(self.campus,institution,member,P.JURY_VIEW,x.cohort_id)]
 
     def options(self,actor,institution):
-        require_officer(self.campus,institution,actor)
+        require_right(self.campus,institution,actor,P.JURY_CREATE)
+        member=self.campus.active_member(institution,actor)
         options={}
         for st in self.students.list_by_institution(institution):
             cohort=self.campus.cohort(institution,st.cohort_id)
             curriculum=self.academic.curriculum(institution,st.curriculum_id)
             binding=self.academic.binding_for_cohort(institution,st.cohort_id)
-            if not cohort or not curriculum:continue
+            if not cohort or not curriculum or not holds(self.campus,institution,member,P.JURY_CREATE,st.cohort_id):continue
             year=curriculum.effective_academic_year_id
             try:ensure_curriculum_governs_cohort(binding,curriculum,curriculum.id,year,cohort)
             except ValueError:continue
@@ -58,8 +67,8 @@ class JuryQueries:
         def name(account):
             person=self.people(institution,account) if getattr(self,'people',None) else {}
             return person.get('display_name') or 'Nom non renseigné'
-        return {'session':session,'students':students,'members':[{'member':m,'name':name(m.account_id),'active':eligible_jury_member(self.campus.active_member(institution,m.account_id))} for m in members],
-                'eligible_members':[{'account_id':m.account_id,'name':name(m.account_id)} for m in self.campus.active_members(institution) if eligible_jury_member(m) and m.account_id not in {x.account_id for x in members}],
+        return {'session':session,'students':students,'members':[{'member':m,'name':name(m.account_id),'active':may_sit(self.campus,institution,self.campus.active_member(institution,m.account_id),session.cohort_id)} for m in members],
+                'eligible_members':[{'account_id':m.account_id,'name':name(m.account_id)} for m in self.campus.active_members(institution) if may_sit(self.campus,institution,m,session.cohort_id) and m.account_id not in {x.account_id for x in members}],
                 'minutes':self.repo.minutes(session_id)}
 
     def grid(self, actor, institution, session_id):
@@ -86,7 +95,7 @@ class JuryQueries:
 
     def document(self, actor, institution, session_id, kind):
         """The honours list is official: it exists only once the session is locked."""
-        session = self.get(actor, institution, session_id)
+        session = self.get(actor, institution, session_id, P.JURY_DOCUMENTS)
         session.ensure_document_allowed(kind)
         if not session.is_open:
             ensure_evidence_current(self.repo.outcomes(session_id),
@@ -99,4 +108,5 @@ class JuryQueries:
             raise PermissionError('jury_student_required')
         student=self.students.by_account(institution,actor)
         if not student:return []
+        if self.holds:self.holds.ensure_clear(institution,student.id,Process.MARKS)
         return [{'session':s,'outcome':o} for s,o in self.repo.published_decisions(institution,student.id)]

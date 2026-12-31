@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
+import '../../campus/domain/member_permissions.dart';
 
 /// Bibliothèque physique : catalogue, exemplaires, prêts et restitutions.
 /// Le serveur est l'autorité RBAC; aucune donnée ne reste en cache hors ligne.
@@ -24,7 +25,9 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   int _revision = 0;
   CampusServicesGateway get _api => ref.read(campusServicesGatewayProvider);
 
-  bool get _admin => const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role);
+  Map<dynamic, dynamic>? _member;
+  bool _may(String permission) => memberMay(_member, permission,
+      byRole: const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role));
   bool get _canBorrow => _role != null && _role != 'auditor';
 
   @override
@@ -55,6 +58,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
     _copies = [];
     _loans = [];
     _role = null;
+    _member = null;
     _policy = null;
     _loading = true;
   }
@@ -108,7 +112,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
       final loans = await _api.physicalLoans(widget.institutionId);
       if (!mounted || revision != _revision) return;
       setState(() { _books = books; _copies = copies; _loans = loans;
-        _role = role; _policy = policy; _loading = false; });
+        _role = role; _member = m; _policy = policy; _loading = false; });
     } catch (error) {
       if (!mounted || revision != _revision) return;
       setState(() { _clear(); _loading = false; _error = _message(error); });
@@ -137,7 +141,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   }
 
   Future<void> _addBook() async {
-    if (!_admin) return;
+    if (!_may('library.books')) return;
     final title = TextEditingController(), author = TextEditingController();
     try {
       final result = await showDialog<List<String>>(context: context, builder: (ctx) =>
@@ -161,7 +165,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   }
 
   Future<void> _addCopy(Map<String, dynamic> book) async {
-    if (!_admin) return;
+    if (!_may('library.books')) return;
     final barcode = TextEditingController();
     try {
       final result = await showDialog<String>(context: context, builder: (ctx) =>
@@ -185,7 +189,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   }
 
   Future<void> _editPolicy() async {
-    if (!_admin || _policy == null || _saving) return;
+    if (!_may('library.rules') || _policy == null || _saving) return;
     final tenant = widget.institutionId;
     final current = Map<String, dynamic>.from(_policy!);
     final fields = [
@@ -234,7 +238,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
         ));
       // The university can change while a dialog is open. Never apply values
       // selected for the previous tenant to the new tenant.
-      if (result != null && mounted && widget.institutionId == tenant && _admin) {
+      if (result != null && mounted && widget.institutionId == tenant && _may('library.rules')) {
         await _mutate(() async {
           await _api.updatePhysicalLibraryPolicy(tenant,
             expectedVersion: current['row_version'] as int,
@@ -248,7 +252,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   }
 
   Future<void> _reportIncident(Map<String, dynamic> loan, String condition) async {
-    if (!_admin || _saving || loan['returned_at'] != null) return;
+    if (!_may('library.incidents') || _saving || loan['returned_at'] != null) return;
     final tenant = widget.institutionId;
     final revision = _revision;
     final label = condition == 'lost' ? 'perdu' : 'détérioré';
@@ -265,7 +269,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
               child: const Text('Confirmer')),
         ],
       ));
-    if (confirmed != true || !mounted || !_admin || _revision != revision ||
+    if (confirmed != true || !mounted || !_may('library.incidents') || _revision != revision ||
         widget.institutionId != tenant) {
       return;
     }
@@ -279,13 +283,13 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Bibliothèque physique'), actions: [
-        if (_admin && !_loading) IconButton(tooltip: 'Politique de prêt',
+        if (_may('library.rules') && !_loading) IconButton(tooltip: 'Politique de prêt',
           onPressed: _saving ? null : _editPolicy,
           icon: const Icon(Icons.tune)),
         IconButton(tooltip: 'Actualiser', onPressed: _loading || _saving ? null : _reload,
           icon: const Icon(Icons.refresh)),
       ]),
-      floatingActionButton: !_loading && _admin ? FloatingActionButton.extended(
+      floatingActionButton: !_loading && _may('library.books') ? FloatingActionButton.extended(
         onPressed: _saving ? null : _addBook,
         icon: const Icon(Icons.library_add), label: const Text('Ouvrage')) : null,
       body: _loading ? const Center(child: CircularProgressIndicator())
@@ -298,7 +302,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
             for (final book in _books) Card(child: Column(children: [
               ListTile(title: Text(book['title']?.toString() ?? 'Ouvrage'),
                 subtitle: Text(book['author']?.toString() ?? ''),
-                trailing: _admin ? IconButton(icon: const Icon(Icons.add_box_outlined),
+                trailing: _may('library.books') ? IconButton(icon: const Icon(Icons.add_box_outlined),
                   tooltip: 'Ajouter un exemplaire',
                   onPressed: _saving ? null : () => _addCopy(book)) : null),
               for (final copy in _copies.where((c) => c['book_id'] == book['id']))
@@ -308,7 +312,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
                     : copy['condition'] == 'damaged' ? 'Détérioré — en réparation'
                     : copy['active'] != true ? 'Hors service'
                     : copy['available'] == true ? 'Consultable / empruntable' : 'Exemplaire prêté'),
-                  trailing: _admin && copy['condition'] == 'damaged'
+                  trailing: _may('library.incidents') && copy['condition'] == 'damaged'
                     ? TextButton(onPressed: _saving ? null : () => _mutate(() async {
                         await _api.restoreDamagedPhysicalCopy(widget.institutionId,
                             copy['id'] as String, copy['row_version'] as int);
@@ -335,7 +339,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
                   '${loan['closure_reason'] == 'lost' ? 'Perdu' : loan['closure_reason'] == 'damaged' ? 'Détérioré' : loan['returned_at'] != null ? 'Restitué' : loan['overdue'] == true ? 'EN RETARD' : 'En cours'} '
                   '· Prolongations : ${loan['renewal_count'] ?? 0}/${_policy?['max_renewals'] ?? 2}'),
               trailing: loan['returned_at'] != null ||
-                  (loan['can_renew'] != true && !_admin) ? null :
+                  (loan['can_renew'] != true && !_may('library.returns') && !_may('library.incidents')) ? null :
                 PopupMenuButton<String>(
                   tooltip: 'Actions sur le prêt',
                   enabled: !_saving,
@@ -358,11 +362,11 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
                   itemBuilder: (_) => [
                     if (loan['can_renew'] == true)
                       PopupMenuItem(value: 'renew', child: Text('Prolonger de ${_policy?['renewal_days'] ?? 14} jours')),
-                    if (_admin)
+                    if (_may('library.returns'))
                       const PopupMenuItem(value: 'return', child: Text('Enregistrer la restitution')),
-                    if (_admin)
+                    if (_may('library.incidents'))
                       const PopupMenuItem(value: 'damaged', child: Text('Signaler détérioration')),
-                    if (_admin)
+                    if (_may('library.incidents'))
                       const PopupMenuItem(value: 'lost', child: Text('Déclarer perdu')),
                   ],
                 ),

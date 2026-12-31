@@ -8,7 +8,6 @@ class LedgerKind(StrEnum): PAYMENT='payment'; REFUND='refund'; LICENSE='license'
 class PartnerState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'
 class SettlementState(StrEnum): CALCULATED='calculated'; CLOSED='closed'; PAID='paid'; VOID='void'
 
-COMMERCE_ADMIN_ROLES = frozenset({'owner', 'rector', 'admin'})
 DEFAULT_LICENSE_DURATION_DAYS = 365
 DEFAULT_LICENSE_GRACE_DAYS = 14
 # Revenue shares are expressed in basis points: 10000 is the whole amount.
@@ -16,9 +15,6 @@ FULL_SHARE_BPS = 10000
 # A settlement is closed once calculated, and paid once closed.
 CLOSABLE_SETTLEMENT_STATES = frozenset({SettlementState.CALCULATED.value})
 PAYABLE_SETTLEMENT_STATES = frozenset({SettlementState.CLOSED.value})
-
-def may_administer_campus_commerce(role) -> bool:
-    return role in COMMERCE_ADMIN_ROLES
 
 def partner_share_amount(gross_cdf, share_bps):
     """Rounded down: the remainder stays with the platform."""

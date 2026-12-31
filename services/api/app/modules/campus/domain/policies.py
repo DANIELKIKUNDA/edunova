@@ -1,18 +1,24 @@
 """Who may change a campus, and who may give which role."""
 from app.modules.campus.domain.model import CampusRole
 
-WRITE_ROLES = frozenset({CampusRole.OWNER, CampusRole.RECTOR, CampusRole.ADMIN, CampusRole.ACADEMIC_ADMIN})
-# Faculty administrators also manage the academic structure, inside their own unit.
-STRUCTURE_ROLES = WRITE_ROLES | {CampusRole.FACULTY_ADMIN}
-READ_ROLES = frozenset(CampusRole)
-MEMBERSHIP_DIRECTORY_ROLES = STRUCTURE_ROLES | {CampusRole.AUDITOR}
+def ensure_granted(allowed) -> None:
+    if not allowed:
+        raise PermissionError('campus_role_forbidden')
 
 
-def ensure_can_assign_role(actor_role, target_role) -> None:
-    """Nobody grants ownership, and nobody grants a role above their own reach."""
+def ensure_in_reach(allowed) -> None:
+    if not allowed:
+        raise PermissionError('campus_scope_forbidden')
+
+
+def ensure_can_assign_role(actor_role, target_role, held=frozenset(), given=None) -> None:
+    """Nobody grants ownership, nor a role above their own reach.
+
+    Reach is the usual hierarchy, or holding strictly more than the role gives here.
+    """
     if target_role == CampusRole.OWNER:
         raise PermissionError('campus_role_escalation_forbidden')
-    if actor_role == CampusRole.OWNER:
+    if actor_role == CampusRole.OWNER or (given is not None and given < held):
         return
     if actor_role == CampusRole.RECTOR and target_role not in {CampusRole.RECTOR, CampusRole.OWNER}:
         return
@@ -31,8 +37,8 @@ def is_limited_to_own_units(role) -> bool:
     """A faculty administrator only acts inside the unit they manage."""
     return role == CampusRole.FACULTY_ADMIN
 
-def ensure_can_manage_member(actor_role, current_role) -> None:
+def ensure_can_manage_member(actor_role, current_role, held=frozenset(), given=None) -> None:
     """Changing another member must not bypass the grant-role hierarchy."""
     if actor_role == CampusRole.OWNER:
         return  # Membership itself enforces immutable owner restrictions.
-    ensure_can_assign_role(actor_role,current_role)
+    ensure_can_assign_role(actor_role, current_role, held, given)

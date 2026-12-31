@@ -176,7 +176,7 @@ class ApiTeaching
     final values = await Future.wait([
       _call('GET', _off(i, o)),
       _call('GET', '${_off(i, o)}/syllabi'),
-      if (administrator) _call('GET', '${_off(i, o)}/eligible-teachers'),
+      if (administrator) _allowed('${_off(i, o)}/eligible-teachers'),
     ]);
     final detail = _map(values[0]);
     _Json binding = {};
@@ -187,7 +187,7 @@ class ApiTeaching
         );
       } on TeachingFailure catch (e) {
         // An offering may still need its published curriculum. No fallback on network/auth failures.
-        if (e.code != 'refused') rethrow;
+        if (e.code != 'refused' && e.code != 'forbidden') rethrow;
       }
     }
     return TeachingBoard(
@@ -206,6 +206,16 @@ class ApiTeaching
           ? _choices(values[2], 'display_name', id: 'account_id')
           : const [],
     );
+  }
+
+  /// Staffing a course and linking it to the programme are two separate rights.
+  Future<dynamic> _allowed(String path) async {
+    try {
+      return await _call('GET', path);
+    } on TeachingFailure catch (error) {
+      if (error.code != 'forbidden') rethrow;
+      return const <dynamic>[];
+    }
   }
 
   @override

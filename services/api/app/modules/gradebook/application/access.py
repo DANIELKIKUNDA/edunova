@@ -1,5 +1,6 @@
 """Rules of access shared by the commands and queries of the gradebook."""
-from app.modules.gradebook.domain.policies import is_student, is_academic_staff,is_teacher
+from app.modules.access_control.application.contracts import may
+from app.modules.gradebook.domain.policies import is_student,is_teacher
 
 
 class GradebookAccess:
@@ -8,12 +9,17 @@ class GradebookAccess:
   m=self.campus.active_member(i,a)
   if not m:raise PermissionError('gradebook_active_membership_required')
   return m
- def staff(self,a,i,o):
-  m=self.member(a,i)
-  if is_academic_staff(m.role):return
-  ta=self.teaching.assignment(o,a)
-  if is_teacher(m.role) and ta and ta.active:return
-  raise PermissionError('gradebook_staff_required')
+ def _held(self,a,i,o,permission):
+  m=self.member(a,i);ta=self.teaching.assignment(o,a)
+  def unit():
+   off=self.teaching.offering(i,o);cohort=self.campus.cohort(i,off.cohort_id) if off else None
+   return cohort.program_unit_id if cohort else None
+  return may(m,permission,unit,teaches=bool(is_teacher(m.role) and ta and ta.active))
+ def staff(self,a,i,o,permission):
+  if not self._held(a,i,o,permission):raise PermissionError('gradebook_staff_required')
+ def supervisor(self,a,i,o,permission):
+  """Undoing a lock or a publication is asked of whoever oversees the marks."""
+  if not self._held(a,i,o,permission):raise PermissionError('gradebook_academic_admin_required')
  def student(self,a,i,o):
   self.member(a,i);off=self.teaching.offering(i,o)
   if not off:raise ValueError('offering_not_found')

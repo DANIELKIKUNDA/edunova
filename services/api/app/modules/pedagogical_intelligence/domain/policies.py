@@ -5,20 +5,11 @@ from app.modules.pedagogical_intelligence.domain.model import LearningSignal, Te
 # Below this group size an aggregate would expose individuals or mean nothing.
 MIN_AGGREGATE_LEARNERS = 3
 # Campus roles (their string values) that may read every course's evidence.
-INSTITUTION_WIDE_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 _PRIORITY_ORDER = {'high': 0, 'watch': 1, 'normal': 2, 'unassessed': 3}
 _LAST_PRIORITY = 9
 _UNCERTAIN_INTEGRITY = frozenset({'legacy_unverified', 'mixed_verified_and_legacy'})
 _UNCERTAIN_PROVENANCE = frozenset({'contains_retrospective_mapping', 'unknown'})
 _PRUDENCE_NOTE = ' Les détails historiques de la notation et/ou la datation de la cartographie pédagogique ne sont pas pleinement garantis : interprétation prudente requise.'
-
-
-def sees_every_offering(role) -> bool:
-    return role in INSTITUTION_WIDE_ROLES
-
-
-def is_faculty_scoped(role) -> bool:
-    return role == 'faculty_admin'
 
 
 def teaches_offering(role, assignment) -> bool:

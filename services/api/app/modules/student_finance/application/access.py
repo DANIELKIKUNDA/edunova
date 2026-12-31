@@ -2,10 +2,7 @@ from app.modules.access_control.application.contracts import Permission
 from app.modules.access_control.application.ports import AccessRights
 from app.modules.student_finance.domain.policies import ensure_finance_right
 
-FINANCE_READ = Permission.FINANCE_VIEW
-FINANCE_WRITE = Permission.FINANCE_MANAGE
-FINANCE_ONLINE = Permission.FINANCE_ONLINE
-CASH_WRITE = Permission.FINANCE_CASH
+P = Permission
 
 
 def require_right(campus, rights: AccessRights, institution_id, account_id, permission):

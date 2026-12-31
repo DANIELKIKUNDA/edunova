@@ -1,4 +1,7 @@
 """Write side of campus_services: each command is one transaction."""
+from app.modules.student_holds.application.contracts import Process
+from app.modules.student_holds.application.ports import StudentHolds
+from app.modules.access_control.application.contracts import Permission as P
 from app.shared.application.ports.unit_of_work import transactional
 """Phase 16: circulation d'ouvrages physiques, RBAC et séparation des tenants."""
 from datetime import timedelta
@@ -11,7 +14,8 @@ from app.modules.campus_services.domain.policies import (ensure_library_item_ver
 
 
 class PhysicalLibraryCommands:
-    def __init__(self, queries, unit_of_work, repo, campus: CampusAccess, now, audit=None):
+    def __init__(self, queries, unit_of_work, repo, campus: CampusAccess, now, holds: StudentHolds, audit=None):
+        self.holds = holds
         self.queries = queries
         self.unit_of_work = unit_of_work
         self.repo, self.campus, self.now, self.audit = repo, campus, now, audit
@@ -22,7 +26,7 @@ class PhysicalLibraryCommands:
     @transactional
     def update_policy(self, account, institution, *, expected_version, loan_days,
                       max_open_loans, max_renewals, renewal_days):
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_RULES)
         ensure_library_policy_within_bounds(loan_days, max_open_loans, max_renewals, renewal_days)
         ensure_library_policy_version(expected_version)
         result = self.repo.update_policy(institution, expected_version=expected_version,
@@ -32,7 +36,7 @@ class PhysicalLibraryCommands:
         return result
     @transactional
     def add_book(self, account, institution, *, title, author, isbn=''):
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_BOOKS)
         book = PhysicalBook.catalogue('libb_' + uuid4().hex, institution, title=title,
                                       author=author, isbn=isbn, now=self.now())
         self.repo.add_book(book)
@@ -40,7 +44,7 @@ class PhysicalLibraryCommands:
         return book
     @transactional
     def add_copy(self, account, institution, *, book_id, barcode):
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_BOOKS)
         copy = PhysicalCopy.accession('libc_' + uuid4().hex, institution, book_id=book_id,
                                       barcode=barcode, now=self.now())
         self.repo.add_copy(copy)
@@ -51,6 +55,7 @@ class PhysicalLibraryCommands:
         member = self.queries.member(account, institution)
         if is_read_only(member.role):
             raise PermissionError('campus_library_auditor_read_only')
+        self.holds.ensure_account_clear(institution, account, Process.LIBRARY)
         now = self.now()
         loan = PhysicalLoan('libl_' + uuid4().hex, institution, copy_id, account,
                             now, now + timedelta(days=LOAN_DAYS), None, 1)
@@ -75,7 +80,7 @@ class PhysicalLibraryCommands:
     def return_loan(self, account, institution, *, loan_id, expected_version):
         # A borrower cannot self-certify physical restitution.
         # Check-in is an inventory mutation requiring authorised library staff.
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_RETURNS)
         current = self.repo.loan(institution, loan_id)
         if current is None:
             raise ValueError('campus_library_loan_not_found')
@@ -86,7 +91,7 @@ class PhysicalLibraryCommands:
     @transactional
     def report_loan_incident(self, account, institution, *, loan_id, expected_version, condition):
         """A staff-confirmed loss/damage closes the loan and quarantines its copy."""
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_INCIDENTS)
         ensure_loan_incident_condition(condition)
         ensure_library_item_version(expected_version)
         result = self.repo.close_loan_with_incident(
@@ -96,7 +101,7 @@ class PhysicalLibraryCommands:
         return result
     @transactional
     def restore_damaged_copy(self, account, institution, *, copy_id, expected_version):
-        self.queries.admin(account, institution)
+        self.queries.admin(account, institution,P.LIBRARY_INCIDENTS)
         ensure_library_item_version(expected_version)
         result = self.repo.restore_damaged_copy(institution, copy_id, expected_version)
         self._audit(account, 'campus.library.copy.restored', 'campus_library_copy', copy_id)

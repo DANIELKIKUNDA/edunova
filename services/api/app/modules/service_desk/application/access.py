@@ -4,9 +4,9 @@ from app.modules.access_control.application.ports import AccessRights
 from app.modules.service_desk.domain.policies import ensure_staff
 
 
-def may_handle(rights: AccessRights, institution_id: str, account_id: str) -> bool:
-    return rights.rights_of(institution_id, account_id).allows(Permission.REQUESTS_HANDLE)
+def may_handle(rights: AccessRights, institution_id: str, account_id: str, permission=Permission.REQUESTS_VIEW) -> bool:
+    return rights.rights_of(institution_id, account_id).allows(permission)
 
 
-def require_staff(rights: AccessRights, institution_id: str, account_id: str) -> None:
-    ensure_staff(may_handle(rights, institution_id, account_id))
+def require_staff(rights: AccessRights, institution_id: str, account_id: str, permission=Permission.REQUESTS_VIEW) -> None:
+    ensure_staff(may_handle(rights, institution_id, account_id, permission))

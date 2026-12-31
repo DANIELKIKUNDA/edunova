@@ -30,9 +30,13 @@ class StudentSearchResult {
 }
 
 class AttentionPoint {
-  const AttentionPoint(this.code, {required this.blocking, this.dueOn, this.blocks = const []});
+  const AttentionPoint(this.code,
+      {required this.blocking, this.label, this.dueOn, this.blocks = const []});
   final String code;
   final bool blocking;
+
+  /// The reason a member of staff wrote, when the hold was set by hand.
+  final String? label;
   final String? dueOn;
   final List<String> blocks;
 }
@@ -56,7 +60,11 @@ class OverviewCourse {
 }
 
 class OverviewAcademics {
-  const OverviewAcademics(this.earned, this.total, this.courses);
+  const OverviewAcademics(this.earned, this.total, this.courses,
+      {this.marksHidden = false});
+
+  /// A hold keeps the student from reading their marks.
+  final bool marksHidden;
   final double earned, total;
   final List<OverviewCourse> courses;
   double get ratio => total <= 0 ? 0 : (earned / total).clamp(0, 1).toDouble();

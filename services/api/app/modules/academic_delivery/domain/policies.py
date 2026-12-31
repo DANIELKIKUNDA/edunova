@@ -43,13 +43,8 @@ def ensure_offering_bound(link):
         raise ValueError('academic_delivery_offering_unbound')
 
 
-ADMINISTRATOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin'})
 # A failed course is still attended and may be assessed again.
 ASSESSABLE_REGISTRATION_STATES = frozenset({'enrolled', 'failed'})
-
-
-def can_administer(role):
-    return role in ADMINISTRATOR_ROLES
 
 
 def ensure_course_is_active(registration_state):
@@ -64,8 +59,8 @@ def is_active_student(student_state) -> bool:
 def is_current_registration(registration_state) -> bool:
     return registration_state == 'enrolled'
 
-def ensure_faculty_scope(role, cohort, allowed_units):
-    if role == 'faculty_admin' and (not cohort or cohort.program_unit_id not in allowed_units()):
+def ensure_cohort_in_reach(allowed):
+    if not allowed:
         raise PermissionError('academic_delivery_faculty_scope_forbidden')
 
 

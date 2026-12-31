@@ -155,6 +155,7 @@ from app.modules.student_overview.application.queries import StudentOverviewQuer
 from app.modules.access_control.application.commands import AccessCommands
 from app.modules.access_control.application.queries import AccessQueries
 from app.modules.access_control.infrastructure.sqlalchemy_repo import SqlAccessRepository
+from app.modules.campus_services.infrastructure.read_queries import SqlLateLoanReads
 from app.modules.student_holds.application.commands import StudentHoldCommands
 from app.modules.student_holds.application.queries import StudentHoldQueries
 from app.modules.student_holds.infrastructure.sqlalchemy_repo import SqlStudentHoldRepository
@@ -258,8 +259,11 @@ class Runtime:
         self.access_repo = SqlAccessRepository(self.sessions)
         self.access_queries = AccessQueries(self.access_repo, self.campus_access, self._person_name)
         self.access_commands = AccessCommands(self.access_queries, self.sessions, self.access_repo, self.campus_access, _now, self.audit)
+        self.campus_access.rights_source = self.campus_queries.rights_source = self.access_queries
         self.student_hold_repo = SqlStudentHoldRepository(self.sessions)
-        self.student_hold_queries = StudentHoldQueries(self.student_hold_repo, SqlStudentBalanceReads(self.sessions), self.access_queries, _now)
+        self.student_hold_queries = StudentHoldQueries(
+            self.student_hold_repo, SqlStudentFileReads(self.sessions), SqlStudentBalanceReads(self.sessions),
+            SqlLateLoanReads(self.sessions), self.access_queries, _now)
         self.student_hold_commands = StudentHoldCommands(self.student_hold_queries, self.sessions, self.student_hold_repo, _now, self.audit)
         self.academic_catalog_repo = SqlAcademicCatalogRepository(self.sessions)
         self.academic_catalog_queries = AcademicCatalogViewQueries(self.academic_catalog_repo, self.campus_queries, self.campus_access, CurriculumCatalogService(), _now, audit=self.audit)
@@ -276,7 +280,7 @@ class Runtime:
         self.assignments_commands = AssignmentCommands(self.assignments_queries, self.sessions, self.assignment_repo, self.campus_access, self.teaching_repo, _now, audit=self.audit)
         self.gradebook_repo = SqlAlchemyGradebookRepository(self.sessions)
         self.gradebook_commands = GradebookCommands(self.gradebook_repo, self.campus_access, self.teaching_repo, self.assignment_repo, self.sessions, _now, audit=self.audit)
-        self.gradebook_queries = GradebookQueries(self.gradebook_repo, self.gradebook_commands.access)
+        self.gradebook_queries = GradebookQueries(self.gradebook_repo, self.gradebook_commands.access, self.student_hold_queries)
         self.campus_services_repo = SqlCampusServicesRepository(self.sessions, SqlCalendarAdapter(self.sessions), SqlTeachingSessionReads(self.sessions))
         self.campus_services_queries = CampusServicesQueries(self.campus_services_repo, self.campus_access, _now, audit=self.audit)
         self.campus_services_commands = CampusServicesCommands(self.campus_services_queries, self.sessions, self.campus_services_repo, self.campus_access, _now, audit=self.audit)
@@ -284,7 +288,7 @@ class Runtime:
         self.campus_alumni_commands = CampusAlumniCommands(self.campus_alumni_queries, self.sessions, SqlCampusAlumniRepository(self.sessions), self.campus_access, _now, audit=self.audit)
         self.physical_library_repo = SqlPhysicalLibraryRepository(self.sessions)
         self.physical_library_queries = PhysicalLibraryQueries(self.physical_library_repo, self.campus_access, _now, audit=self.audit)
-        self.physical_library_commands = PhysicalLibraryCommands(self.physical_library_queries, self.sessions, self.physical_library_repo, self.campus_access, _now, audit=self.audit)
+        self.physical_library_commands = PhysicalLibraryCommands(self.physical_library_queries, self.sessions, self.physical_library_repo, self.campus_access, _now, self.student_hold_queries, audit=self.audit)
         self.campus_operations_repo = SqlAlchemyCampusOperationsRepository(self.sessions)
         attendance_secret = os.getenv('ATTENDANCE_QR_SECRET')
         if self.production_like and not attendance_secret:
@@ -507,7 +511,7 @@ class Runtime:
         self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.access_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.student_hold_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions))
-        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),renderers={'grille':render_grid,'palmares':render_honours_list})
+        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),holds=self.student_hold_queries,renderers={'grille':render_grid,'palmares':render_honours_list})
         self.gradebook_commands.delivery = self.academic_delivery_commands
         self.campus_operations_queries.delivery = self.campus_operations_commands.delivery = self.academic_delivery_queries
         self.student_record_commands = StudentRecordCommands(

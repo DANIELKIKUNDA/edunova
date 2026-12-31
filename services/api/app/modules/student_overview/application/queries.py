@@ -6,6 +6,7 @@ from app.modules.student_overview.application.ports import (
 from app.modules.student_overview.domain.access import Section, ensure_may_search, ensure_readable, readable_sections
 from app.modules.student_overview.domain.model import (
     EVENTS_SHOWN, REQUESTS_SHOWN, SEARCH_LIMIT, Balance, attendance_percent, attention_points, distinct_courses,
+    marks_are_stopped, visible_situations,
     is_overdue, is_registered, progress, search_text)
 
 
@@ -43,14 +44,14 @@ class StudentOverviewQueries:
             ensure_may_search(rights.units_for(Permission.STUDENT_OPEN))
             raise ValueError('student_record_not_found')
         return self._assemble(institution, student, ensure_readable(readable_sections(
-            rights.permissions_for(student.program_unit_id), own_file=student.account_id == actor)))
+            rights.permissions_for(student.program_unit_id), own_file=student.account_id == actor)), own_file=student.account_id == actor)
 
     def my_overview(self, actor, institution):
         self._rights(actor, institution)
         student = self.files.file_of_account(institution, actor)
         if not student:
             raise ValueError('student_record_not_found')
-        return self._assemble(institution, student, readable_sections((), own_file=True))
+        return self._assemble(institution, student, readable_sections((), own_file=True), own_file=True)
 
     def _card(self, institution, student):
         cohort = self.campus.cohort_label(institution, student.cohort_id)
@@ -58,16 +59,18 @@ class StudentOverviewQueries:
                 'name': f'{student.given_names} {student.family_name}'.strip(),
                 'cohort': cohort.name if cohort else None}
 
-    def _assemble(self, institution, student, sections):
+    def _assemble(self, institution, student, sections, *, own_file):
         """Only the sections the reader may see are even fetched."""
         registrations = self.files.registrations(institution, student.id)
+        situations = visible_situations(self.stops.situations(institution, student), sections)
         balances = requests = ()
         view = {'sections': sorted(s.value for s in sections), 'student': self._card(institution, student),
                 'registrations': [self._registration(institution, r) for r in registrations]}
         if Section.CONTACTS in sections:
             view['contacts'] = {'phone': student.phone_number, 'email': student.email}
         if Section.ACADEMICS in sections:
-            view['academics'] = self._academics(institution, student, registrations)
+            view['academics'] = self._academics(institution, student, registrations,
+                                               hide_marks=own_file and marks_are_stopped(situations))
         if Section.ATTENDANCE in sections:
             view['attendance_percent'] = attendance_percent(
                 self.attendance.statuses_of_student(institution, student.account_id))
@@ -82,7 +85,7 @@ class StudentOverviewQueries:
         if Section.HISTORY in sections:
             view['history'] = [e.__dict__ for e in self.files.recent_events(student.id, EVENTS_SHOWN)]
         view['attention'] = [{**p.__dict__, 'blocking': bool(p.blocks)} for p in attention_points(
-            student_state=student.state, balances=balances, stopped=self.stops.stopped(institution, student.id), requests=requests,
+            student_state=student.state, balances=balances, requests=requests, situations=situations,
             registered_this_year=is_registered(registrations, lambda year: self.campus.is_open_period(
                 institution, year, self.now().date())))]
         return view
@@ -93,11 +96,11 @@ class StudentOverviewQueries:
         return {'id': registration.id, 'state': registration.state, 'year': year.name if year else None,
                 'cohort': cohort.name if cohort else None, 'registered_at': registration.registered_at}
 
-    def _academics(self, institution, student, registrations):
+    def _academics(self, institution, student, registrations, *, hide_marks):
         known = {r.id for r in registrations}
         courses = distinct_courses(c for c in self.files.courses(student.id) if c.registration_id in known)
-        percents = {r.course_registration_id: r.percent for r in self.results.results_of_student(institution, student.id)}
-        return {'progress': progress(courses).__dict__,
+        percents = {} if hide_marks else {r.course_registration_id: r.percent for r in self.results.results_of_student(institution, student.id)}
+        return {'marks_hidden': hide_marks, 'progress': progress(courses).__dict__,
                 'courses': [{'code': c.code, 'title': c.title, 'semester': c.semester, 'credits': c.credits,
                              'state': c.state, 'percent': percents.get(c.id)} for c in courses]}
 

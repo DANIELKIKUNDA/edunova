@@ -97,6 +97,7 @@ StudentOverview studentOverviewFrom(OverviewJson x) {
       attention: _rows(x['attention'])
           .map((p) => AttentionPoint(p['code'] as String,
               blocking: p['blocking'] == true, dueOn: p['due_on'] as String?,
+              label: p['label'] as String?,
               blocks: [...?(p['blocks'] as List?)?.cast<String>()]))
           .toList(),
       registrations: _rows(x['registrations'])
@@ -131,7 +132,8 @@ OverviewAcademics _academics(OverviewJson x) {
               state: c['state'] as String,
               credits: _number(c['credits']),
               percent: _number(c['percent'])))
-          .toList());
+          .toList(),
+      marksHidden: x['marks_hidden'] == true);
 }
 
 OverviewBalance _balance(OverviewJson b) => OverviewBalance(

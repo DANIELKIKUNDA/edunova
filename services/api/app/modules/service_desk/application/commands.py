@@ -1,5 +1,6 @@
 """Write side of service desk: every method is one transaction."""
 from uuid import uuid4
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.service_desk.domain.model import *
 from app.modules.service_desk.domain.policies import ensure_valid_assignee,only_requester_may_apply
 from app.modules.service_desk.application.ports import CampusAccess
@@ -11,7 +12,7 @@ from app.shared.application.ports.unit_of_work import transactional
 class ServiceDeskCommands:
  def __init__(self,repo,queries:ServiceDeskQueries,campus:CampusAccess,students,unit_of_work,now,audit=None):
   self.repo=repo;self.queries=queries;self.campus=campus;self.students=students;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
- def _staff(self,a,i):require_staff(self.queries.rights,i,a)
+ def _staff(self,a,i,permission):require_staff(self.queries.rights,i,a,permission)
  def _event_obj(self,x,a,t,n=None):return RequestEvent(uuid4().hex,x.id,a,t,n,self.now())
  def _audit(self,x,a,t):self.audit and self.audit.record(actor_id=a,action='service_desk.'+t,target_type='service_request',target_id=x.id,metadata={})
  @transactional
@@ -26,14 +27,14 @@ class ServiceDeskCommands:
   x.ensure_can_move_to(target)
   if only_requester_may_apply(target):
    if a!=x.requester_account_id:raise PermissionError('service_request_student_cancel_only')
-  else:self._staff(a,i)
+  else:self._staff(a,i,P.REQUESTS_DECIDE)
   y=x.moved_to(target,note,self.now());t='state.'+target.value;e=self._event_obj(y,a,t,note.strip() or None);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,t);return y
  @transactional
  def assign(self,a,i,rid,assignee,expected_version):
-  self._staff(a,i);x=self.queries.get(a,i,rid)
+  self._staff(a,i,P.REQUESTS_ASSIGN);x=self.queries.get(a,i,rid)
   ensure_valid_assignee(may_handle(self.queries.rights,i,assignee))
   y=x.assigned(assignee,expected_version,self.now());e=self._event_obj(y,a,'assigned',assignee);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,'assigned');return y
  @transactional
  def fulfill(self,a,i,rid,document_ref,sha256_hex,expected_version):
-  self._staff(a,i);x=self.queries.get(a,i,rid)
+  self._staff(a,i,P.REQUESTS_FULFIL);x=self.queries.get(a,i,rid)
   y=x.fulfilled(document_ref,sha256_hex,expected_version,self.now());e=self._event_obj(y,a,'fulfilled');self.repo.save_with_event(y,expected_version,e);self._audit(y,a,'fulfilled');return y

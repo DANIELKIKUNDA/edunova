@@ -1,5 +1,6 @@
 """Read side of institutional_analytics: never writes."""
 from __future__ import annotations
+from app.modules.access_control.application.contracts import Permission as P, may_somewhere, only_in_own_courses, units_of
 from app.modules.institutional_analytics.domain import governance
 from app.modules.institutional_analytics.domain.governance import InstitutionalAnalyticsPolicy
 import json
@@ -15,14 +16,17 @@ from app.modules.institutional_analytics.domain.policies import (
 
 class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
     def __init__(self,repo,campus:CampusAccess,teaching,audit=None):self.repo=repo;self.campus=campus;self.teaching=teaching;self.audit=audit
-    def authorize(self,actor,i,offering_id=None):
+    def authorize(self,actor,i,offering_id=None,permission=P.ANALYTICS_VIEW):
         m=self.campus.active_member(i,actor)
-        if not m or m.role not in self.STAFF:raise PermissionError('institutional_analytics_staff_required')
-        if governance.is_scoped_to_own_offering(m.role):
+        if not m or not may_somewhere(m,permission):raise PermissionError('institutional_analytics_staff_required')
+        if self.own_courses_only(m,permission):
             if not offering_id:raise PermissionError('institutional_analytics_teacher_scope_required')
             a=self.teaching.assignment(offering_id,actor)
             if not a or not a.active:raise PermissionError('institutional_analytics_teacher_scope_denied')
         return m
+    @staticmethod
+    def own_courses_only(member,permission=P.ANALYTICS_VIEW):
+        return only_in_own_courses(member,permission)
     def definitions(self,actor,i):self.authorize(actor,i);return METRICS
     def temporal_release_safe(self,i,scope,metrics):
         """Lock the FIRST sensitive publication in a persistent institution scope.
@@ -73,7 +77,7 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
             nonce=nonce,secret=self.archive_secret())
     def intelligence_scope(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
         m=self.authorize(actor,i,offering_id)
-        if m.role not in self.INTELLIGENCE_ROLES:
+        if self.own_courses_only(m):
             raise PermissionError('institutional_intelligence_decision_staff_required')
         ensure_single_intelligence_axis(academic_unit_id,offering_id,cohort_id)
         if academic_period_id and not self.campus.period(i,academic_period_id):
@@ -89,16 +93,12 @@ class InstitutionalAnalyticsQueries(InstitutionalAnalyticsPolicy):
             off=self.teaching.offering(i,offering_id)
             if not off:raise ValueError('institutional_intelligence_offering_not_found')
             ensure_offering_in_intelligence_scope(off,academic_period_id,cohort_id)
-        if governance.is_scoped_to_own_unit(m.role):
-            if not m.unit_id or not academic_unit_id:
+        units=units_of(m,P.ANALYTICS_VIEW)
+        if units is not None:
+            # Nobody limited to some units may ask for a parent or a sibling.
+            if not academic_unit_id:
                 raise PermissionError('institutional_intelligence_faculty_unit_required')
-            # A unit administrator cannot request its parent or a sibling subtree.
-            cur=academic_unit_id; seen=set()
-            while cur and cur not in seen and cur!=m.unit_id:
-                seen.add(cur)
-                node=self.campus.unit(i,cur)
-                cur=node.parent_id if node and node.active else None
-            if cur!=m.unit_id:raise PermissionError('institutional_intelligence_unit_scope_denied')
+            if academic_unit_id not in units:raise PermissionError('institutional_intelligence_unit_scope_denied')
         return m
     governed_metrics=staticmethod(governance.governed_metrics)
     suppress_nested_metrics=staticmethod(governance.suppress_nested_metrics)

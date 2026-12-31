@@ -18,9 +18,9 @@ class AccessCommands:
         self.now = now
         self.audit = audit
 
-    def _manager(self, actor, institution):
+    def _manager(self, actor, institution, permission=Permission.SETTINGS_ACCESS):
         rights = self.queries.rights_of(institution, actor)
-        ensure_allowed(rights, Permission.SETTINGS_ACCESS)
+        ensure_allowed(rights, permission)
         return rights
 
     def _audit(self, actor, action, institution, target, **details):
@@ -57,7 +57,7 @@ class AccessCommands:
 
     @transactional
     def assign(self, actor, institution, account, key, unit_id=None):
-        rights = self._manager(actor, institution)
+        rights = self._manager(actor, institution, Permission.SETTINGS_ASSIGN)
         profile = self.queries.profile(institution, key)
         ensure_within_reach(rights, profile.permissions)
         assignment = Assignment.give(
@@ -70,7 +70,7 @@ class AccessCommands:
 
     @transactional
     def unassign(self, actor, institution, assignment_id):
-        rights = self._manager(actor, institution)
+        rights = self._manager(actor, institution, Permission.SETTINGS_ASSIGN)
         assignment = self.repo.assignment(institution, assignment_id)
         if not assignment:
             raise ValueError('access_assignment_not_found')

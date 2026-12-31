@@ -60,9 +60,10 @@ def test_suspended_licences_are_not_extended():
 
 
 def test_partner_share_is_rounded_down():
-    from app.modules.commerce.domain.commercial import may_administer_campus_commerce, partner_share_amount
+    from app.modules.commerce.domain.commercial import partner_share_amount
     assert partner_share_amount(999, 2500) == 249
-    assert may_administer_campus_commerce('rector') and not may_administer_campus_commerce('academic_admin')
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.SETTINGS_LICENSE in DEFAULTS['rector'] - DEFAULTS['academic_admin']
 
 
 def test_idempotency_key_needs_eight_characters():

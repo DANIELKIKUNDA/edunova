@@ -1,8 +1,9 @@
 """Read side of pedagogical_intelligence: never writes."""
 from math import isfinite
+from app.modules.access_control.application.contracts import Permission as P, may
 from app.modules.pedagogical_intelligence.domain.model import LearningSignal,TeachingInsight,PedagogicalReport
 from app.modules.pedagogical_intelligence.domain.policies import (
-    is_faculty_scoped, needs_action, prioritized_objective, priority_rank, sees_every_offering,
+    needs_action, prioritized_objective, priority_rank,
     suppress_small_cell, teaches_offering, with_evidence_caution)
 from app.modules.pedagogical_intelligence.application.ports import CampusAccess
 from app.modules.pedagogical_intelligence.application.analysis import PedagogicalIntelligenceService
@@ -10,18 +11,13 @@ from app.modules.pedagogical_intelligence.application.analysis import Pedagogica
 
 class PedagogicalIntelligenceQueries:
     def __init__(self, repo, campus: CampusAccess, teaching): self.repo=repo;self.campus=campus;self.teaching=teaching;self.rules=PedagogicalIntelligenceService()
-    def staff(self, actor, institution_id, offering_id):
+    def staff(self, actor, institution_id, offering_id, permission=P.QUALITY_VIEW):
         m=self.campus.active_member(institution_id,actor)
         if not m: raise PermissionError('pedintel_active_membership_required')
-        if sees_every_offering(m.role): return
-        if is_faculty_scoped(m.role):
-            # Faculty staff must not open another faculty's pedagogical evidence.
-            # Reuse TeachingService's canonical descendant-unit filtering.
-            if offering_id not in {off.id for off in self.teaching.my_offerings(actor,institution_id)}:
-                raise PermissionError('pedintel_faculty_scope_forbidden')
-            return
-        a=self.teaching.assignment(offering_id,actor)
-        if teaches_offering(m.role,a): return
+        def unit():
+            off=self.teaching.offering(institution_id,offering_id);cohort=self.campus.cohort(institution_id,off.cohort_id) if off else None
+            return cohort.program_unit_id if cohort else None
+        if may(m,permission,unit,teaches=teaches_offering(m.role,self.teaching.assignment(offering_id,actor))): return
         raise PermissionError('pedintel_teaching_staff_required')
     def offering_report(self, actor, institution_id, offering_id):
         off=self.teaching.offering(institution_id,offering_id)

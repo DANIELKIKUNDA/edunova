@@ -134,6 +134,9 @@ class Membership:
         if self.row_version!=expected_version:raise ValueError('campus_concurrent_modification')
 
     @property
+    def is_student(self):return self.role==CampusRole.STUDENT
+
+    @property
     def is_pending_invitation(self):return self.state==MembershipState.INVITED
 
     def change_state(self,state,expected_version,now):

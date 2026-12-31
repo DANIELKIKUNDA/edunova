@@ -25,6 +25,13 @@ bool _admin(CampusWorkspaceRole role) => const {
       CampusWorkspaceRole.facultyAdmin,
     }.contains(role);
 
+/// Whoever staffs the courses or links them to the programme.
+bool _teachingStaff(CampusWorkspace w) =>
+    w.role != CampusWorkspaceRole.student &&
+    (w.permissions == null
+        ? _admin(w.role)
+        : w.may('courses.teachers') || w.may('courses.link'));
+
 String _label(String state) => switch (state) {
       'draft' => 'Brouillon',
       'published' => 'Publié',
@@ -121,11 +128,16 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
         throw const TeachingFailure('forbidden');
       }
       final reader = ref.read(teachingReadProvider);
-      final admin = _admin(workspace.role);
+      final admin = _teachingStaff(workspace);
       final offerings =
           widget.offeringId == null ? await reader.offerings(_i) : null;
       final catalog =
-          widget.offeringId == null && admin ? await reader.catalog(_i) : null;
+          widget.offeringId == null &&
+                  workspace.role != CampusWorkspaceRole.student &&
+                  (workspace.permissions?.contains('courses.catalogue') ??
+                      _admin(workspace.role))
+              ? await reader.catalog(_i)
+              : null;
       final board = widget.offeringId == null
           ? null
           : await reader.board(_i, _o, administrator: admin);
@@ -273,8 +285,11 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
               onTap: _saving ? null : onTap,
               trailing: trailing ??
                   (onTap == null ? null : const Icon(Icons.chevron_right))));
-  Widget _action(IconData icon, String title, VoidCallback onTap) =>
-      FilledButton.tonalIcon(
+  Widget _action(IconData icon, String title, VoidCallback onTap,
+          {String? needs}) =>
+      needs != null && _workspace?.can(needs) == false
+          ? const SizedBox.shrink()
+          : FilledButton.tonalIcon(
           onPressed: _saving ? null : onTap,
           icon: Icon(icon),
           label: Text(title));
@@ -337,10 +352,10 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
 
   List<Widget> _list(CampusWorkspace w) => [
         _heading('Cours et promotions', Icons.school_outlined),
-        if (_admin(w.role) && _catalog != null)
+        if (_catalog != null)
           Wrap(spacing: 8, runSpacing: 8, children: [
-            _action(Icons.add, 'Nouveau cours', _createCourse),
-            _action(Icons.groups_outlined, 'Nouvelle offre',
+            _action(needs: 'courses.create',Icons.add, 'Nouveau cours', _createCourse),
+            _action(needs: 'courses.open',Icons.groups_outlined, 'Nouvelle offre',
                 () => _createOffering(_catalog!)),
           ]),
         if (_offerings!.isEmpty)
@@ -351,9 +366,9 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                   '/campus/pedagogy/${Uri.encodeComponent(_i)}/${Uri.encodeComponent(o.id)}')),
       ];
   List<Widget> _detail(CampusWorkspace w, TeachingBoard b) {
-    final admin = _admin(w.role),
+    final admin = _teachingStaff(w),
         teacher = w.role == CampusWorkspaceRole.teacher,
-        write = admin || teacher;
+        write = w.role != CampusWorkspaceRole.student;
     return [
       _heading(b.offering.label, Icons.menu_book),
       Text(_label(b.offering.state)),
@@ -366,7 +381,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                 ? 'Non rattaché'
                 : 'Rattaché au programme publié'),
         if (b.binding == null && b.curriculumCourses.isNotEmpty)
-          _action(Icons.link, 'Choisir l’UE du programme', () async {
+          _action(needs: 'courses.link',Icons.link, 'Choisir l’UE du programme', () async {
             final c = await _pick('Choisir l’UE', b.curriculumCourses);
             if (c != null && mounted) {
               await _perform(() => _commands.bind(_i, _o, c));
@@ -380,7 +395,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
             in b.eligibleTeachers.where((t) => b.activeTeachers.contains(t.id)))
           _tile(Icons.person_outline, t.label, 'Enseignant affecté'),
         if (b.eligibleTeachers.any((t) => !b.activeTeachers.contains(t.id)))
-          _action(Icons.person_add_alt_1, 'Affecter un enseignant', () async {
+          _action(needs: 'courses.teachers',Icons.person_add_alt_1, 'Affecter un enseignant', () async {
             final t = await _pick(
                 'Enseignant actif',
                 b.eligibleTeachers
@@ -393,7 +408,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
         if (b.offering.draft &&
             b.binding != null &&
             b.activeTeachers.isNotEmpty)
-          _action(Icons.publish, 'Publier le cours', () async {
+          _action(needs: 'courses.publish',Icons.publish, 'Publier le cours', () async {
             if (await _confirm('Rendre le cours accessible à la promotion ?') &&
                 mounted) {
               await _perform(() => _commands.publish(_i, b.offering));
@@ -401,14 +416,16 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
           }),
       ],
       if (b.offering.published &&
-          (pedagogicalStaff(w.role) || w.role == CampusWorkspaceRole.student))
+          (w.role == CampusWorkspaceRole.student ||
+              (w.permissions?.contains('marks.view') ??
+                  pedagogicalStaff(w.role))))
         _tile(Icons.assessment_outlined, 'Évaluations et notes',
             'Carnet, examens et résultats selon le rôle',
             onTap: () => context.push(
                 '/campus/pedagogy/${Uri.encodeComponent(_i)}/${Uri.encodeComponent(_o)}/assessments')),
       _heading('Horaires et séances', Icons.calendar_month_outlined),
       if (write && b.offering.published)
-        _action(Icons.event_available, 'Planifier une séance', _plan),
+        _action(needs: 'courses.sessions',Icons.event_available, 'Planifier une séance', _plan),
       if (b.lessons.isEmpty) _notice('Aucune séance planifiée.'),
       for (final lesson in b.lessons)
         Card(
@@ -425,8 +442,9 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                               '${MaterialLocalizations.of(context).formatMediumDate(lesson.starts.toLocal())}  ${TimeOfDay.fromDateTime(lesson.starts.toLocal()).format(context)} – ${TimeOfDay.fromDateTime(lesson.ends.toLocal()).format(context)}\n${_label(lesson.state)}')),
                       if (lesson.summary.isNotEmpty) Text(lesson.summary),
                       if (lesson.state != 'cancelled' &&
-                          (pedagogicalStaff(w.role) ||
-                              w.role == CampusWorkspaceRole.student))
+                          (w.role == CampusWorkspaceRole.student ||
+                              (w.permissions?.contains('attendance.view') ??
+                                  pedagogicalStaff(w.role))))
                         _action(
                             Icons.fact_check_outlined,
                             'Présences',
@@ -434,7 +452,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                                 '/campus/pedagogy/${Uri.encodeComponent(_i)}/attendance/${Uri.encodeComponent(lesson.id)}')),
                       if (write && lesson.planned)
                         Wrap(spacing: 8, runSpacing: 8, children: [
-                          _action(Icons.check_circle_outline, 'Terminer',
+                          _action(needs: 'courses.logbook',Icons.check_circle_outline, 'Terminer',
                               () async {
                             final a = await _fields(
                                 'Compte rendu', ['Résumé de la séance']);
@@ -443,6 +461,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                                   () => _commands.complete(_i, lesson, a[0]));
                             }
                           }),
+                          if (w.can('courses.sessions'))
                           TextButton(
                               onPressed: _saving
                                   ? null
@@ -459,7 +478,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                     ]))),
       _heading('Plan du cours', Icons.list_alt_outlined),
       if (write)
-        _action(Icons.add, 'Créer un plan', () async {
+        _action(needs: 'courses.syllabus',Icons.add, 'Créer un plan', () async {
           final a = await _fields('Plan du cours', ['Titre', 'Présentation']);
           if (a != null && mounted && a[0].isNotEmpty) {
             await _perform(() => _commands.createSyllabus(_i, _o, a[0], a[1]));
@@ -484,7 +503,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                             title: Text(t.title),
                             subtitle: Text(
                                 '${t.description}\n${t.minutes} min • ${_label(t.state)}'),
-                            trailing: write && s.approved
+                            trailing: write && s.approved && w.can('courses.progress')
                                 ? PopupMenuButton<String>(
                                     tooltip: 'Progression',
                                     onSelected: (value) => _perform(
@@ -503,7 +522,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                                 : null),
                       if (write && s.draft)
                         Wrap(spacing: 8, runSpacing: 8, children: [
-                          _action(Icons.add, 'Ajouter un chapitre', () async {
+                          _action(needs: 'courses.syllabus',Icons.add, 'Ajouter un chapitre', () async {
                             final a = await _fields('Chapitre',
                                 ['Titre', 'Description', 'Durée (minutes)'],
                                 initial: ['', '', '60']);
@@ -517,7 +536,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                                 () => _commands.addTopic(_i, s, a[0], a[1], n));
                           }),
                           if (s.topics.isNotEmpty)
-                            _action(
+                            _action(needs: 'courses.syllabus_approve',
                                 Icons.verified_outlined, 'Approuver le plan',
                                 () async {
                               if (await _confirm(

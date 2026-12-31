@@ -81,9 +81,11 @@ def test_arrival_is_late_only_after_ten_minutes():
 
 
 def test_teachers_publish_but_do_not_administer():
-    from app.modules.campus_operations.domain.policies import can_administer, can_publish, can_view_operations_dashboard
-    assert can_publish('teacher') and not can_administer('teacher')
-    assert can_view_operations_dashboard('faculty_admin') and not can_publish('faculty_admin')
+    from app.modules.access_control.application.contracts import Permission as P, default_rights
+    teacher = default_rights('teacher')
+    assert teacher.allows_in_own_courses(P.COMMUNICATION_ANNOUNCE) and not teacher.allows(P.COMMUNICATION_ANNOUNCE)
+    faculty = default_rights('faculty_admin')
+    assert faculty.allows(P.OPERATIONS_DASHBOARD) and not faculty.allows_somewhere(P.COMMUNICATION_ANNOUNCE)
 
 
 def test_unconfigured_institution_gets_the_default_attendance_policy():

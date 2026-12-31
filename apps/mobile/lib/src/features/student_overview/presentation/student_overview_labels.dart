@@ -8,6 +8,10 @@
           title: 'Paiement en retard',
           effect: 'À rappeler. L’établissement n’a choisi aucun blocage.'
         ),
+      'library_overdue' => (
+          title: 'Livre de la bibliothèque non rendu',
+          effect: 'À rappeler. L’établissement n’a choisi aucun blocage.'
+        ),
       'payment_due' => (
           title: 'Solde à payer',
           effect: 'Échéance à venir. Rien n’est bloqué.'
@@ -25,6 +29,9 @@
 
 String blockedLabel(String process) => switch (process) {
       'registration' => 'la réinscription',
+      'marks' => 'ses résultats',
+      'attestation' => 'les attestations',
+      'library' => 'la bibliothèque',
       'transcript' => 'le relevé de cotes',
       'diploma' => 'le diplôme',
       'courses' => 'les cours',

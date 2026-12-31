@@ -1,9 +1,10 @@
 """Write side of academic delivery: each command is one transaction."""
 from uuid import uuid4
+from app.modules.access_control.application.contracts import Permission as P, may, may_somewhere
 from app.modules.academic_delivery.domain.model import OfferingCurriculumLink, PublishedCourseResult
 from app.modules.academic_delivery.domain.policies import (
-    can_administer, ensure_binding_unchanged, ensure_cohort_has_curriculum, ensure_course_of_cohort_curriculum,
-    ensure_offering_fits_curriculum, ensure_published_curriculum, ensure_result_final, ensure_faculty_scope,
+    ensure_binding_unchanged, ensure_cohort_has_curriculum, ensure_course_of_cohort_curriculum,
+    ensure_offering_fits_curriculum, ensure_published_curriculum, ensure_result_final, ensure_cohort_in_reach,
 )
 from app.modules.academic_delivery.application.ports import CampusAccess
 from app.modules.student_records.application.contracts import CourseRegistrationState
@@ -25,11 +26,11 @@ class AcademicDeliveryCommands:
     @transactional
     def bind_offering(self,a,i,offering_id,curriculum_course_id):
         m=self._member(a,i)
-        if not can_administer(m.role):raise PermissionError('academic_delivery_admin_required')
+        if not may_somewhere(m,P.COURSES_LINK):raise PermissionError('academic_delivery_admin_required')
         off=self.teaching.offering(i,offering_id)
         if not off:raise ValueError('academic_delivery_offering_not_found')
         cohort=self.campus.cohort(i,off.cohort_id)
-        ensure_faculty_scope(m.role,cohort,lambda:self.campus.unit_subtree_ids(i,m.unit_id))
+        ensure_cohort_in_reach(may(m,P.COURSES_LINK,cohort.program_unit_id if cohort else None))
         binding=self.academic.binding_for_cohort(i,off.cohort_id)
         ensure_cohort_has_curriculum(binding)
         curriculum=self.academic.curriculum(i,binding.curriculum_id)

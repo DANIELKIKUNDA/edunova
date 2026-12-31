@@ -2,9 +2,9 @@
 from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.academic_catalog.domain.model import *
 from app.modules.academic_catalog.domain.policies import (
-    CURRICULUM_EDITOR_ROLES,
     ensure_accepts_prerequisite, ensure_clone_source, ensure_cohort_can_follow,
     ensure_cohort_unbound, ensure_cohort_year_compatible, ensure_prerequisite_keeps_graph_acyclic,
 )
@@ -18,17 +18,19 @@ class AcademicCatalogViewCommands:
   self.queries = queries
   self.unit_of_work = unit_of_work
   self.repo=repo;self.campus=campus;self.structure=structure;self.source=source_catalog;self.now=now;self.audit=audit
- def _auth(self,a,i):
-  member=self.campus.membership(a,i,CURRICULUM_EDITOR_ROLES);self.campus.ensure_writable(i);return member
+ def _auth(self,a,i,permission,cid=None,unit=None):
+  """`cid`: the curriculum whose programme limits the right."""
+  x=self.repo.curriculum(i,cid) if cid else None
+  self.campus.allowed(a,i,permission,x.program_unit_id if x else unit);self.campus.ensure_writable(i)
  def _audit(self,a,action,id,meta=None):
   if self.audit:self.audit.write(actor_id=a,action=action,entity_type='academic_curriculum',entity_id=id,metadata=meta or {})
  @transactional
  def create(self,a,i,*,program_unit_id,effective_academic_year_id,code,title,version=1,source_catalog_id=None):
-  self._auth(a,i);p=self.structure.unit(i,program_unit_id);y=self.structure.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
+  self._auth(a,i,P.CURRICULA_CREATE,unit=program_unit_id);p=self.structure.unit(i,program_unit_id);y=self.structure.period(i,effective_academic_year_id);code=code.strip().upper();title=title.strip()
   x=CurriculumVersion.draft(uuid4().hex,i,program_unit_id,effective_academic_year_id,code,title,version,source_catalog_id,a,self.now(),program=p,academic_year=y,existing=self.repo.list_curricula(i,program_unit_id));self.repo.save_curriculum(x);self._audit(a,'academic.curriculum.created',x.id);return x
  @transactional
  def add_course(self,a,i,cid,*,semester,ue_code,code,title,credits=None,total_hours=None,cycle=None,level=None):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_COURSES,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_draft()
   existing=self.repo.courses(cid)
@@ -39,7 +41,7 @@ class AcademicCatalogViewCommands:
   self.repo.add_courses([course]);self._audit(a,'academic.curriculum.course_added',cid,{'course_id':course.id});return course
  @transactional
  def revise_course(self,a,i,cid,course_id,*,expected_version,**fields):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_COURSES,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_current(expected_version);x.ensure_draft()
   courses={c.id:c for c in self.repo.courses(cid)}
@@ -52,7 +54,7 @@ class AcademicCatalogViewCommands:
 
  @transactional
  def remove_course(self,a,i,cid,course_id,*,expected_version):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_COURSES,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_current(expected_version);x.ensure_draft()
   courses={c.id:c for c in self.repo.courses(cid)}
@@ -64,7 +66,7 @@ class AcademicCatalogViewCommands:
 
  @transactional
  def remove_prerequisite(self,a,i,cid,course_id,required_course_id,*,expected_version):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_PREREQUISITES,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_current(expected_version);x.ensure_draft()
   if not any(p.course_id==course_id and p.required_course_id==required_course_id
@@ -76,7 +78,7 @@ class AcademicCatalogViewCommands:
 
  @transactional
  def import_medicine(self,a,i,cid):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_IMPORT,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_accepts_import(self.repo.courses(cid))
   cat=self.source.catalog();rows=[];ordinal=0
@@ -86,7 +88,7 @@ class AcademicCatalogViewCommands:
   self.repo.add_courses(rows);self._audit(a,'academic.curriculum.medicine_imported',cid,{'rows':len(rows),'source_catalog_id':cat['catalog_id']});return rows
  @transactional
  def clone_version(self,a,i,cid,*,effective_academic_year_id,version=None,code=None,title=None):
-  self._auth(a,i);src=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_CREATE,cid);src=self.repo.curriculum(i,cid)
   ensure_clone_source(src)
   existing=self.repo.list_curricula(i,src.program_unit_id);nextv=version or (max((x.version for x in existing),default=0)+1)
   dst=self.create(a,i,program_unit_id=src.program_unit_id,effective_academic_year_id=effective_academic_year_id,code=code or src.code,title=title or src.title,version=nextv,source_catalog_id=src.source_catalog_id)
@@ -98,7 +100,7 @@ class AcademicCatalogViewCommands:
   self._audit(a,'academic.curriculum.cloned',dst.id,{'source_curriculum_id':cid,'version':nextv});return dst
  @transactional
  def add_prerequisite(self,a,i,cid,*,course_id,required_course_id,minimum_status='passed'):
-  self._auth(a,i);x=self.repo.curriculum(i,cid);minimum_status=minimum_status.strip().lower()
+  self._auth(a,i,P.CURRICULA_PREREQUISITES,cid);x=self.repo.curriculum(i,cid);minimum_status=minimum_status.strip().lower()
   ensure_accepts_prerequisite(x,minimum_status)
   courses={c.id:c for c in self.repo.courses(cid)}
   if course_id not in courses or required_course_id not in courses:raise ValueError('academic_catalog_course_not_found')
@@ -109,20 +111,20 @@ class AcademicCatalogViewCommands:
   self.repo.add_prerequisite(p);self._audit(a,'academic.prerequisite.added',cid,{'course_id':course_id,'required_course_id':required_course_id});return p
  @transactional
  def publish(self,a,i,cid,expected_version):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_PUBLISH,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_current(expected_version);x.ensure_draft()
   report=self.queries.validate(a,i,cid)
   y=x.publish(report,self.now());self.repo.save_curriculum(y,x.row_version);self._audit(a,'academic.curriculum.published',cid,{'version':x.version,'courses':report['course_count']});return y
  @transactional
  def retire(self,a,i,cid,expected_version):
-  self._auth(a,i);x=self.repo.curriculum(i,cid)
+  self._auth(a,i,P.CURRICULA_RETIRE,cid);x=self.repo.curriculum(i,cid)
   if not x:raise ValueError('academic_catalog_not_found')
   x.ensure_current(expected_version)
   y=x.retire(self.now());self.repo.save_curriculum(y,x.row_version);self._audit(a,'academic.curriculum.retired',cid);return y
  @transactional
  def bind_cohort(self,a,i,cid,cohort_id):
-  self._auth(a,i);x=self.repo.curriculum(i,cid);co=self.structure.cohort(i,cohort_id)
+  self._auth(a,i,P.CURRICULA_COHORTS,cid);x=self.repo.curriculum(i,cid);co=self.structure.cohort(i,cohort_id)
   ensure_cohort_can_follow(x,co)
   effective=self.structure.period(i,x.effective_academic_year_id)
   period_id=co.academic_period_id;seen=set();periods=[]

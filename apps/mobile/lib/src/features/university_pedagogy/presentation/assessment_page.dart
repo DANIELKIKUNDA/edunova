@@ -187,7 +187,7 @@ class _AssessmentPageState
 
   @override
   List<Widget> content(GradebookBoard b, CampusWorkspace w) {
-    final staff = pedagogicalStaff(w.role), g = b.book, r = b.result;
+    final staff = staffFor(w, 'marks.view'), g = b.book, r = b.result;
     return [
       section(staff ? 'Carnet de notes' : 'Mon résultat officiel',
           Icons.assessment_outlined),
@@ -211,34 +211,34 @@ class _AssessmentPageState
                       ])))
       ] else if (g == null) ...[
         card('Aucun carnet créé pour ce cours.'),
-        action('Créer le carnet de notes', Icons.add, _create)
+        action(needs: 'marks.create', 'Créer le carnet de notes', Icons.add, _create)
       ] else ...[
         card(
             '${g.title}\n${readableState(g.state)} • seuil : ${g.passPercent} %\n${b.students.length} étudiants • ${b.components.fold<double>(0, (total, c) => total + c.weight)} % de pondération'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (g.state == 'draft') ...[
-            action('Ajouter une évaluation', Icons.add, () => _component(g)),
+            action(needs: 'marks.create', 'Ajouter une évaluation', Icons.add, () => _component(g)),
             action(
-                'Ouvrir la saisie',
+                needs: 'marks.open', 'Ouvrir la saisie',
                 Icons.play_arrow,
                 () => _transition(g, 'open',
                     'Ouvrir la saisie des notes avec cette pondération ?')),
           ],
           if (g.state == 'open')
             action(
-                'Verrouiller le carnet',
+                needs: 'marks.lock', 'Verrouiller le carnet',
                 Icons.lock_outline,
                 () => _transition(g, 'lock',
                     'Verrouiller toutes les notes avant la publication ?')),
           if (g.state == 'locked') ...[
             action(
-                'Publier les résultats',
+                needs: 'marks.publish', 'Publier les résultats',
                 Icons.publish,
                 () => _transition(g, 'publish',
                     'Publier les résultats officiels aux étudiants ?')),
-            if (academicOfficer(w.role))
+            if (w.permissions != null || academicOfficer(w.role))
               action(
-                  'Déverrouiller exceptionnellement',
+                  needs: 'marks.unlock', 'Déverrouiller exceptionnellement',
                   Icons.lock_open,
                   () => _transition(
                       g, 'unlock-exceptionally', 'Déverrouillage exceptionnel',
@@ -268,11 +268,11 @@ class _AssessmentPageState
                                   _markLabel(b.mark(c.id, student.id), c))),
                         Wrap(spacing: 8, runSpacing: 8, children: [
                           if (g.state == 'open' && b.students.isNotEmpty)
-                            action('Saisir une note : ${c.title}', Icons.edit_note,
+                            action(needs: 'marks.enter', 'Saisir une note : ${c.title}', Icons.edit_note,
                                 () => _mark(b, g, c)),
                           if (g.state == 'open' && c.assignmentId != null)
                             action(
-                                'Importer les résultats du TP', Icons.download,
+                                needs: 'marks.import', 'Importer les résultats du TP', Icons.download,
                                 () async {
                               if (await confirm(
                                       'Importer les résultats publiés du travail lié ?') &&
@@ -284,7 +284,7 @@ class _AssessmentPageState
                             }),
                           if (c.supportsExam &&
                               (g.state == 'draft' || g.state == 'open'))
-                            action('Planifier un examen', Icons.event_available,
+                            action(needs: 'marks.exams', 'Planifier un examen', Icons.event_available,
                                 () => _exam(g, c)),
                         ])
                       ]))),
@@ -308,7 +308,7 @@ class _AssessmentPageState
                       if (e.instructions.isNotEmpty) Text(e.instructions),
                       if (staff && e.state == 'scheduled')
                         Wrap(spacing: 8, runSpacing: 8, children: [
-                          action('Clôturer l’examen', Icons.check, () async {
+                          action(needs: 'marks.exams', 'Clôturer l’examen', Icons.check, () async {
                             if (await confirm('Clôturer cette session ?') &&
                                 mounted) {
                               await perform(() => ref
@@ -317,7 +317,7 @@ class _AssessmentPageState
                                       institution, e, 'closed', ''));
                             }
                           }),
-                          action('Annuler l’examen', Icons.cancel_outlined,
+                          action(needs: 'marks.exams', 'Annuler l’examen', Icons.cancel_outlined,
                               () async {
                             final v =
                                 await fields('Annuler l’examen', ['Motif']);

@@ -28,7 +28,7 @@ class StudentRecordCommands:
   self._may(a,i,permission,s.program_unit_id);return s
  @transactional
  def matriculate(self,a,i,review_id,cohort_id):
-  applicant=self.admissions.admitted_applicant(i,review_id);self._may(a,i,Permission.RECORDS_ENROL,applicant.program_unit_id if applicant else None)
+  applicant=self.admissions.admitted_applicant(i,review_id);self._may(a,i,Permission.RECORDS_MATRICULATE,applicant.program_unit_id if applicant else None)
   ensure_admitted(applicant)
   old=self.repo.by_admission(review_id)
   if old:return old
@@ -49,7 +49,7 @@ class StudentRecordCommands:
   y=s.change_state(state,self.now());self.repo.save(y,s.row_version);self._event(a,y,'state_changed',s.state,note);self._audit(a,'student.state_changed',y,{'from':s.state.value,'to':y.state.value});return y
  @transactional
  def register_academic_year(self,a,i,sid,cohort_id):
-  s=self._student(a,i,sid,Permission.RECORDS_ENROL)
+  s=self._student(a,i,sid,Permission.RECORDS_REENROL)
   ensure_active_record(s,i)
   co=self.access.cohort(i,cohort_id)
   ensure_compatible_cohort(co,s)
@@ -76,7 +76,7 @@ class StudentRecordCommands:
  @transactional
  def change_registration_state(self,a,i,sid,registration_id,expected,state,reason):
   ensure_administrative_reason(reason)
-  s=self._student(a,i,sid,Permission.RECORDS_STATE)
+  s=self._student(a,i,sid,Permission.RECORDS_REGISTRATION_STATE)
   reg=next((x for x in self.repo.registrations(sid) if x.id==registration_id),None)
   if not reg or reg.institution_id!=i:raise ValueError('student_registration_not_found')
   reg.ensure_version(expected)

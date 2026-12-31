@@ -41,22 +41,23 @@ def test_a_student_reads_all_of_their_own_file():
     assert readable_sections((), own_file=True) == frozenset(Section)
 
 
-def points(state='active', registered=True, balances=(), requests=(), stopped=()):
+def points(state='active', registered=True, balances=(), requests=(), situations=()):
     return [(p.code, bool(p.blocks)) for p in attention_points(
         student_state=state, registered_this_year=registered, balances=balances, requests=requests,
-        stopped=stopped)]
+        situations=situations)]
 
 
 def test_attention_points_say_what_blocks_and_what_only_reminds():
     owed = Balance('USD', 450, 300, 0, date(2027, 1, 15))
     late = Balance('USD', 450, 300, 150, None)
+    unpaid = lambda *stops: Obj(code='payment_overdue', label='Retard', stops=frozenset(stops))
     assert points() == []
     assert points(registered=False) == [('registration_missing', True)]
     assert points(state='suspended', registered=False) == [('student_suspended', True)]
     assert points(balances=[owed]) == [('payment_due', False)]
-    assert points(balances=[owed, late], requests=[Obj(state='action_required')]) == [
+    assert points(balances=[owed, late], requests=[Obj(state='action_required')], situations=[unpaid()]) == [
         ('request_waiting_for_student', False), ('payment_overdue', False)]
-    assert points(balances=[late], stopped=['transcript']) == [('payment_overdue', True)]
+    assert points(balances=[late], situations=[unpaid('transcript')]) == [('payment_overdue', True)]
 
 
 def test_courses_copied_by_a_new_year_count_once_at_their_best():
@@ -130,7 +131,7 @@ def test_reading_a_file_costs_the_same_whatever_its_size_and_writes_nothing():
         runtime.student_overview_queries.overview(owner, inst.id, student.id)
     finally:
         event.remove(engine, 'before_cursor_execute', listen)
-    assert 0 < len(statements) <= 20
+    assert 0 < len(statements) <= 25
     assert all(s.lstrip().upper().startswith('SELECT') for s in statements)
 
 

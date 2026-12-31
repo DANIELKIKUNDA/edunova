@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -19,8 +21,24 @@ def _call(action):
 
 
 class HoldRulesIn(BaseModel):
-    blocked: list[str] = Field(max_length=50)
+    blocked: dict[str, list[str]] = Field(max_length=20)
     expected_version: int
+
+
+class HoldIn(BaseModel):
+    reason: str
+    processes: list[str] = Field(max_length=20)
+    expires_on: date | None = None
+
+
+class ReleaseIn(BaseModel):
+    note: str
+
+
+class WaiverIn(BaseModel):
+    reason: str
+    processes: list[str] = Field(max_length=20)
+    until: date
 
 
 @router.get('/institutions/{iid}/rules')
@@ -30,5 +48,27 @@ def rules(iid: str, auth: AuthContext = Depends(current_auth)):
 
 @router.put('/institutions/{iid}/rules')
 def change_rules(iid: str, body: HoldRulesIn, auth: AuthContext = Depends(current_auth)):
-    return _call(lambda: runtime.student_hold_commands.change_rules(
+    return _call(lambda: runtime.student_hold_commands.change_policy(
         auth.account_id, iid, body.blocked, body.expected_version))
+
+
+@router.get('/institutions/{iid}/students/{sid}')
+def of_student(iid: str, sid: str, auth: AuthContext = Depends(current_auth)):
+    return _call(lambda: runtime.student_hold_queries.of_student(auth.account_id, iid, sid))
+
+
+@router.post('/institutions/{iid}/students/{sid}/holds')
+def place(iid: str, sid: str, body: HoldIn, auth: AuthContext = Depends(current_auth)):
+    return _call(lambda: runtime.student_hold_commands.place(
+        auth.account_id, iid, sid, body.reason, body.processes, body.expires_on))
+
+
+@router.post('/institutions/{iid}/students/{sid}/holds/{hold_id}/release')
+def release(iid: str, sid: str, hold_id: str, body: ReleaseIn, auth: AuthContext = Depends(current_auth)):
+    return _call(lambda: runtime.student_hold_commands.release(auth.account_id, iid, sid, hold_id, body.note))
+
+
+@router.post('/institutions/{iid}/students/{sid}/waivers')
+def waive(iid: str, sid: str, body: WaiverIn, auth: AuthContext = Depends(current_auth)):
+    return _call(lambda: runtime.student_hold_commands.waive(
+        auth.account_id, iid, sid, body.processes, body.reason, body.until))

@@ -32,7 +32,7 @@ def test_small_groups_have_no_evidence_label():
 
 # --- business values held by the domain
 from app.modules.pedagogical_intelligence.domain.policies import (
-    prioritized_objective, sees_every_offering, suppress_small_cell, with_evidence_caution)
+    prioritized_objective, suppress_small_cell, with_evidence_caution)
 
 def test_small_cells_are_suppressed():
     signal = {'learner_count': 2, 'assessed_count': 2, 'mean_score': 40, 'failure_count': 1, 'attendance_rate': 9}
@@ -45,4 +45,3 @@ def test_priority_caution_and_reach():
     assert prioritized_objective({'learner_count': 4, 'assessed_count': 0})['priority'] == 'unassessed'
     insight = with_evidence_caution({'mapping_provenance': 'unknown'}, {'confidence': 'high', 'reason': 'r'})
     assert insight['confidence'] == 'low'
-    assert sees_every_offering('rector') and not sees_every_offering('faculty_admin')

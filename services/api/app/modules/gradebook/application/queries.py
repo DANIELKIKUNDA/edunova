@@ -1,23 +1,26 @@
 """Read side of the gradebook: nothing here writes."""
+from app.modules.student_holds.application.contracts import Process
+from app.modules.student_holds.application.ports import StudentHolds
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.gradebook.application.access import GradebookAccess
 from app.modules.gradebook.domain.model import *
 from app.modules.gradebook.domain.policies import is_student, compute_result
 
 
 class GradebookQueries:
- def __init__(self,repo,access:GradebookAccess):self.repo=repo;self.access=access
+ def __init__(self,repo,access:GradebookAccess,holds:StudentHolds):self.repo=repo;self.access=access;self.holds=holds
  def result(self,a,i,gid,student=None):
   g=self.repo.gradebook(i,gid)
   if not g:raise ValueError('gradebook_not_found')
   stu=student or a
-  if student:self.access.staff(a,i,g.offering_id)
+  if student:self.access.staff(a,i,g.offering_id,P.MARKS_VIEW)
   else:
    if not g.is_published:raise PermissionError('gradebook_results_not_published')
-   self.access.published_result(a,i,g.offering_id,g.id)
+   self.access.published_result(a,i,g.offering_id,g.id);self.holds.ensure_account_clear(i,a,Process.MARKS)
   return compute_result(g,self.repo.components(g.id),self.repo.marks(g.id,stu),stu)
 
  def staff_detail(self,a,i,o):
-  self.access.staff(a,i,o)
+  self.access.staff(a,i,o,P.MARKS_VIEW)
   offering=self.access.teaching.offering(i,o)
   if not offering:raise ValueError('offering_not_found')
   g=self.repo.for_offering(i,o)

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
+import '../../campus/domain/member_permissions.dart';
 
 /// Alumni profiles are opt-in and only institution-verified + consenting
 /// profiles appear in the network directory. No contacts exposed by default.
@@ -17,7 +18,7 @@ class _CampusAlumniState extends ConsumerState<CampusAlumniPage>
     with WidgetsBindingObserver {
   Map<String, dynamic>? _mine;
   List<Map<String, dynamic>> _directory = [], _pending = [], _opportunities = [];
-  bool _loading = true, _busy = false, _admin = false, _canApply = false;
+  bool _loading = true, _busy = false, _verify = false, _offers = false, _canApply = false;
   String? _error;
   int _revision = 0;
   CampusServicesGateway get _api => ref.read(campusServicesGatewayProvider);
@@ -37,13 +38,13 @@ class _CampusAlumniState extends ConsumerState<CampusAlumniPage>
     ++_revision;
     if (mounted) {
       setState(() { _mine = null; _directory = []; _pending = [];
-      _opportunities = []; _admin = false; _canApply = false; _loading = true; });
+      _opportunities = []; _verify = false; _offers = false; _canApply = false; _loading = true; });
     }
   }
   Future<void> _reload() async {
     final req = ++_revision;
     setState(() { _mine = null; _directory = []; _pending = [];
-      _opportunities = []; _admin = false; _canApply = false; _loading = true; _error = null; });
+      _opportunities = []; _verify = false; _offers = false; _canApply = false; _loading = true; _error = null; });
     try {
       final institutions = await _api.institutions();
       if (!mounted || req != _revision) return;
@@ -52,25 +53,28 @@ class _CampusAlumniState extends ConsumerState<CampusAlumniPage>
       final role = matches.length == 1 && matches.single['membership'] is Map &&
         (matches.single['membership'] as Map)['state'] == 'active'
           ? (matches.single['membership'] as Map)['role']?.toString() : null;
-      final admin = const {'owner','rector','admin','academic_admin'}.contains(role);
+      final byRole = const {'owner','rector','admin','academic_admin'}.contains(role);
+      final member = role == null ? null : matches.single['membership'] as Map;
+      final verify = memberMay(member, 'alumni.verify', byRole: byRole);
+      final offers = memberMay(member, 'alumni.opportunities', byRole: byRole);
       final mine = await _api.alumniMe(widget.institutionId);
       if (!mounted || req != _revision) return;
       final directory = await _api.alumniDirectory(widget.institutionId);
       if (!mounted || req != _revision) return;
       final opportunities = await _api.alumniOpportunities(widget.institutionId);
       if (!mounted || req != _revision) return;
-      final pending = admin ? await _api.alumniPending(widget.institutionId)
+      final pending = verify ? await _api.alumniPending(widget.institutionId)
           : <Map<String, dynamic>>[];
       if (!mounted || req != _revision) return;
       if (directory.any((r) => r['status'] != 'verified' || r['visible'] != true)) {
         throw const FormatException('Publication Alumni non vérifiée');
       }
       setState(() { _mine = mine; _directory = directory; _opportunities = opportunities;
-        _pending = pending; _admin = admin; _canApply = role != null; _loading = false; });
+        _pending = pending; _verify = verify; _offers = offers; _canApply = role != null; _loading = false; });
     } catch (e) {
       if (!mounted || req != _revision) return;
       setState(() { _mine = null; _directory = []; _pending = []; _opportunities = [];
-        _admin = false; _canApply = false; _loading = false;
+        _verify = false; _offers = false; _canApply = false; _loading = false;
         _error = e is DioException && e.response?.statusCode == 403
           ? 'Vous ne possédez pas de droit d’accès Alumni pour cette université.'
           : 'Impossible de charger le réseau Alumni.'; });
@@ -201,19 +205,19 @@ class _CampusAlumniState extends ConsumerState<CampusAlumniPage>
           isThreeLine: true),
         const SizedBox(height: 18),
         Text('Opportunités professionnelles', style: Theme.of(context).textTheme.titleLarge),
-        if (_admin) Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+        if (_offers) Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
           icon: const Icon(Icons.add), onPressed: _busy ? null : _publish,
           label: const Text('Publier une opportunité'))),
         if (_opportunities.isEmpty) const ListTile(title: Text('Aucune opportunité publiée')),
         for (final row in _opportunities) ListTile(
           title: Text((row['title'] ?? '').toString()),
           subtitle: Text('${row['description']}\n${row['application_url']}'),
-          trailing: _admin ? IconButton(tooltip: 'Retirer cette offre',
+          trailing: _offers ? IconButton(tooltip: 'Retirer cette offre',
             icon: const Icon(Icons.remove_circle_outline), onPressed: _busy ? null : () => _run(() async {
               await _api.alumniWithdrawOpportunity(widget.institutionId,
                 row['id'] as String, row['row_version'] as int);
             })) : null),
-        if (_admin) ...[
+        if (_verify) ...[
           const Divider(),
           Text('Dossiers à vérifier', style: Theme.of(context).textTheme.titleLarge),
           for (final row in _pending) ListTile(

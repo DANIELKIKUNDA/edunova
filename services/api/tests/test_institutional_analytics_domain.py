@@ -1,7 +1,7 @@
 import pytest
 
 from app.modules.institutional_analytics.domain.governance import (
-    complement_is_safe, may_capture_archive, period_comparison_is_safe, watch_signals)
+    complement_is_safe, period_comparison_is_safe, watch_signals)
 from app.modules.institutional_analytics.domain.policies import ensure_distinct_periods, snapshot_scope
 from app.modules.institutional_analytics.domain.policies import ensure_archive_proof
 from app.modules.institutional_analytics.domain.projection import complete_results, peer_overlap_discloses
@@ -38,7 +38,8 @@ def test_only_complete_gradebooks_count():
 
 
 def test_the_auditor_never_archives():
-    assert not may_capture_archive('auditor') and may_capture_archive('rector')
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.ANALYTICS_ARCHIVE in DEFAULTS['rector'] - DEFAULTS['auditor']
 
 
 def test_a_small_complement_is_not_releasable():

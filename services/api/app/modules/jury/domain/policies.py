@@ -92,19 +92,15 @@ def ensure_evidence_current(outcomes, current_hash):
             raise ValueError('jury_outcome_stale_academic_evidence')
 
 
-# Campus roles (their string values) allowed to run a jury.
-JURY_OFFICER_ROLES = frozenset({'owner', 'rector', 'academic_admin'})
+def ensure_jury_right(allowed):
+    if not allowed:
+        raise PermissionError("jury_authorized_academic_officer_required")
 
 
-def is_jury_officer(role) -> bool:
-    return role in JURY_OFFICER_ROLES
-
-def eligible_jury_member(member) -> bool:
-    return bool(member and is_jury_officer(member.role))
-
-def ensure_eligible_jury_member(member):
-    if not eligible_jury_member(member):
+def ensure_eligible_jury_member(may_sit):
+    if not may_sit:
         raise ValueError('jury_member_not_eligible')
+
 
 def is_jury_student(role):
     return role == 'student'

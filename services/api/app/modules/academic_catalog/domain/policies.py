@@ -2,12 +2,11 @@
 from app.modules.academic_catalog.domain.model import CurriculumState
 
 MINIMUM_STATUSES = {'passed', 'validated', 'completed'}
-CURRICULUM_EDITOR_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 
-def is_faculty_scoped(role) -> bool:
-    # The published language of Campus is consumed as a stable role value.
-    return role == 'faculty_admin'
+def ensure_in_reach(allowed):
+    if not allowed:
+        raise PermissionError('campus_scope_forbidden')
 
 
 def ensure_clone_source(source):

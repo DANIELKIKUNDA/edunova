@@ -58,7 +58,7 @@ def gradebook_service(repo, campus, teaching, assignments, now, **kwargs):
     if not hasattr(repo, "lock_gradebook"):
         repo.lock_gradebook = lambda *args: None
     commands = GradebookCommands(repo, campus, teaching, assignments, NoTransaction(), now, **kwargs)
-    return _Both(commands, GradebookQueries(repo, commands.access))
+    return _Both(commands, GradebookQueries(repo, commands.access, NoHold()))
 
 
 def jury_service(repo, campus, students, now, **kwargs):
@@ -83,6 +83,8 @@ class RoleRights:
 class NoHold:
     def ensure_clear(self, *args):
         pass
+
+    ensure_account_clear = ensure_clear
 
 
 def service_desk_service(repo, campus, students, now, **kwargs):
@@ -336,7 +338,7 @@ def physical_library_service(*args, **kwargs):
     from app.modules.campus_services.application.physical_library_queries import PhysicalLibraryQueries
     from app.modules.campus_services.application.physical_library_commands import PhysicalLibraryCommands
     queries = PhysicalLibraryQueries(*args, **kwargs)
-    return _Both(PhysicalLibraryCommands(queries, NoTransaction(), *args, **kwargs), queries)
+    return _Both(PhysicalLibraryCommands(queries, NoTransaction(), *args, holds=NoHold(), **kwargs), queries)
 
 
 def commercial_service(*args, **kwargs):

@@ -1,5 +1,6 @@
 """Read side of service desk: never writes."""
 from dataclasses import replace
+from app.modules.access_control.application.contracts import Permission as P
 from app.modules.service_desk.domain.model import *
 from app.modules.service_desk.domain.policies import ensure_valid_queue_page
 from app.modules.service_desk.application.ports import CampusAccess
@@ -10,7 +11,7 @@ from app.modules.service_desk.application.access import require_staff
 class ServiceDeskQueries:
  def __init__(self,repo,campus:CampusAccess,students,rights:AccessRights):
   self.rights=rights;self.repo=repo;self.campus=campus;self.students=students
- def _staff(self,a,i):require_staff(self.rights,i,a)
+ def _staff(self,a,i,permission=P.REQUESTS_VIEW):require_staff(self.rights,i,a,permission)
  def get(self,a,i,rid):
   x=self.repo.get(i,rid)
   if not x:raise ValueError('service_request_not_found')
@@ -26,7 +27,7 @@ class ServiceDeskQueries:
   ensure_valid_queue_page(limit,offset)
   return self.repo.list_queue(i,state,assigned_to,limit,offset)
  def dashboard(self,a,i):
-  self._staff(a,i)
+  self._staff(a,i,P.REQUESTS_DASHBOARD)
   return self.repo.status_counts(i)
  def timeline(self,a,i,rid):
   x=self.get(a,i,rid)

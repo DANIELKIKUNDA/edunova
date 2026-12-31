@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
+import '../../campus/domain/member_permissions.dart';
 
 /// Phase 16: bookable resources. The API enforces tenant isolation and RBAC.
 class CampusServicesPage extends ConsumerStatefulWidget {
@@ -23,7 +24,9 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
   int _revision = 0;
 
   CampusServicesGateway get _api => ref.read(campusServicesGatewayProvider);
-  bool get _admin => const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role);
+  Map<dynamic, dynamic>? _member;
+  bool _may(String permission) => memberMay(_member, permission,
+      byRole: const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role));
   bool get _canReserve => _role != null && _role != 'auditor';
 
   @override
@@ -96,7 +99,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
         }
       }
       setState(() { _resources = resources; _bookings = bookings;
-        _maintenance = maintenance; _alerts = alerts; _role = role; _loading = false; });
+        _maintenance = maintenance; _alerts = alerts; _role = role; _member = membership; _loading = false; });
     } catch (error) {
       if (!mounted || revision != _revision) return;
       setState(() { _resources = []; _bookings = []; _maintenance = []; _alerts = []; _role = null;
@@ -126,7 +129,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
   }
 
   Future<void> _register() async {
-    if (!_admin) return;
+    if (!_may('rooms.manage')) return;
     final code = TextEditingController(), name = TextEditingController(),
         location = TextEditingController(), capacity = TextEditingController(text: '1');
     String kind = 'room';
@@ -242,7 +245,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
   }
 
   Future<void> _transition(Map<String, dynamic> ticket, String action) async {
-    if (!_admin) return;
+    if (!_may('rooms.maintenance')) return;
     final note = TextEditingController();
     final label = action == 'start' ? 'Immobiliser la ressource'
       : action == 'resolve' ? 'Terminer la réparation' : 'Rejeter le signalement';
@@ -276,7 +279,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
       IconButton(onPressed: _loading || _saving ? null : _reload,
           tooltip: 'Actualiser', icon: const Icon(Icons.refresh)),
     ]),
-    floatingActionButton: !_loading && _admin ? FloatingActionButton.extended(
+    floatingActionButton: !_loading && _may('rooms.manage') ? FloatingActionButton.extended(
       onPressed: _saving ? null : _register,
       icon: const Icon(Icons.add), label: const Text('Ressource')) : null,
     body: _loading ? const Center(child: CircularProgressIndicator())
@@ -324,7 +327,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
           title: Text(ticket['description']?.toString() ?? 'Signalement'),
           subtitle: Text('${ticket['status'] ?? ''}'
               '${(ticket['resolution']?.toString() ?? '').isNotEmpty ? ' · ${ticket['resolution']}' : ''}'),
-          trailing: _admin && !_saving &&
+          trailing: _may('rooms.maintenance') && !_saving &&
               (ticket['status'] == 'reported' || ticket['status'] == 'in_progress')
             ? PopupMenuButton<String>(onSelected: (action) => _transition(ticket, action),
                 itemBuilder: (ctx) => ticket['status'] == 'reported'

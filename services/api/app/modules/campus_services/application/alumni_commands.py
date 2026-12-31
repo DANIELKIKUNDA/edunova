@@ -1,4 +1,5 @@
 """Write side of campus_services: each command is one transaction."""
+from app.modules.access_control.application.contracts import Permission as P
 from app.shared.application.ports.unit_of_work import transactional
 """Opt-in alumni: tenant-specific consent and explicit institutional verification."""
 from app.modules.campus_services.application.ports import CampusAccess
@@ -27,7 +28,7 @@ class CampusAlumniCommands:
         return result
     @transactional
     def decide(self, account, institution, profile_id, expected_version, decision, reference):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ALUMNI_VERIFY)
         reference = alumni_decision_reference(decision, reference, expected_version)
         result = self.repo.decide(institution, profile_id, account, expected_version,
                                   decision, reference, self.now())
@@ -35,14 +36,14 @@ class CampusAlumniCommands:
         return result
     @transactional
     def post_opportunity(self, account, institution, title, description, application_url=''):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ALUMNI_OPPORTUNITIES)
         title, description, application_url = alumni_opportunity(title, description, application_url)
         result = self.repo.post_opportunity(institution, account, title, description, application_url, self.now())
         self._audit(account, 'alumni.opportunity.published', result['id'])
         return result
     @transactional
     def withdraw_opportunity(self, account, institution, id, expected_version):
-        self.queries.staff(account, institution)
+        self.queries.staff(account, institution,P.ALUMNI_OPPORTUNITIES)
         ensure_alumni_opportunity_version(expected_version)
         result = self.repo.withdraw_opportunity(institution, id, expected_version, self.now())
         self._audit(account, 'alumni.opportunity.withdrawn', id)

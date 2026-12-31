@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
+import '../../campus/domain/member_permissions.dart';
 
 /// Inscriptions aux événements du calendrier universitaire existant.
 /// Les données privées sont vidées lors du changement d'université/session.
@@ -23,7 +24,9 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
   int _revision = 0;
 
   CampusServicesGateway get _gateway => ref.read(campusServicesGatewayProvider);
-  bool get _admin => const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role);
+  Map<dynamic, dynamic>? _member;
+  bool _may(String permission) => memberMay(_member, permission,
+      byRole: const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role));
 
   @override
   void initState() {
@@ -101,7 +104,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
           throw const FormatException('Événements dupliqués');
         }
       }
-      setState(() { _events = events; _role = membership['role']?.toString(); _loading = false; });
+      setState(() { _events = events; _role = membership['role']?.toString(); _member = membership; _loading = false; });
     } catch (error) {
       if (!mounted || generation != _revision) return;
       setState(() { _events = []; _role = null; _error = _message(error); _loading = false; });
@@ -144,7 +147,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
   }
 
   Future<void> _configure(Map<String, dynamic> event) async {
-    if (!_admin) return;
+    if (!_may('events.capacity')) return;
     final controller = TextEditingController(
       text: '${event['registration_capacity'] ?? 0}');
     try {
@@ -171,7 +174,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
   }
 
   Future<void> _create() async {
-    if (!_admin) return;
+    if (!_may('calendar.create')) return;
     final title = TextEditingController();
     final details = TextEditingController();
     final location = TextEditingController();
@@ -220,7 +223,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
       IconButton(onPressed: _saving ? null : _reload,
         icon: const Icon(Icons.refresh), tooltip: 'Actualiser'),
     ]),
-    floatingActionButton: !_loading && _admin ? FloatingActionButton.extended(
+    floatingActionButton: !_loading && _may('calendar.create') ? FloatingActionButton.extended(
       onPressed: _saving ? null : _create,
       icon: const Icon(Icons.add), label: const Text('Événement')) : null,
     body: _loading ? const Center(child: CircularProgressIndicator())
@@ -261,7 +264,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
                   await _execute(() async { await _gateway.registerForEvent(
                     widget.institutionId, event['id'] as String); });
                 }, child: const Text('S’inscrire')),
-              if (_admin && !_saving && event['state'] == 'scheduled')
+              if (_may('events.capacity') && !_saving && event['state'] == 'scheduled')
                 TextButton(onPressed: () => _configure(event),
                   child: const Text('Gérer les places')),
             ]),

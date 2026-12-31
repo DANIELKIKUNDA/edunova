@@ -1,5 +1,6 @@
 """Write side of institutional_analytics: each command is one transaction."""
 from __future__ import annotations
+from app.modules.access_control.application.contracts import Permission as P, may_somewhere
 from app.modules.institutional_analytics.domain import governance
 from app.modules.institutional_analytics.domain.governance import InstitutionalAnalyticsPolicy
 from app.shared.application.ports.unit_of_work import transactional
@@ -25,7 +26,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     def _governed_brief(self,actor,i,*,academic_period_id=None,academic_unit_id=None,
                         cohort_id=None,offering_id=None):
         member=self.queries.authorize(actor,i,offering_id)
-        if governance.is_scoped_to_own_offering(member.role):
+        if self.queries.own_courses_only(member):
             if academic_unit_id:
                 raise PermissionError('institutional_analytics_teacher_unit_denied')
             # _authorize checks assignment; validate tenant AND bound scope.
@@ -51,7 +52,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             brief={'scope':data['scope'],'metrics':metrics,
                    'data_quality':{'status':status,'unique_active_students':audience if governance.is_disclosure_eligible(status) else None}}
         else:
-            brief=self.decision_brief(actor,i,academic_period_id=academic_period_id,
+            brief=self._decision_brief(actor,i,academic_period_id=academic_period_id,
                 academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
         return brief
     def _legacy_view(self,i,brief):
@@ -116,7 +117,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
     @transactional
     def capture_snapshot(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
         member=self.queries.authorize(actor,i,offering_id)
-        if not governance.may_capture_archive(member.role):
+        if not may_somewhere(member,P.ANALYTICS_ARCHIVE):
             raise PermissionError('institutional_analytics_auditor_read_only')
         scope_type,scope_id=snapshot_scope(academic_unit_id,cohort_id,offering_id)
         self._snapshot_scope(actor,i,scope_type=scope_type,scope_id=scope_id,academic_period_id=academic_period_id)
@@ -209,6 +210,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
                 'automatic_judgement':False},'privacy':{'status':'unverified_legacy_lineage'}}
     @transactional
     def executive_report(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
+        self.queries.authorize(actor,i,offering_id,P.ANALYTICS_REPORTS)
         base=self._legacy_governed(actor,i,academic_period_id=academic_period_id,
                                    academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
         # Never call raw legacy pedagogical aggregation, even via the unit path.
@@ -228,7 +230,10 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
                        'private_study_activity':False,'individual_answers':False},
             'disclosure':base['privacy']}
     @transactional
-    def decision_brief(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
+    def decision_brief(self,actor,i,**scope):
+        self.queries.authorize(actor,i,scope.get('offering_id'),P.ANALYTICS_REPORTS)
+        return self._decision_brief(actor,i,**scope)
+    def _decision_brief(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
         """Non-authoritative, privacy-governed institutional observatory v1."""
         self.queries.intelligence_scope(actor,i,academic_period_id=academic_period_id,
             academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
@@ -287,7 +292,8 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         No extra raw query, student identifier, or rate from suppressed cells.
         Recommendations are procedural, not inferences about individual learners.
         """
-        brief=self.decision_brief(actor,i,academic_period_id=academic_period_id,
+        self.queries.authorize(actor,i,offering_id,P.ANALYTICS_REPORTS)
+        brief=self._decision_brief(actor,i,academic_period_id=academic_period_id,
             academic_unit_id=academic_unit_id,cohort_id=cohort_id,offering_id=offering_id)
         indicators=[]; priorities=[]
         signalled={f['metric']:f for f in brief['findings']}
@@ -326,15 +332,16 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
         person's result. Same unit and same metric definition are mandatory.
         This is conservative disclosure control, not formal differential privacy.
         """
+        self.queries.authorize(actor,i,None,P.ANALYTICS_REPORTS)
         ensure_distinct_periods(previous_period_id,current_period_id)
         for pid in (previous_period_id,current_period_id):
             self.queries.intelligence_scope(actor,i,academic_period_id=pid,academic_unit_id=academic_unit_id)
         previous_period=self.campus.period(i,previous_period_id)
         current_period=self.campus.period(i,current_period_id)
         ensure_comparable_periods(previous_period,current_period)
-        old=self.decision_brief(actor,i,academic_period_id=previous_period_id,
+        old=self._decision_brief(actor,i,academic_period_id=previous_period_id,
             academic_unit_id=academic_unit_id)
-        new=self.decision_brief(actor,i,academic_period_id=current_period_id,
+        new=self._decision_brief(actor,i,academic_period_id=current_period_id,
             academic_unit_id=academic_unit_id)
         overlap=self.repo.period_population_overlap(i,previous_period_id,current_period_id,
             academic_unit_id)
@@ -369,6 +376,7 @@ class InstitutionalAnalyticsCommands(InstitutionalAnalyticsPolicy):
             'metrics':out}
     @transactional
     def export_csv(self,actor,i,*,academic_period_id=None,academic_unit_id=None,cohort_id=None,offering_id=None):
+        self.queries.authorize(actor,i,offering_id,P.ANALYTICS_EXPORT)
         import csv,io
         # No separate legacy raw-query route: same privacy decision as JSON.
         d=self._legacy_governed(actor,i,academic_period_id=academic_period_id,

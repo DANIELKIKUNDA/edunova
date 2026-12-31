@@ -6,6 +6,7 @@ import '../../../core/di/providers.dart';
 import '../infrastructure/campus_intelligence_gateway.dart';
 import 'pedagogical_governance_panel.dart';
 import 'institutional_archive_panel.dart';
+import '../../campus/domain/member_permissions.dart';
 
 /// A single institution-bound workspace for the canonical Phase 14 and 15 APIs.
 /// Authorization and privacy decisions ALWAYS come from the backend.
@@ -32,12 +33,14 @@ class _InstitutionIntelligencePageState extends ConsumerState<InstitutionIntelli
   CampusIntelligenceGateway get _gateway => ref.read(campusIntelligenceGatewayProvider);
   bool get _active => _membership?['state'] == 'active' && _institution?['state'] == 'active';
   String get _role => (_membership?['role'] ?? '').toString();
-  bool get _teacherEnabled => const {
+  bool get _teacherEnabled => memberMay(_membership, 'quality.view',
+      byRole: const {
     'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'teacher',
-  }.contains(_role);
-  bool get _executiveEnabled => const {
+  }.contains(_role));
+  bool get _executiveEnabled => memberMay(_membership, 'analytics.reports',
+      byRole: const {
     'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'auditor',
-  }.contains(_role);
+  }.contains(_role));
   String? get _unit {
     if (_role != 'faculty_admin') return null;
     return _membership?['unit_id']?.toString();
@@ -168,8 +171,8 @@ class _InstitutionIntelligencePageState extends ConsumerState<InstitutionIntelli
         throw const FormatException('membership_not_active');
       }
       final role = membership['role'];
-      final canTeach = const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'teacher'}.contains(role);
-      final canDecide = const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'auditor'}.contains(role);
+      final canTeach = memberMay(membership, 'quality.view', byRole: const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'teacher'}.contains(role));
+      final canDecide = memberMay(membership, 'analytics.reports', byRole: const {'owner', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'auditor'}.contains(role));
       // The API checks faculty subtrees; do not automatically fall back to all-university data.
       if (role == 'faculty_admin' && (membership['unit_id']?.toString().isNotEmpty != true)) {
         throw const FormatException('faculty_unit_required');

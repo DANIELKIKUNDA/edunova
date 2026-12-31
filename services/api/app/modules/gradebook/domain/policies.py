@@ -23,11 +23,8 @@ def ensure_every_result_complete(results):
  if any(not r.complete for r in results):raise ValueError('gradebook_incomplete_results')
 
 
-ACADEMIC_STAFF_ROLES = frozenset({'owner', 'rector', 'admin', 'academic_admin'})
 
 
-def is_academic_staff(role):
-    return role in ACADEMIC_STAFF_ROLES
 
 
 def is_teacher(role):

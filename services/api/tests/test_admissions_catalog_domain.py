@@ -33,5 +33,5 @@ def test_publication_needs_requirements_and_freezes_the_campaign():
 
 
 def test_who_manages_campaigns():
-    from app.modules.admissions_catalog.domain.policies import can_manage_campaigns
-    assert can_manage_campaigns('faculty_admin') and not can_manage_campaigns('teacher')
+    from app.modules.access_control.domain.catalog import DEFAULTS, Permission as P
+    assert P.CAMPAIGNS_CREATE in DEFAULTS['faculty_admin'] - DEFAULTS['teacher']

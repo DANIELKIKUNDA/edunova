@@ -24,6 +24,7 @@ class _CommitteeState
   Future<List<CommitteeCardData>> fetch(StaffAdmissionQueries queries) =>
       queries.committees(institution);
   bool get _canCreate =>
+      workspace?.permissions?.contains('admissions.committee') ??
       workspace != null &&
       CampusWorkspacePolicy.actions(workspace!)
           .contains(CampusWorkspaceAction.studentRecords);

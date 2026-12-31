@@ -37,13 +37,13 @@ def test_every_permission_is_described_once_and_every_role_has_a_starting_point(
 
 
 def test_a_box_brings_what_it_needs():
-    assert complete({P.FINANCE_MANAGE}) == {P.FINANCE_MANAGE, P.FINANCE_CASH, P.FINANCE_VIEW}
+    assert complete({P.FINANCE_REFUND}) == {P.FINANCE_REFUND, P.FINANCE_STUDENT_VIEW, P.FINANCE_VIEW}
 
 
 def test_a_role_attached_to_a_unit_stays_inside_it():
     rights = Rights(role_grants('faculty_admin', DEFAULTS['faculty_admin'], frozenset({'medicine'})))
     assert rights.allows_for(P.STUDENT_ACADEMICS, 'medicine') and not rights.allows_for(P.STUDENT_ACADEMICS, 'law')
-    assert not rights.allows(P.STUDENT_ACADEMICS) and rights.allows(P.REQUESTS_HANDLE)
+    assert not rights.allows(P.STUDENT_ACADEMICS) and rights.allows(P.REQUESTS_VIEW)
     assert rights.units_for(P.STUDENT_OPEN) == {'medicine'} and rights.units_for(P.FINANCE_VIEW) == frozenset()
 
 
@@ -102,7 +102,7 @@ def test_a_created_function_is_given_for_one_unit_only():
         access.assign(owner, inst.id, teacher, head['key'], elsewhere.id)
     access.unassign(owner, inst.id, far['id'])
 
-    cash = access.create_profile(owner, inst.id, 'Caisse du soir', ['finance.cash'])
+    cash = access.create_profile(owner, inst.id, 'Caisse du soir', ['finance.cash_open'])
     with pytest.raises(ValueError, match='not_limitable'):
         access.assign(owner, inst.id, teacher, cash['key'], elsewhere.id)
     access.assign(owner, inst.id, teacher, cash['key'])
@@ -117,7 +117,7 @@ def test_nobody_gives_or_removes_a_power_they_do_not_hold():
     auditor = member(owner, inst.id, CampusRole.AUDITOR)
     with pytest.raises(PermissionError):
         tune(auditor, inst.id, 'auditor', permissions=ALL)
-    tune(owner, inst.id, 'auditor', permissions=DEFAULTS['auditor'] | {P.SETTINGS_ACCESS})
+    tune(owner, inst.id, 'auditor', permissions=DEFAULTS['auditor'] | {P.SETTINGS_ACCESS, P.SETTINGS_ASSIGN})
     for role, wanted in (('auditor', ALL), ('rector', {P.STUDENT_OPEN})):
         with pytest.raises(PermissionError, match='access_beyond_own_rights'):
             tune(auditor, inst.id, role, permissions=wanted)
@@ -145,7 +145,7 @@ def test_an_institute_renames_its_functions_without_changing_their_powers():
 def test_the_registrar_really_enrols_and_loses_it_when_unticked():
     owner, inst, applicant, review, cohort = _ready_to_matriculate('reg' + uuid4().hex[:6])
     registrar = member(owner, inst.id, CampusRole.REGISTRAR)
-    tune(owner, inst.id, 'registrar', permissions=DEFAULTS['registrar'] - {P.RECORDS_ENROL})
+    tune(owner, inst.id, 'registrar', permissions=DEFAULTS['registrar'] - {P.RECORDS_MATRICULATE})
     with pytest.raises(PermissionError):
         runtime.student_record_commands.matriculate(registrar, inst.id, review.id, cohort.id)
     tune(owner, inst.id, 'registrar', permissions=DEFAULTS['registrar'])
@@ -163,23 +163,67 @@ def test_a_debt_blocks_only_what_the_institution_chose(monkeypatch):
     assert overdue()['blocking'] is False
     runtime.student_hold_queries.ensure_clear(inst.id, student.id, 'transcript')
 
-    view = holds.change_rules(owner, inst.id, ['transcript'], 0)
-    assert [p['code'] for p in view['processes'] if p['blocked']] == ['transcript']
-    assert overdue()['blocks'] == ('transcript',)
-    with pytest.raises(ValueError, match='student_hold_overdue_payment'):
-        runtime.student_hold_queries.ensure_clear(inst.id, student.id, 'transcript')
-    runtime.student_hold_queries.ensure_clear(inst.id, student.id, 'registration')
+    clear = lambda process: runtime.student_hold_queries.ensure_clear(inst.id, student.id, process)
+    holds.change_policy(owner, inst.id, {'payment_overdue': ['transcript', 'marks']}, 0)
+    assert overdue()['blocks'] == ('marks', 'transcript')
+    with pytest.raises(ValueError, match='student_hold_payment_overdue'):
+        clear('transcript')
+    clear('registration')
+    own = runtime.student_overview_queries.my_overview(student.account_id, inst.id)
+    assert own['academics']['marks_hidden'] is True
+    seen = runtime.student_overview_queries.overview(owner, inst.id, student.id)
+    assert seen['academics']['marks_hidden'] is False
 
+    officer = member(owner, inst.id, CampusRole.FINANCE_OFFICER)
     registrar = member(owner, inst.id, CampusRole.REGISTRAR)
+    until = datetime(2027, 10, 15).date()
     with pytest.raises(PermissionError):
-        holds.change_rules(registrar, inst.id, [], 1)
+        holds.waive(registrar, inst.id, student.id, ['transcript'], 'Accord verbal', until)
+    with pytest.raises(PermissionError):
+        holds.change_policy(registrar, inst.id, {}, 1)
+    holds.waive(officer, inst.id, student.id, ['transcript'], 'Échéancier accepté', until)
+    clear('transcript')
+    assert overdue()['blocks'] == ('marks',)
+    monkeypatch.setattr(runtime.student_hold_queries, 'now', lambda: datetime(2027, 10, 16, tzinfo=UTC))
+    with pytest.raises(ValueError, match='student_hold_payment_overdue'):
+        clear('transcript')
+
+
+def test_a_hold_placed_by_hand_stops_then_is_released_and_stays_in_history():
+    owner, inst, _, student, *_ = finance_student('ak' + uuid4().hex[:6])
+    registrar = member(owner, inst.id, CampusRole.REGISTRAR)
+    clear = lambda process: runtime.student_hold_queries.ensure_clear(inst.id, student.id, process)
+    with pytest.raises(ValueError, match='student_hold_process_required'):
+        holds.place(registrar, inst.id, student.id, 'Diplôme d’État manquant', [])
+    hold = holds.place(registrar, inst.id, student.id, 'Diplôme d’État manquant', ['diploma', 'library'])
+    for process in ('diploma', 'library'):
+        with pytest.raises(ValueError, match='student_hold_placed'):
+            clear(process)
+    with pytest.raises(ValueError, match='student_hold_placed'):
+        runtime.student_hold_queries.ensure_account_clear(inst.id, student.account_id, 'library')
+    point = next(p for p in runtime.student_overview_queries.my_overview(student.account_id, inst.id)['attention']
+                 if p['code'] == 'placed')
+    assert point['label'] == 'Diplôme d’État manquant'
+
+    cashier = member(owner, inst.id, CampusRole.CASHIER)
+    with pytest.raises(PermissionError):
+        holds.release(cashier, inst.id, student.id, hold['id'], 'Pièce reçue')
+    holds.release(registrar, inst.id, student.id, hold['id'], 'Pièce reçue')
+    clear('diploma')
+    with pytest.raises(ValueError, match='not_active'):
+        holds.release(registrar, inst.id, student.id, hold['id'], 'Encore')
+    history = runtime.student_hold_queries.of_student(registrar, inst.id, student.id)['placed']
+    assert [(h['active'], h['release_note']) for h in history] == [(False, 'Pièce reçue')]
+    other_owner, other, *_ = finance_student('al' + uuid4().hex[:6])
+    with pytest.raises(ValueError, match='not_found'):
+        holds.place(other_owner, other.id, student.id, 'Autre établissement', ['diploma'])
 
 
 def test_documents_ask_before_they_are_issued():
     from app.modules.official_documents.domain.policies import held_process
     from app.modules.service_desk.domain.model import RequestKind
     from app.modules.student_holds.domain.model import Process
-    assert {held_process(k.value) for k in RequestKind} == {None, Process.TRANSCRIPT, Process.DIPLOMA}
+    assert {held_process(k.value) for k in RequestKind} == {None, Process.ATTESTATION, Process.TRANSCRIPT, Process.DIPLOMA}
 
 
 def test_an_evening_section_has_its_own_head_and_faculties():
@@ -189,11 +233,11 @@ def test_an_evening_section_has_its_own_head_and_faculties():
     evening = add(UnitKind.SECTION, 'Section du soir')
     law = add(UnitKind.FACULTY, 'Droit du soir', evening.id)
     programme = add(UnitKind.PROGRAM, 'Droit public', law.id)
-    head = access.create_profile(owner, inst.id, 'Chef de section soir', ['records.enrol'])
+    head = access.create_profile(owner, inst.id, 'Chef de section soir', ['records.matriculate'])
     teacher = member(owner, inst.id, CampusRole.TEACHER)
     access.assign(owner, inst.id, teacher, head['key'], evening.id)
     rights = runtime.access_queries.rights_of(inst.id, teacher)
-    assert rights.allows_for(P.RECORDS_ENROL, programme.id) and not rights.allows(P.RECORDS_ENROL)
+    assert rights.allows_for(P.RECORDS_MATRICULATE, programme.id) and not rights.allows(P.RECORDS_MATRICULATE)
     names = {m['account_id']: m['name'] for m in runtime.access_queries.settings(owner, inst.id)['members']}
     assert teacher in names
 
@@ -201,3 +245,39 @@ def test_an_evening_section_has_its_own_head_and_faculties():
 def test_the_settings_are_closed_without_a_session():
     for method, path in (('get', 'access/institutions/i/settings'), ('get', 'student-holds/institutions/i/rules')):
         assert getattr(client, method)('/v1/' + path).status_code == 401
+
+
+def _sources():
+    from pathlib import Path
+    modules = Path(__file__).resolve().parents[1] / 'app' / 'modules'
+    for path in modules.rglob('*.py'):
+        if path.name != 'catalog.py' and '/application/' in path.as_posix() or path.parent.name == 'api':
+            yield path, path.read_text()
+
+
+def test_every_box_is_obeyed_by_the_server():
+    """A box nobody checks would promise a protection that does not exist."""
+    import re
+    code = '\n'.join(text for _, text in _sources())
+    asked = set(re.findall(r'\b(?:P|Permission)\.([A-Z_]+)\b', code))
+    # The sections of a student's file are matched by name, one per permission.
+    from app.modules.student_overview.domain.access import Section
+    asked |= {f'STUDENT_{s.name}' for s in Section}
+    assert {p.name for p in P} - asked == set()
+
+
+def test_no_context_decides_from_a_list_of_roles():
+    import re
+    from pathlib import Path
+    modules = Path(__file__).resolve().parents[1] / 'app' / 'modules'
+    institution = {p.name for p in modules.iterdir()} - {
+        'access_control', 'platform_governance', 'editorial', 'publication', 'knowledge_graph', 'content_factory', 'ingestion'}
+    listed = [f'{path.parent.parent.name}/{path.name}' for name in institution for path in (modules / name).rglob('*.py')
+              if re.search(r"_ROLES\s*=\s*(frozenset|\{)|\{\s*'owner',\s*'rector'", path.read_text())]
+    assert listed == []
+
+
+def test_a_teacher_acts_in_their_own_courses_only():
+    rights = Rights(role_grants('teacher', DEFAULTS['teacher'], None))
+    assert rights.allows_in_own_courses(P.MARKS_PUBLISH)
+    assert not rights.allows(P.MARKS_PUBLISH) and not rights.allows_for(P.MARKS_PUBLISH, "any")

@@ -76,6 +76,10 @@ class _FinancePageState extends ConsumerState<FinancePage>
   CampusWorkspaceRole? get role => workspace?.role;
   bool get manage => workspace != null && FinancePolicy.manageIn(workspace!);
   bool get cash => workspace != null && FinancePolicy.cashierIn(workspace!);
+  /// One box per gesture; with an older server the former rule stands.
+  bool can(String permission, bool byRole) => workspace?.permissions == null
+      ? byRole
+      : workspace!.may(permission);
   bool get student => role == CampusWorkspaceRole.student;
   @override
   void initState() {
@@ -458,7 +462,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
       ),
   ]);
   Widget fees() => panel('Barèmes de frais', Icons.list_alt, [
-    if (manage)
+    if (can('finance.schedules', manage))
       action(
         Icons.add,
         'Nouveau barème',
@@ -510,12 +514,14 @@ class _FinancePageState extends ConsumerState<FinancePage>
             ),
           ),
         ),
-      if (manage && financeRow(schedule!['schedule'])['state'] == 'draft')
+      if ((can('finance.schedules', manage) ||
+              can('finance.schedules_publish', manage)) && financeRow(schedule!['schedule'])['state'] == 'draft')
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            action(
+            if (can('finance.schedules', manage))
+              action(
               Icons.add,
               'Ajouter un frais',
               () => edit(
@@ -538,7 +544,8 @@ class _FinancePageState extends ConsumerState<FinancePage>
                 target: selectedSchedule,
               ),
             ),
-            action(
+            if (can('finance.schedules_publish', manage))
+              action(
               Icons.check_circle_outline,
               'Publier le barème',
               () => edit(
@@ -555,7 +562,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
   ]);
   Widget
   cashBoard() => panel('Sessions de caisse', Icons.point_of_sale_outlined, [
-    if (cash && opened == null)
+    if (can('finance.cash_open', cash) && opened == null)
       action(
         Icons.lock_open,
         'Ouvrir ma caisse',
@@ -572,7 +579,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
           },
         ),
       ),
-    if (cash && opened != null) ...[
+    if (can('finance.cash_close', cash) && opened != null) ...[
       Text(
         'Caisse ouverte · ${opened!['currency']} · fond ${money(opened!, 'opening_float_minor')}',
       ),
@@ -771,22 +778,25 @@ class _FinancePageState extends ConsumerState<FinancePage>
               ),
           ],
         ),
-        if (manage)
+        if (can('finance.assess', manage) ||
+            can('finance.plans', manage) ||
+            can('finance.credits', manage) ||
+            can('finance.sponsors_apply', manage))
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              action(
+              if (can('finance.assess', manage)) action(
                 Icons.assignment_outlined,
                 'Affecter un barème',
                 () => assess(st),
               ),
-              action(
+              if (can('finance.plans', manage)) action(
                 Icons.calendar_month_outlined,
                 'Créer un échéancier',
                 () => createPlan(st, d),
               ),
-              action(
+              if (can('finance.credits', manage)) action(
                 Icons.school_outlined,
                 'Bourse ou remise',
                 () => edit(
@@ -813,7 +823,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                   }..remove('amount'),
                 ),
               ),
-              action(
+              if (can('finance.sponsors_apply', manage)) action(
                 Icons.handshake_outlined,
                 'Appliquer une convention',
                 () async {
@@ -840,7 +850,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
               ),
             ],
           ),
-        if (cash && opened != null)
+        if (can('finance.collect', cash) && opened != null)
           action(
             Icons.payments_outlined,
             'Encaisser en espèces',
@@ -967,7 +977,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                   icon: const Icon(Icons.picture_as_pdf_outlined),
                   onPressed: () => receiptPdf(r),
                 ),
-                if (manage &&
+                if (can('finance.refund', manage) &&
                     r['reversed'] != true &&
                     r['payment_method'] == 'cash' &&
                     opened != null)
@@ -1007,7 +1017,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
 
   Widget aid() =>
       panel('Conventions de prise en charge', Icons.handshake_outlined, [
-        if (manage)
+        if (can('finance.sponsors', manage))
           action(
             Icons.add,
             'Ajouter un partenaire',
@@ -1075,12 +1085,13 @@ class _FinancePageState extends ConsumerState<FinancePage>
                         '${financeState(r['provider_status'])} / ${financeState(r['local_status'])}',
                       ),
                     ),
-                  if (manage)
+                  if (can('finance.online_reconcile', manage) ||
+                      can('finance.online_cancel', manage))
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        action(
+                        if (can('finance.online_reconcile', manage)) action(
                           Icons.fact_check_outlined,
                           'Consigner une observation',
                           () => edit(
@@ -1116,7 +1127,8 @@ class _FinancePageState extends ConsumerState<FinancePage>
                             target: i['id'] as String,
                           ),
                         ),
-                        if (i['status'] == 'pending')
+                        if (i['status'] == 'pending' &&
+                            can('finance.online_cancel', manage))
                           action(
                             Icons.cancel_outlined,
                             'Annuler la demande',
@@ -1138,7 +1150,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                       ),
                       subtitle: Text(attempt['detail']?.toString() ?? ''),
                     ),
-                  if (manage)
+                  if (can('finance.online_reconcile', manage))
                     action(
                       Icons.compare_arrows,
                       'Rapprocher',
