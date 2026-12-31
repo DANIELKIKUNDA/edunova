@@ -276,6 +276,8 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await login(s,student);await goto(s,'/campus/pedagogy/'+i+'/'+o.id);await see(s,'Plan du cours');await expect(shown(s,'Matrices',true)).toHaveCount(0);
     await confirm3(t,'Approuver le plan',teach+'/syllabi/'+sy.id+'/approve');await goto(s,'/campus/pedagogy/'+i+'/'+o.id,true);await see(s,'Matrices');await shot(s,'02-plan-etudiant');
     const lesson=await dialogForm(t,'Planifier une séance',[['Sujet','Séance fictive'],['Début (AAAA-MM-JJ HH:mm)',localTime(-2)],['Fin (AAAA-MM-JJ HH:mm)',localTime(90)]],teach+'/offerings/'+o.id+'/sessions');
+    // The teacher's day: the lesson of the moment is there, one tap from its attendance.
+    await goto(t,'/campus/workspace/'+i,true);await see(t,'Vos prochains cours');await see(t,'Séance fictive');await see(t,'Tout est à jour');await shot(t,'02b-journee-enseignant');
     const attPath='/campus/pedagogy/'+i+'/attendance/'+lesson.id;
     await goto(t,attPath);const call=await requestAfter(t,'POST',att+'/attendance',()=>tap(t,'Préparer l’appel'));
     await requestAfter(t,'POST',att+'/attendance/'+call.id+'/open',()=>tap(t,'Ouvrir l’appel'));await see(t,'Afficher le QR dynamique');

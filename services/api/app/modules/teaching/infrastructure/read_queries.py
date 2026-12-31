@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from app.modules.teaching.application.read_models import OfferingView, TeachingSessionView, TopicView
-from app.modules.teaching.infrastructure.sqlalchemy_repo import OfferingRow, SessionRow, SyllabusRow, TopicRow
+from app.modules.teaching.infrastructure.sqlalchemy_repo import AssignmentRow, OfferingRow, SessionRow, SyllabusRow, TopicRow
 from app.shared.infrastructure.views import chunks, view, views
 
 
@@ -31,6 +31,30 @@ class SqlTeachingReads:
         with self.sessions() as s:
             return views(TeachingSessionView, s.scalars(select(SessionRow).where(
                 SessionRow.institution_id == institution_id, SessionRow.offering_id.in_(offering_ids))).all())
+
+    def taught_by(self, institution_id, account_id):
+        """The published courses this teacher is in charge of."""
+        with self.sessions() as s:
+            return views(OfferingView, s.scalars(select(OfferingRow).join(
+                AssignmentRow, AssignmentRow.offering_id == OfferingRow.id).where(
+                OfferingRow.institution_id == institution_id, OfferingRow.state == 'published',
+                AssignmentRow.teacher_account_id == account_id, AssignmentRow.active.is_(True))
+                .order_by(OfferingRow.label, OfferingRow.id)))
+
+    def lessons_between(self, institution_id, offering_ids, now, until):
+        """Planned lessons not over yet, one going on included."""
+        return self._planned_lessons(institution_id, offering_ids,
+                                     SessionRow.ends_at > now, SessionRow.starts_at < until)
+
+    def lessons_without_report(self, institution_id, offering_ids, now):
+        """Over, neither cancelled nor written in the course logbook."""
+        return self._planned_lessons(institution_id, offering_ids, SessionRow.ends_at <= now)
+
+    def _planned_lessons(self, institution_id, offering_ids, *criteria):
+        with self.sessions() as s:
+            return views(TeachingSessionView, s.scalars(select(SessionRow).where(
+                SessionRow.institution_id == institution_id, SessionRow.offering_id.in_(offering_ids),
+                SessionRow.state == 'planned', *criteria).order_by(SessionRow.starts_at, SessionRow.id)))
 
     def topics(self, institution_id, offering_ids):
         with self.sessions() as s:

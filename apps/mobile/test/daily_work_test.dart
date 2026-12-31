@@ -4,7 +4,9 @@ import 'package:edunova/src/features/campus/presentation/campus_workspace_provid
 import 'package:edunova/src/features/daily_work/application/daily_work_ports.dart';
 import 'package:edunova/src/features/daily_work/domain/daily_work.dart';
 import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.dart';
+import 'package:edunova/src/features/daily_work/presentation/daily_work_labels.dart';
 import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
+import 'package:edunova/src/features/daily_work/presentation/teaching_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/today_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,7 +103,43 @@ Widget _panel(Set<String> permissions) => Scaffold(
     body: SingleChildScrollView(
         child: TodayPanel(workspace: _workspace(permissions))));
 
+Map<String, dynamic> _lesson(String id, String title, String day) => {
+      'id': id, 'offering_id': 'o', 'course': 'Histologie', 'title': title,
+      'starts_at': '${day}T10:00:00', 'ends_at': '${day}T12:00:00'
+    };
+
 void main() {
+  test('days are named the way people say them', () {
+    final now = DateTime(2026, 12, 31, 23);
+    expect(dayLabel(DateTime(2026, 12, 31, 8), now), 'Aujourd’hui');
+    expect(dayLabel(DateTime(2027, 1, 1, 0, 30), now), 'Demain');
+    expect(dayLabel(DateTime(2026, 12, 28), now), 'Lundi 28/12');
+  });
+
+  test('each thing to do leads to the page where it is done', () {
+    final work = dayOfWorkFrom({
+      'teaching': {
+        'lessons': [_lesson('l', 'Épithéliums', '2027-01-01')],
+        'reports': [_lesson('r', 'Introduction', '2026-12-28')],
+        'copies': [
+          {'assignment_id': 'tp', 'course': 'Histologie', 'title': 'TP 1', 'copies': 12}
+        ],
+        'marks': [
+          {'offering_id': 'o', 'course': 'Histologie', 'title': 'Interrogation', 'missing': 1}
+        ],
+      }
+    }).teaching!;
+    final lines = TeachingWorkLines(work, 'i', DateTime(2026, 12, 31, 9));
+    expect(work.absences, isNull);
+    expect(lines.lessons.single.subtitle,
+        'Demain, 10:00 – 12:00 · Épithéliums');
+    expect([for (final l in lines.toDo) (l.title, l.path)], [
+      ('12 copies à corriger', '/campus/tp/i/tp'),
+      ('1 cote manquante', '/campus/pedagogy/i/o/assessments'),
+      ('Cahier de cours à remplir', '/campus/pedagogy/i/o'),
+    ]);
+  });
+
   test('the day concerns whoever has something to treat', () {
     expect(TodayPanel.concerns(_workspace({'requests.view'})), isTrue);
     expect(TodayPanel.concerns(_workspace({'finance.view'})), isFalse);
