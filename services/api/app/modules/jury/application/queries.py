@@ -1,14 +1,18 @@
 """Read side of the jury: nothing here writes."""
 from app.modules.jury.application.access import require_officer, require_session
-from app.modules.jury.domain.policies import (eligible_jury_member, ensure_student_in_scope, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
+from app.modules.jury.application.transcripts import Transcripts
+from app.modules.jury.domain.lmd import grid_columns, ranked
+from app.modules.jury.domain.policies import (ensure_evidence_current, eligible_jury_member, ensure_student_in_scope, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
 
 
 class JuryQueries:
-    def __init__(self, repo, campus, students=None, academic=None):
+    def __init__(self, repo, campus, students=None, academic=None, results=None, renderers=None):
         self.repo = repo
         self.campus = campus
         self.students = students
         self.academic = academic
+        self.transcripts = Transcripts(students, academic, results)
+        self.renderers = renderers or {}
 
     def get(self, actor, institution, session_id):
         require_officer(self.campus, institution, actor)
@@ -57,6 +61,37 @@ class JuryQueries:
         return {'session':session,'students':students,'members':[{'member':m,'name':name(m.account_id),'active':eligible_jury_member(self.campus.active_member(institution,m.account_id))} for m in members],
                 'eligible_members':[{'account_id':m.account_id,'name':name(m.account_id)} for m in self.campus.active_members(institution) if eligible_jury_member(m) and m.account_id not in {x.account_id for x in members}],
                 'minutes':self.repo.minutes(session_id)}
+
+    def grid(self, actor, institution, session_id):
+        """Every student of the session with marks, units, credits and proposed decision."""
+        session = self.get(actor, institution, session_id)
+        session.ensure_rules()
+        # Once locked, the grid is that of the students judged, whatever they became since.
+        judged = None if session.is_open else {o.student_id for o in self.repo.outcomes(session_id)}
+        rows = []
+        for student in self.students.list_by_institution(institution):
+            if not session_registrations(session, self.students.registrations(student.id)):
+                continue
+            if judged is not None and student.id not in judged:
+                continue
+            rows.append({'student_id': student.id, 'matricule': student.matricule,
+                         'name': f'{student.family_name} {student.given_names}'.strip(),
+                         'transcript': self.transcripts.of_student(session, student.id)})
+        cohort = self.campus.cohort_label(institution, session.cohort_id)
+        year = self.campus.period_label(institution, session.academic_year_id)
+        house = self.campus.public_institution(institution)
+        return {'session': session, 'students': list(ranked(rows)), 'courses': grid_columns(row['transcript'] for row in rows),
+                'cohort_name': cohort.name if cohort else '', 'year_name': year.name if year else '',
+                'institution_name': house.name if house else ''}
+
+    def document(self, actor, institution, session_id, kind):
+        """The honours list is official: it exists only once the session is locked."""
+        session = self.get(actor, institution, session_id)
+        session.ensure_document_allowed(kind)
+        if not session.is_open:
+            ensure_evidence_current(self.repo.outcomes(session_id),
+                                    lambda student_id: self.transcripts.evidence(session, student_id))
+        return self.renderers[kind](self.grid(actor, institution, session_id))
 
     def student_decisions(self,actor,institution):
         member=self.campus.active_member(institution,actor)

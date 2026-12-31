@@ -57,6 +57,23 @@ class Gateway implements JuryReadPort, JuryCommandPort {
   }
 
   @override
+  Future<JuryGrid> juryGrid(String i, String s) async =>
+      JuryGrid(JurySessionView(s, 'Session', state, 3, 1, 1, lmd: true), const [
+        JuryGridRow(
+            rank: 1,
+            name: 'Alice privée',
+            matricule: 'M001',
+            average: 12.5,
+            earned: 30,
+            credits: 30,
+            decision: 'pass',
+            honour: 'Satisfaction',
+            units: [
+              JuryUnitView('MOR1', 11, 'compensated', [('Histologie', 9)])
+            ])
+      ]);
+
+  @override
   Future<void> transitionJury(
       String i, JurySessionView s, String action) async {
     writes++;
@@ -104,5 +121,24 @@ void main() {
     await t.pumpAndSettle();
     expect(g.writes, 0);
     expect(find.text('Alice privée'), findsNothing);
+  });
+  testWidgets('the grid ranks students and offers the honours list once locked',
+      (t) async {
+    final g = Gateway();
+    Future<void> open() async {
+      await t.pumpWidget(app(Workspace(), g,
+          JuryGridPage(key: UniqueKey(), institutionId: 'i', sessionId: 's')));
+      await t.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.textContaining('12,50 / 20'), findsOneWidget);
+    expect(find.text('Enregistrer le palmarès (PDF)'), findsNothing);
+    await t.tap(find.text('Alice privée'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Compensée'), findsOneWidget);
+    g.state = 'locked';
+    await open();
+    expect(find.text('Enregistrer le palmarès (PDF)'), findsOneWidget);
   });
 }

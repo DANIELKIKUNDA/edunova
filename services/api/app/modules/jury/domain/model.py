@@ -1,11 +1,14 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 class JuryState(StrEnum):
     DRAFT = 'draft'
     LOCKED = 'locked'
     PUBLISHED = 'published'
+
+JURY_DOCUMENTS = frozenset({'grille', 'palmares'})
 
 class JuryDecision(StrEnum):
     PASS = 'pass'
@@ -27,6 +30,7 @@ class JurySession:
     created_at: datetime
     updated_at: datetime
     quorum: int = 1
+    rules: Any = None  # LmdRules; None for sessions judged on credits alone
 
     @staticmethod
     def ensure_rule_is_valid(name, min_credits, quorum):
@@ -56,6 +60,21 @@ class JurySession:
         if not minutes():
             raise ValueError('jury_minutes_required_before_publication')
 
+    @property
+    def is_open(self):
+        return self.state == JuryState.DRAFT
+
+    def ensure_rules(self):
+        if not self.rules:
+            raise ValueError('jury_session_without_lmd_rules')
+
+    def ensure_document_allowed(self, kind):
+        """The honours list is official: it exists only once the session is locked."""
+        if kind not in JURY_DOCUMENTS:
+            raise ValueError('jury_unknown_document')
+        if kind == 'palmares' and self.is_open:
+            raise ValueError('jury_session_not_locked')
+
     def _moved_to(self, state, now):
         return replace(self, state=state, row_version=self.row_version + 1, updated_at=now)
 
@@ -77,6 +96,8 @@ class JuryOutcome:
     decided_by: str
     reason: str
     created_at: datetime
+    average: float | None = None
+    honour: str | None = None
 
     @staticmethod
     def ensure_reason(reason):

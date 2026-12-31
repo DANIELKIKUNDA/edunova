@@ -5,11 +5,15 @@ class JurySessionView {
     this.state,
     this.minCredits,
     this.quorum,
-    this.version,
-  );
+    this.version, {
+    this.lmd = false,
+  });
   final String id, name, state;
   final double minCredits;
   final int quorum, version;
+
+  /// Judged with LMD rules: averages, compensation, grid and honours list.
+  final bool lmd;
 }
 
 class JuryOption {
@@ -26,9 +30,18 @@ class JuryOption {
 }
 
 class JuryOutcomeView {
-  const JuryOutcomeView(this.decision, this.earned, this.required, this.reason);
+  const JuryOutcomeView(
+    this.decision,
+    this.earned,
+    this.required,
+    this.reason, {
+    this.average,
+    this.honour,
+  });
   final String decision, reason;
   final double earned, required;
+  final double? average;
+  final String? honour;
 }
 
 class JuryMemberView {
@@ -92,4 +105,54 @@ class JuryHomeView {
   final List<JurySessionView> sessions;
   final List<JuryOption> options;
   final List<JuryDecisionView> decisions;
+}
+
+/// The institution's own rules, chosen for each deliberation.
+class JuryRules {
+  const JuryRules({
+    required this.semesters,
+    required this.inUnit,
+    required this.inSemester,
+    required this.honours,
+    this.eliminatory,
+  });
+  final List<int> semesters;
+  final bool inUnit, inSemester;
+  final String honours;
+  final double? eliminatory;
+}
+
+class JuryUnitView {
+  const JuryUnitView(this.code, this.average, this.outcome, this.courses);
+  final String code, outcome;
+  final double? average;
+
+  /// Course title and mark out of 20, when there is one.
+  final List<(String, double?)> courses;
+}
+
+class JuryGridRow {
+  const JuryGridRow({
+    required this.rank,
+    required this.name,
+    required this.matricule,
+    required this.average,
+    required this.earned,
+    required this.credits,
+    required this.decision,
+    required this.honour,
+    required this.units,
+  });
+  final int? rank;
+  final String name, matricule, decision;
+  final double? average;
+  final double earned, credits;
+  final String? honour;
+  final List<JuryUnitView> units;
+}
+
+class JuryGrid {
+  const JuryGrid(this.session, this.rows);
+  final JurySessionView session;
+  final List<JuryGridRow> rows;
 }

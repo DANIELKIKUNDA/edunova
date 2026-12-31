@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../campus/domain/campus_workspace.dart';
+import '../../university_finance/infrastructure/receipt_file_export.dart';
 import '../application/jury_ports.dart';
 import '../domain/jury_models.dart';
 import '../domain/teaching_models.dart';
@@ -38,6 +39,19 @@ String _decision(String x) => switch (x) {
       _ => readableState(x),
     };
 
+/// Marks are written the French way, with two decimals.
+String _mark(double? value) =>
+    value == null ? '-' : value.toStringAsFixed(2).replaceAll('.', ',');
+String _credits(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toString().replaceAll('.', ',');
+String _result(JuryOutcomeView o) => [
+      _decision(o.decision),
+      if (o.average != null) '${_mark(o.average)} / 20',
+      if (o.honour != null) o.honour!,
+      '${_credits(o.earned)} crédits / ${_credits(o.required)}',
+    ].join(' • ');
+
 class JuryPage extends ConsumerStatefulWidget {
   const JuryPage({super.key, required this.institutionId});
   final String institutionId;
@@ -64,14 +78,37 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
     );
     if (cohort == null || !mounted) return;
     final selected = b.options.firstWhere((o) => o.cohort == cohort);
+    final compensation = await pick('Compensation des cotes', const [
+      TeachingChoice('both', 'Dans l’UE et dans le semestre'),
+      TeachingChoice('unit', 'Dans l’UE seulement'),
+      TeachingChoice('none', 'Aucune compensation'),
+    ]);
+    if (compensation == null || !mounted) return;
+    final honours = await pick('Mentions', const [
+      TeachingChoice('distinction', 'Satisfaction, Distinction, Grande distinction'),
+      TeachingChoice('bien', 'Passable, Assez bien, Bien, Très bien'),
+      TeachingChoice('none', 'Sans mention'),
+    ]);
+    if (honours == null || !mounted) return;
     final v = await fields('Nouvelle délibération', [
       'Nom de la session',
       'Crédits minimum exigés',
       'Quorum de membres votants',
+      'Semestres à délibérer (exemple : 1 ou 1,2)',
+      'Note éliminatoire sur 20 (vide si aucune)',
+    ], initial: [
+      '',
+      '30',
+      '1',
+      '1',
+      '',
     ]);
     if (v == null || !mounted) return;
     final credits = double.tryParse(v[1].replaceAll(',', '.')),
         quorum = int.tryParse(v[2]);
+    final semesters =
+        v[3].split(',').map((s) => int.tryParse(s.trim())).toList();
+    final eliminatory = double.tryParse(v[4].replaceAll(',', '.'));
     if (v[0].isEmpty ||
         credits == null ||
         !credits.isFinite ||
@@ -79,14 +116,30 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
         credits > 600 ||
         quorum == null ||
         quorum < 1 ||
-        quorum > 100) {
+        quorum > 100 ||
+        semesters.any((s) => s == null || s < 1 || s > 100) ||
+        (v[4].isNotEmpty &&
+            (eliminatory == null || eliminatory < 0 || eliminatory > 10))) {
       invalid('Indiquez les paramètres académiques valides et le quorum.');
       return;
     }
     await perform(
       () => ref
           .read(juryCommandProvider)
-          .createJury(institution, selected, v[0], credits, quorum),
+          .createJury(
+            institution,
+            selected,
+            v[0],
+            credits,
+            quorum,
+            JuryRules(
+              semesters: semesters.nonNulls.toList(),
+              inUnit: compensation != 'none',
+              inSemester: compensation == 'both',
+              honours: honours,
+              eliminatory: eliminatory,
+            ),
+          ),
     );
   }
 
@@ -102,7 +155,7 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
                 leading: const Icon(Icons.workspace_premium_outlined),
                 title: Text(d.session.name),
                 subtitle: Text(
-                  '${_decision(d.outcome.decision)} • ${d.outcome.earned} crédits / ${d.outcome.required} requis\n${d.outcome.reason}',
+                  '${_result(d.outcome)} requis\n${d.outcome.reason}',
                 ),
               ),
             ),
@@ -221,6 +274,16 @@ class _JurySessionPageState
     );
   }
 
+  Future<void> _together(
+    String heading,
+    String label,
+    Future<void> Function(String reason) write,
+  ) async {
+    final v = await fields(heading, [label]);
+    if (v == null || !mounted || v[0].isEmpty) return;
+    await perform(() => write(v[0]));
+  }
+
   String _name(JuryBoard b, String id) =>
       b.members
           .where((m) => m.accountId == id)
@@ -257,6 +320,40 @@ class _JurySessionPageState
       section('Dossiers à délibérer', Icons.school_outlined),
       if (b.students.isEmpty)
         card('Aucun étudiant admissible à la délibération.'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (s.lmd)
+            action(
+              'Grille et palmarès',
+              Icons.table_chart_outlined,
+              () => context.push(
+                '/campus/jury/${Uri.encodeComponent(institution)}/${Uri.encodeComponent(s.id)}/grid',
+              ),
+            ),
+          if (draft && b.students.length > 1)
+            action(
+              'Calculer toute la promotion',
+              Icons.calculate_outlined,
+              () => _together(
+                'Calculer toute la promotion',
+                'Motif de la délibération',
+                (r) => api.evaluateWholeJury(institution, s.id, r),
+              ),
+            ),
+          if (draft && ownVoting && b.students.length > 1)
+            action(
+              'Adopter tous les dossiers restants',
+              Icons.done_all,
+              () => _together(
+                'Adopter tous les dossiers restants',
+                'Justification obligatoire',
+                (r) => api.adoptWholeJury(institution, s.id, r),
+              ),
+            ),
+        ],
+      ),
       for (final student in b.students)
         Card(
           child: Padding(
@@ -279,7 +376,7 @@ class _JurySessionPageState
                     ),
                 ] else ...[
                   Text(
-                    '${_decision(student.outcome!.decision)} • ${student.outcome!.earned} / ${student.outcome!.required} crédits',
+                    _result(student.outcome!),
                   ),
                   Text(student.outcome!.reason),
                   Text('${student.votes.length} vote(s) enregistré(s)'),
@@ -332,3 +429,107 @@ class _JurySessionPageState
     ];
   }
 }
+
+class JuryGridPage extends ConsumerStatefulWidget {
+  const JuryGridPage({
+    super.key,
+    required this.institutionId,
+    required this.sessionId,
+  });
+  final String institutionId, sessionId;
+  @override
+  ConsumerState<JuryGridPage> createState() => _JuryGridPageState();
+}
+
+class _JuryGridPageState extends SecureBoardState<JuryGridPage, JuryGrid> {
+  @override
+  String get institution => widget.institutionId;
+  @override
+  String get title => 'Grille et palmarès';
+  @override
+  bool allowed(CampusWorkspaceRole role) => juryOfficer(role);
+  @override
+  Future<JuryGrid> readBoard(CampusWorkspace w) =>
+      ref.read(juryReadProvider).juryGrid(institution, widget.sessionId);
+
+  Future<void> _save(String kind) async {
+    if (busy || !current) return;
+    setState(() => busy = true);
+    String notice;
+    try {
+      await checkAuthorization();
+      final bytes = await ref
+          .read(juryReadProvider)
+          .juryDocument(institution, widget.sessionId, kind);
+      if (!current) return;
+      notice = await exportReceiptFile('$kind.pdf', bytes)
+          ? 'Document enregistré.'
+          : 'Enregistrement annulé.';
+    } catch (e) {
+      notice = boardError(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    invalid(notice);
+  }
+
+  @override
+  List<Widget> content(JuryGrid g, CampusWorkspace w) => [
+        section(g.session.name, Icons.table_chart_outlined),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            action(
+              'Enregistrer la grille (PDF)',
+              Icons.picture_as_pdf_outlined,
+              () => _save('grille'),
+            ),
+            if (g.session.state != 'draft')
+              action(
+                'Enregistrer le palmarès (PDF)',
+                Icons.emoji_events_outlined,
+                () => _save('palmares'),
+              ),
+          ],
+        ),
+        if (g.session.state == 'draft')
+          card('Résultats provisoires. Le palmarès sera disponible après le '
+              'verrouillage de la délibération.'),
+        if (g.rows.isEmpty) card('Aucun étudiant inscrit pour cette session.'),
+        for (final row in g.rows)
+          Card(
+            child: ExpansionTile(
+              leading: CircleAvatar(child: Text('${row.rank ?? '-'}')),
+              title: Text(row.name),
+              subtitle: Text([
+                row.matricule,
+                '${_mark(row.average)} / 20',
+                '${_credits(row.earned)} / ${_credits(row.credits)} crédits',
+                _decision(row.decision),
+                if (row.honour != null) row.honour!,
+              ].join(' • ')),
+              children: [
+                for (final unit in row.units)
+                  ListTile(
+                    title: Text(
+                      'UE ${unit.code} • ${_mark(unit.average)} / 20 • '
+                      '${_unitState(unit.outcome)}',
+                    ),
+                    subtitle: Text([
+                      for (final (name, mark) in unit.courses)
+                        '$name : ${_mark(mark)}',
+                    ].join('\n')),
+                  ),
+              ],
+            ),
+          ),
+      ];
+}
+
+String _unitState(String outcome) => switch (outcome) {
+      'validated' => 'Validée',
+      'compensated' => 'Compensée',
+      'failed' => 'Non validée',
+      _ => 'Cotes en attente',
+    };

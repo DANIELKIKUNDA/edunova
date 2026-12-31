@@ -1,4 +1,5 @@
 """Jury rules spanning several objects (student records are passed in as read)."""
+from dataclasses import asdict
 from hashlib import sha256
 import json
 
@@ -54,11 +55,13 @@ def deliberate(courses, min_credits):
     return (JuryDecision.PASS if earned >= min_credits else JuryDecision.RETAKE), earned
 
 
-def evidence_hash(session, courses):
+def evidence_hash(session, courses, transcript=None):
     evidence = [{'id': c.id, 'course': c.curriculum_course_id, 'credits': c.credits, 'state': c.state.value}
                 for c in sorted(courses, key=lambda c: c.id)]
-    return sha256(json.dumps({'curriculum': session.curriculum_id, 'courses': evidence, 'rule': session.min_credits},
-                             sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    content = {'curriculum': session.curriculum_id, 'courses': evidence, 'rule': session.min_credits}
+    if transcript is not None:
+        content |= {'rules': asdict(session.rules), 'transcript': asdict(transcript)}
+    return sha256(json.dumps(content, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def ensure_quorum(session, members, outcomes, votes_for):

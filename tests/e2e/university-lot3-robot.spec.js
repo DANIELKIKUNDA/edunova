@@ -335,6 +335,7 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await shot(t,'10-carnet-publie');
     // Jury evaluates the canonical ECUE, then votes, locks, generates and publishes.
     await goto(a,'/campus/jury/'+i);await tap(a,'Créer une session de jury');await choose(a,'Promotion de recette • Année de recette • Programme de recette');
+    await choose(a,'Dans l’UE et dans le semestre');await choose(a,'Satisfaction, Distinction, Grande distinction');
     await fill(a,[['Nom de la session','Jury fictif'],['Crédits minimum exigés','3'],['Quorum de membres votants','1']]);
     const j=await requestAfter(a,'POST',jury+'/sessions',()=>tap(a,'Valider'));
     await goto(a,'/campus/jury/'+i+'/'+j.id);await tap(a,'Nommer un membre');await choose(a,'Robot owner');await choose(a,'Président');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/members',()=>choose(a,'Avec droit de vote'));
@@ -343,6 +344,9 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await goto(s,'/campus/jury/'+i,true);await see(s,'Aucune décision de jury publiée');
     await confirm3(a,'Verrouiller la délibération',jury+'/sessions/'+j.id+'/lock');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/minutes',()=>tap(a,'Générer le procès-verbal'));
     await confirm3(a,'Publier les décisions',jury+'/sessions/'+j.id+'/publish');await shot(a,'11-jury-publie');
+    await tap(a,'Grille et palmarès');await see(a,'17,20 / 20');await see(a,'Grande distinction');await see(a,'Enregistrer le palmarès (PDF)');await shot(a,'11b-grille-palmares');
+    const palmares=await request.get(apiBase+jury+'/sessions/'+j.id+'/documents/palmares.pdf',{headers:owner.auth});expect(palmares.status()).toBe(200);expect((await palmares.body()).subarray(0,4).toString()).toBe('%PDF');
+    await checkDenied(request,jury+'/sessions/'+j.id+'/grid',student.auth);
     await goto(s,'/campus/jury/'+i,true);await see(s,'Réussite');await shot(s,'12-decision-jury-mobile');
     await checkDenied(request,jury+'/sessions/'+j.id+'/board',student.auth);
     await checkDenied(request,grade+'/offerings/'+o.id+'/gradebook',student.auth);

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
@@ -36,7 +38,12 @@ class ApiTeaching
   final ApiClient api;
   final IdentityRepository identity;
 
-  Future<dynamic> _call(String method, String path, [Object? data]) async {
+  Future<dynamic> _call(
+    String method,
+    String path, [
+    Object? data,
+    bool bytes = false,
+  ]) async {
     final revision = SecureSessionStore.sessionRevision;
     try {
       var session = await identity.currentSession();
@@ -52,6 +59,7 @@ class ApiTeaching
         data: data,
         options: Options(
           method: method,
+          responseType: bytes ? ResponseType.bytes : ResponseType.json,
           headers: {
             'Authorization': 'Bearer ${session.accessToken}',
             'Cache-Control': 'no-store',
@@ -634,12 +642,15 @@ class ApiTeaching
         (s['min_credits'] as num).toDouble(),
         s['quorum'] as int,
         s['row_version'] as int,
+        lmd: s['rules'] != null,
       );
   JuryOutcomeView _juryOutcome(_Json o) => JuryOutcomeView(
         o['decision'] as String,
         (o['credits_earned'] as num).toDouble(),
         (o['credits_required'] as num).toDouble(),
         o['reason'] as String,
+        average: (o['average'] as num?)?.toDouble(),
+        honour: o['honour'] as String?,
       );
   @override
   Future<JuryHomeView> juryHome(String i, {required bool student}) async {
@@ -744,6 +755,7 @@ class ApiTeaching
     String name,
     double credits,
     int quorum,
+    JuryRules rules,
   ) =>
       _post('${_jury(i)}/sessions', {
         'cohort_id': o.cohort,
@@ -752,7 +764,64 @@ class ApiTeaching
         'name': name,
         'min_credits': credits,
         'quorum': quorum,
+        'rules': {
+          'semesters': rules.semesters,
+          'compensate_in_unit': rules.inUnit,
+          'compensate_in_semester': rules.inSemester,
+          'eliminatory_mark': rules.eliminatory,
+          'honours': rules.honours,
+        },
       });
+  @override
+  Future<void> evaluateWholeJury(String i, String s, String reason) =>
+      _post('${_jury(i)}/sessions/${_id(s)}/evaluate-all', {'reason': reason});
+  @override
+  Future<void> adoptWholeJury(String i, String s, String reason) =>
+      _post('${_jury(i)}/sessions/${_id(s)}/adopt-all', {'reason': reason});
+  @override
+  Future<Uint8List> juryDocument(String i, String s, String kind) async =>
+      Uint8List.fromList(
+        (await _call(
+          'GET',
+          '${_jury(i)}/sessions/${_id(s)}/documents/${_id(kind)}.pdf',
+          null,
+          true,
+        )) as List<int>,
+      );
+  @override
+  Future<JuryGrid> juryGrid(String i, String s) async {
+    final d = _map(await _call('GET', '${_jury(i)}/sessions/${_id(s)}/grid'));
+    return JuryGrid(
+      _jurySession(_map(d['session'])),
+      _rows(d['students']).map((row) {
+        final t = _map(row['transcript']);
+        return JuryGridRow(
+          rank: row['rank'] as int?,
+          name: row['name'] as String,
+          matricule: row['matricule'] as String,
+          average: (t['average'] as num?)?.toDouble(),
+          earned: (t['earned'] as num).toDouble(),
+          credits: (t['credits'] as num).toDouble(),
+          decision: t['decision'] as String,
+          honour: t['honour'] as String?,
+          units: [
+            for (final semester in _rows(t['semesters']))
+              for (final unit in _rows(semester['units']))
+                JuryUnitView(
+                  unit['code'] as String,
+                  (unit['average'] as num?)?.toDouble(),
+                  unit['outcome'] as String,
+                  [
+                    for (final c in _rows(unit['courses']))
+                      (c['title'] as String, (c['mark'] as num?)?.toDouble()),
+                  ],
+                ),
+          ],
+        );
+      }).toList(),
+    );
+  }
+
   @override
   Future<void> appointJuryMember(
     String i,

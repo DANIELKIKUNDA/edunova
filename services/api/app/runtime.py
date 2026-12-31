@@ -171,6 +171,7 @@ from app.modules.official_documents.application.queries import OfficialDocumentQ
 from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.infrastructure.sqlalchemy_repo import SqlJuryRepository
+from app.modules.jury.infrastructure.result_pdf import render_grid, render_honours_list
 from app.modules.academic_delivery.application.commands import AcademicDeliveryCommands
 from app.modules.academic_delivery.application.queries import AcademicDeliveryQueries
 from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import SqlAcademicDeliveryRepository
@@ -487,8 +488,8 @@ class Runtime:
         self.jury_repo = SqlJuryRepository(self.sessions)
         self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
-        self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo)
-        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo)
+        self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions))
+        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),renderers={'grille':render_grid,'palmares':render_honours_list})
         self.gradebook_commands.delivery = self.academic_delivery_commands
         self.campus_operations_queries.delivery = self.campus_operations_commands.delivery = self.academic_delivery_queries
         self.student_record_commands = StudentRecordCommands(

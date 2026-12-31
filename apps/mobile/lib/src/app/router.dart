@@ -133,6 +133,7 @@ final edunovaRouter = GoRouter(
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/finance/:institutionId', builder: (_, s) => FinancePage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/jury/:institutionId', builder: (_, s) => JuryPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/jury/:institutionId/:sessionId/grid', builder: (_, s) => JuryGridPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/jury/:institutionId/:sessionId', builder: (_, s) => JurySessionPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId/assessments', builder: (_, s) => AssessmentPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),

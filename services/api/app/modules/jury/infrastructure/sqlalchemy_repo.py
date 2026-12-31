@@ -1,6 +1,10 @@
-from sqlalchemy import String, DateTime, Integer, Float, Boolean, UniqueConstraint, select, update
+from dataclasses import asdict
+import json
+
+from sqlalchemy import Text, String, DateTime, Integer, Float, Boolean, UniqueConstraint, select, update, delete
 from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.database import Base
+from app.modules.jury.domain.lmd import LmdRules
 from app.modules.jury.domain.model import JurySession, JuryOutcome, JuryState, JuryDecision, JuryMember, JuryMemberRole, JuryVote, JuryVoteChoice, JuryMinutes
 
 class JurySessionRow(Base):
@@ -19,6 +23,7 @@ class JurySessionRow(Base):
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[object] = mapped_column(DateTime(timezone=True))
     quorum: Mapped[int] = mapped_column(Integer, default=1)
+    rules_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 class JuryOutcomeRow(Base):
     __tablename__ = 'jury_outcomes'
@@ -33,6 +38,8 @@ class JuryOutcomeRow(Base):
     decided_by: Mapped[str] = mapped_column(String(64))
     reason: Mapped[str] = mapped_column(String(1000))
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True))
+    average: Mapped[float | None] = mapped_column(Float, nullable=True)
+    honour: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 class JuryMemberRow(Base):
     __tablename__='jury_members'; __table_args__=(UniqueConstraint('session_id','account_id',name='uq_jury_member'),)
@@ -48,10 +55,10 @@ class SqlJuryRepository:
     def __init__(self, sf): self.sf = sf
     @staticmethod
     def _session(r):
-        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum)
+        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum,LmdRules(**json.loads(r.rules_json)) if r.rules_json else None)
     @staticmethod
     def _outcome(r):
-        return JuryOutcome(r.id,r.session_id,r.student_id,JuryDecision(r.decision),r.credits_earned,r.credits_required,r.evidence_hash,r.decided_by,r.reason,r.created_at)
+        return JuryOutcome(r.id,r.session_id,r.student_id,JuryDecision(r.decision),r.credits_earned,r.credits_required,r.evidence_hash,r.decided_by,r.reason,r.created_at,r.average,r.honour)
     def get(self, institution_id, session_id):
         with self.sf() as s:
             r=s.scalar(select(JurySessionRow).where(JurySessionRow.id==session_id,JurySessionRow.institution_id==institution_id))
@@ -65,7 +72,8 @@ class SqlJuryRepository:
             return tuple((self._session(a),self._outcome(b)) for a,b in rows)
     def create(self, x):
         with self.sf() as s:
-            s.add(JurySessionRow(**{**x.__dict__,'state':x.state.value}));s.commit()
+            values={k:v for k,v in x.__dict__.items() if k!='rules'}
+            s.add(JurySessionRow(**{**values,'state':x.state.value,'rules_json':json.dumps(asdict(x.rules)) if x.rules else None}));s.commit()
     def transition(self, x, expected_version):
         with self.sf() as s:
             result=s.execute(update(JurySessionRow).where(JurySessionRow.id==x.id,JurySessionRow.institution_id==x.institution_id,JurySessionRow.row_version==expected_version).values(state=x.state.value,row_version=x.row_version,updated_at=x.updated_at))
@@ -78,6 +86,10 @@ class SqlJuryRepository:
     def save_outcome(self, x):
         with self.sf() as s:
             s.add(JuryOutcomeRow(**{**x.__dict__,'decision':x.decision.value}));s.commit()
+    def discard_outcome(self, session_id, student_id):
+        with self.sf() as s:
+            for row in (JuryVoteRow,JuryOutcomeRow):s.execute(delete(row).where(row.session_id==session_id,row.student_id==student_id))
+            s.commit()
     def outcomes(self, session_id):
         with self.sf() as s:
             return tuple(self._outcome(r) for r in s.scalars(select(JuryOutcomeRow).where(JuryOutcomeRow.session_id==session_id).order_by(JuryOutcomeRow.student_id)).all())
