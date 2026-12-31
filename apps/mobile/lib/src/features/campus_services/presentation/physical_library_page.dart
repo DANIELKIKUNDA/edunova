@@ -27,7 +27,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
 
   Map<dynamic, dynamic>? _member;
   bool _may(String permission) => memberMay(_member, permission,
-      byRole: const {'owner', 'rector', 'admin', 'academic_may('library.rules')'}.contains(_role));
+      byRole: const {'owner', 'rector', 'admin', 'academic_admin'}.contains(_role));
   bool get _canBorrow => _role != null && _role != 'auditor';
 
   @override
