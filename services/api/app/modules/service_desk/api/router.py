@@ -13,6 +13,7 @@ def data(x):return {k:(v.value if hasattr(v,'value') else v.isoformat() if isins
 class CreateIn(BaseModel):student_id:str;kind:str;subject:str;details:str=''
 class TransitionIn(BaseModel):state:str;expected_version:int;note:str=''
 class AssignIn(BaseModel):assignee:str;expected_version:int
+class SettleIn(BaseModel):expected_version:int;note:str
 class FulfillIn(BaseModel):document_ref:str;sha256_hex:str;expected_version:int
 @router.post('/institutions/{iid}/requests')
 def create(iid:str,q:CreateIn,auth:AuthContext=Depends(current_auth)):return data(call(lambda:runtime.service_desk_commands.create(auth.account_id,iid,**q.model_dump())))
@@ -26,6 +27,8 @@ def transition(iid:str,rid:str,q:TransitionIn,auth:AuthContext=Depends(current_a
 def assign(iid:str,rid:str,q:AssignIn,auth:AuthContext=Depends(current_auth)):return data(call(lambda:runtime.service_desk_commands.assign(auth.account_id,iid,rid,**q.model_dump())))
 @router.post('/institutions/{iid}/requests/{rid}/fulfill')
 def fulfill(iid:str,rid:str,q:FulfillIn,auth:AuthContext=Depends(current_auth)):return data(call(lambda:runtime.service_desk_commands.fulfill(auth.account_id,iid,rid,**q.model_dump())))
+@router.post('/institutions/{iid}/requests/{rid}/settle')
+def settle(iid:str,rid:str,q:SettleIn,auth:AuthContext=Depends(current_auth)):return data(call(lambda:runtime.service_desk_commands.settle(auth.account_id,iid,rid,**q.model_dump())))
 @router.get('/institutions/{iid}/requests/{rid}/timeline')
 def timeline(iid:str,rid:str,auth:AuthContext=Depends(current_auth)):return [data(x) for x in call(lambda:runtime.service_desk_queries.timeline(auth.account_id,iid,rid))]
 

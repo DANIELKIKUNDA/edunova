@@ -1,0 +1,73 @@
+"""The day of work on one screen. Read side only: this context has no commands."""
+from app.modules.access_control.application.contracts import Permission as P
+from app.modules.access_control.application.ports import AccessRights
+from app.modules.daily_work.application.ports import (
+    AdmissionFiles, Applications, Campaigns, CampusAccess, FollowUp, Requests, StudentFiles)
+from app.modules.daily_work.domain.model import (
+    REQUESTS_IN_QUEUE, REQUESTS_ON_FIRST_SCREEN, STUDENTS_ON_FIRST_SCREEN, applications_waiting,
+    ensure_may_open_queue, ensure_member, registrations_waiting, request_counts, somewhere,
+    students_to_contact)
+
+
+class DailyWorkQueries:
+    def __init__(self, campus: CampusAccess, applications: Applications, admissions: AdmissionFiles,
+                 campaigns: Campaigns, requests: Requests, files: StudentFiles, follow_up: FollowUp,
+                 rights: AccessRights, now):
+        self.campus = campus
+        self.applications = applications
+        self.admissions = admissions
+        self.campaigns = campaigns
+        self.requests = requests
+        self.files = files
+        self.follow_up = follow_up
+        self.rights = rights
+        self.now = now
+
+    def _rights(self, actor, institution):
+        ensure_member(self.campus.active_member(institution, actor))
+        return self.rights.rights_of(institution, actor)
+
+    def today(self, actor, institution):
+        """Only what the member may treat is read; a subject they may not see is absent."""
+        rights, day = self._rights(actor, institution), self.now().date()
+        view = {'date': day}
+        if somewhere(units := rights.units_for(P.ADMISSIONS_VIEW)):
+            view['admissions'] = applications_waiting(
+                self.applications.submitted(institution), self.admissions.stages(institution),
+                self.campaigns.programmes(institution), units, day)
+        if rights.allows(P.REQUESTS_VIEW):
+            view['requests'] = {**request_counts(self.requests.open_counts(institution)),
+                                'items': self._requests(institution, REQUESTS_ON_FIRST_SCREEN)}
+        if somewhere(units := rights.units_for(P.RECORDS_VIEW)):
+            years = self.campus.open_year_ids(institution, day)
+            if years:
+                view['registrations'] = registrations_waiting(
+                    self.files.registration_counts(institution, years, units),
+                    self.campus.cohort_names(institution))
+        if somewhere(units := rights.units_for(P.SUCCESS_VIEW)):
+            view['follow_up'] = self._follow_up(institution, units)
+        return view
+
+    def request_queue(self, actor, institution):
+        ensure_may_open_queue(self._rights(actor, institution).allows(P.REQUESTS_VIEW))
+        return {'counts': request_counts(self.requests.open_counts(institution)),
+                'items': self._requests(institution, REQUESTS_IN_QUEUE)}
+
+    def _requests(self, institution, limit):
+        requests = self.requests.open(institution, limit)
+        people = self._people(institution, (r.student_id for r in requests))
+        return [{**r.__dict__, 'student': people.get(r.student_id)} for r in requests]
+
+    def _follow_up(self, institution, units):
+        cases = self.follow_up.open_cases(institution)
+        found = students_to_contact(cases, self.files.files(institution, {c.student_id for c in cases}), units)
+        shown = found[:STUDENTS_ON_FIRST_SCREEN]
+        people = self._people(institution, (c.student_id for c in shown))
+        return {'students': len(found),
+                'items': [{**c.__dict__, 'student': people[c.student_id]} for c in shown]}
+
+    def _people(self, institution, student_ids):
+        files = self.files.files(institution, set(student_ids))
+        cohorts = self.campus.cohort_names(institution) if files else {}
+        return {s.id: {'id': s.id, 'name': f'{s.given_names} {s.family_name}'.strip(), 'matricule': s.matricule,
+                       'cohort': cohorts.get(s.cohort_id)} for s in files.values()}

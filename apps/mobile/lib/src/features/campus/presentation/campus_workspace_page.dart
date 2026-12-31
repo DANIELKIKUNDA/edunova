@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../commerce/presentation/campus_paid_checkout_dialog.dart';
 import '../application/load_campus_workspace.dart';
+import '../../daily_work/presentation/today_panel.dart';
 import '../domain/campus_workspace.dart';
 import 'campus_license_status.dart';
 import 'campus_membership_actions.dart';
@@ -245,7 +246,7 @@ class _CampusWorkspacePageState extends ConsumerState<CampusWorkspacePage>
                 notice: _notice,
                 onOpen: _open,
                 onPersonal: _openPersonalDownloads,
-                institutionId: current.institutionId,
+                workspace: current,
                 key: ValueKey(_group),
               );
               if (desktop) {
@@ -451,14 +452,15 @@ class _WorkspaceContent extends StatelessWidget {
     required this.notice,
     required this.onOpen,
     required this.onPersonal,
-    required this.institutionId,
+    required this.workspace,
   });
   final List<CampusWorkspaceAction> actions;
   final CampusWorkspaceGroup? group;
   final String? notice;
   final ValueChanged<CampusWorkspaceAction> onOpen;
   final VoidCallback onPersonal;
-  final String institutionId;
+  final CampusWorkspace workspace;
+  String get institutionId => workspace.institutionId;
 
   @override
   Widget build(BuildContext context) {
@@ -486,7 +488,10 @@ class _WorkspaceContent extends StatelessWidget {
                 ),
               ),
             if (group == null) ...[
-              Container(
+              if (TodayPanel.concerns(workspace))
+                TodayPanel(workspace: workspace)
+              else
+                Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
                   color: colors.primaryContainer,
@@ -865,6 +870,12 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
           'Trouver un étudiant',
           'Tout le dossier d’un étudiant sur un seul écran.',
           'student-search'),
+      CampusWorkspaceAction.helpDesk => const _Entry(
+          CampusWorkspaceGroup.organization,
+          Icons.support_agent_outlined,
+          'Guichet',
+          'Traiter les demandes des étudiants jusqu’à la réponse ou au document.',
+          'help-desk'),
       CampusWorkspaceAction.accessSettings => const _Entry(
           CampusWorkspaceGroup.organization,
           Icons.admin_panel_settings_outlined,

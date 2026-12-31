@@ -62,6 +62,7 @@ enum CampusWorkspaceAction {
   renewLicense,
   finance,
   accessSettings,
+  helpDesk,
 }
 
 enum CampusWorkspaceGroup { organization, pedagogy, finance, services, license }
@@ -150,6 +151,7 @@ class CampusWorkspacePolicy {
   static const _byPermission = {
     CampusWorkspaceAction.studentSearch: {'student.open'},
     CampusWorkspaceAction.studentRecords: {'records.view'},
+    CampusWorkspaceAction.helpDesk: {'requests.view'},
     CampusWorkspaceAction.finance: {'finance.view'},
     CampusWorkspaceAction.accessSettings: {
       'settings.access_view',

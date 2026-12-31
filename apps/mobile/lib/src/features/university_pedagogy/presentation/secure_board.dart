@@ -72,6 +72,10 @@ String boardError(Object error) => error is TeachingFailure
           'Connexion indisponible. Aucun succès confirmé. Actualisez avant de réessayer.',
         'forbidden' => 'Accès refusé ou autorisation modifiée.',
         'conflict' => 'Les données ont changé. Actualisez avant de continuer.',
+        'student_hold' =>
+          'Un blocage empêche ce document. Voyez le dossier de l’étudiant.',
+        'document_template' =>
+          'Aucun modèle publié pour ce document. Demandez à l’administrateur.',
         _ => 'Opération refusée. Vérifiez les prérequis et les valeurs.',
       }
     : 'Impossible de vérifier les données. Actualisez en ligne.';

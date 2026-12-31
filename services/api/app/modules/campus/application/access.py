@@ -135,6 +135,14 @@ class CampusAccessQueries:
         period = self.repository.period(institution_id, period_id)
         return bool(period and period.active and period.ends_on >= today)
 
+    def open_year_ids(self, institution_id: str, today) -> frozenset[str]:
+        """The academic years a student can be registered for now."""
+        return frozenset(p.id for p in self.repository.list_periods(institution_id)
+                         if p.active and p.kind == PeriodType.ACADEMIC_YEAR and p.ends_on >= today)
+
+    def cohort_names(self, institution_id: str) -> dict[str, str]:
+        return {c.id: c.name for c in self.repository.list_cohorts(institution_id)}
+
     def period_label(self, institution_id: str, period_id: str) -> NamedRef | None:
         period = self.repository.period(institution_id, period_id)
         return NamedRef(period.id, getattr(period, "code", None), period.name) if period else None

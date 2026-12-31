@@ -1,0 +1,64 @@
+"""The work waiting for a member today, in the order it should be done."""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import date
+
+REQUESTS_ON_FIRST_SCREEN = 5
+REQUESTS_IN_QUEUE = 100
+STUDENTS_ON_FIRST_SCREEN = 5
+_MOST_SERIOUS_FIRST = {'high': 0, 'medium': 1, 'low': 2}
+
+
+def ensure_member(member):
+    if not member:
+        raise PermissionError('campus_membership_required')
+
+
+def ensure_may_open_queue(allowed):
+    if not allowed:
+        raise PermissionError('daily_work_forbidden')
+
+
+def within(units, unit):
+    """`units` is None when the function is not limited to a part of the institution."""
+    return units is None or unit in units
+
+
+def somewhere(units):
+    return units is None or bool(units)
+
+
+def applications_waiting(applications, stages, programmes, units, today: date):
+    """`stages` says, per application, what the admission file still needs."""
+    waiting = [(stages.get(a.id, 'to_check'), a.submitted_at.date()) for a in applications
+               if within(units, programmes.get(a.campaign_id))]
+    to_check = [day for stage, day in waiting if stage == 'to_check']
+    return {'to_check': len(to_check),
+            'to_decide': sum(stage == 'to_decide' for stage, _ in waiting),
+            'oldest_days': max((today - min(to_check)).days, 0) if to_check else None}
+
+
+def registrations_waiting(rows, cohort_names):
+    """`rows` are (cohort, active students, students registered for an open year)."""
+    cohorts = [{'name': cohort_names.get(cohort, ''), 'students': students, 'registered': registered}
+               for cohort, students, registered in rows]
+    cohorts.sort(key=lambda c: (c['registered'] - c['students'], c['name']))
+    return {'missing': sum(c['students'] - c['registered'] for c in cohorts), 'cohorts': cohorts}
+
+
+def students_to_contact(cases, students, units):
+    """One line per student, with their most serious and oldest case."""
+    ordered = sorted(cases, key=lambda c: (_MOST_SERIOUS_FIRST.get(c.severity, 3), c.created_at, c.id))
+    first = {}
+    for case in ordered:
+        student = students.get(case.student_id)
+        if student and within(units, student.program_unit_id):
+            first.setdefault(case.student_id, case)
+    return tuple(first.values())
+
+
+def request_counts(counts):
+    counts = Counter(counts)
+    return {'new': counts['submitted'], 'in_review': counts['in_review'],
+            'waiting_student': counts['action_required'], 'to_prepare': counts['approved']}

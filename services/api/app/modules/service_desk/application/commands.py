@@ -38,3 +38,7 @@ class ServiceDeskCommands:
  def fulfill(self,a,i,rid,document_ref,sha256_hex,expected_version):
   self._staff(a,i,P.REQUESTS_FULFIL);x=self.queries.get(a,i,rid)
   y=x.fulfilled(document_ref,sha256_hex,expected_version,self.now());e=self._event_obj(y,a,'fulfilled');self.repo.save_with_event(y,expected_version,e);self._audit(y,a,'fulfilled');return y
+ @transactional
+ def settle(self,a,i,rid,expected_version,note):
+  self._staff(a,i,P.REQUESTS_FULFIL);x=self.queries.get(a,i,rid)
+  y=x.settled(note,expected_version,self.now());e=self._event_obj(y,a,'fulfilled',y.decision_reason);self.repo.save_with_event(y,expected_version,e);self._audit(y,a,'fulfilled');return y
