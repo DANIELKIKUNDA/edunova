@@ -345,7 +345,8 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     const j=await requestAfter(a,'POST',jury+'/sessions',()=>tap(a,'Valider'));
     await goto(a,'/campus/jury/'+i+'/'+j.id);await tap(a,'Nommer un membre');await choose(a,'Robot owner');await choose(a,'Président');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/members',()=>choose(a,'Avec droit de vote'));
     // The day of whoever runs the jury names the next step.
-    await goto(a,'/campus/workspace/'+i,true);await see(a,'Jurys en cours');await see(a,'Résultats à calculer');await shot(a,'10b-journee-jury');
+    await goto(a,'/campus/workspace/'+i,true);await see(a,'Ce qui bloque');await see(a,'1 jury en cours');await shot(a,'10b-vue-ensemble');
+    await tap(a,'Détail du travail');await see(a,'Jurys en cours');await see(a,'Résultats à calculer');await shot(a,'10c-journee-jury');
     await goto(a,'/campus/jury/'+i+'/'+j.id);
     await dialogForm(a,'Évaluer le dossier',[['Motif de la délibération','Résultats officiels vérifiés']],jury+'/sessions/'+j.id+'/evaluate');
     await tap(a,'Voter');await choose(a,'Approuver');await type(a,'Justification obligatoire','Conforme à la règle de recette');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/votes',()=>tap(a,'Valider'));

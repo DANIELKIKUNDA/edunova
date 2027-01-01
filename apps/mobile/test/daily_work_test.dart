@@ -7,6 +7,7 @@ import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.da
 import 'package:edunova/src/features/daily_work/presentation/daily_work_labels.dart';
 import 'package:edunova/src/features/daily_work/presentation/faculty_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
+import 'package:edunova/src/features/daily_work/presentation/leadership_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/learning_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/money_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/teaching_work.dart';
@@ -15,11 +16,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-CampusWorkspace _workspace(Set<String>? permissions) => CampusWorkspace(
+CampusWorkspace _workspace(Set<String>? permissions,
+        [CampusWorkspaceRole role = CampusWorkspaceRole.registrar]) =>
+    CampusWorkspace(
     institutionId: 'i',
     institutionName: 'Institut fictif',
     accountId: 'a',
-    role: CampusWorkspaceRole.registrar,
+    role: role,
     unitId: null,
     verifiedAt: DateTime(2027),
     permissions: permissions);
@@ -59,10 +62,13 @@ Map<String, dynamic> _day() => {
 
 class _Work implements DailyWorkReadPort, HelpDeskCommandPort {
   bool down = false;
+  Map<String, dynamic>? overview;
   final done = <String>[];
   @override
   Future<DayOfWork> today(String institution) async =>
-      down ? throw StateError('offline') : dayOfWorkFrom(_day());
+      down
+          ? throw StateError('offline')
+          : dayOfWorkFrom({..._day(), if (overview != null) 'overview': overview});
   @override
   Future<RequestQueue> requests(String institution) async => dayOfWorkFrom({
         'requests': {
@@ -256,6 +262,54 @@ void main() {
         'examen terminé depuis 3 jours · Mme Rose');
     expect(day.courses.last.lines.single.subtitle,
         '1 séance non remplie · Mme Rose');
+  });
+
+  const figures = {
+    'students': {'active': 120, 'registered': 101, 'last_year': 90},
+    'admissions': {'received': 1, 'admitted': 0},
+    'teaching': {'courses': 12, 'teachers': 8},
+    'money': [
+      {'currency': 'CDF', 'asked_minor': 100000, 'settled_minor': 25000, 'received_minor': 25000, 'received_before_minor': 0}
+    ]
+  };
+
+  test('the institution at a glance', () {
+    final view = LeadershipWorkLines(
+        dayOfWorkFrom({..._day(), 'overview': figures}), 'i');
+    expect([for (final f in view.figures) '${f.value} ${f.label}'], [
+      '101 étudiants inscrits',
+      '1 candidature reçue',
+      '12 cours donnés',
+      '250,00 CDF reçus en 30 jours'
+    ]);
+    expect(view.figures.first.detail,
+        'sur 120 dossiers actifs · 90 l’année passée');
+    expect(view.figures.last.detail,
+        '0,00 CDF les 30 jours d’avant · 25 % des frais de l’année réglés');
+    expect([for (final l in view.stuck) l.title], [
+      '14 candidatures à vérifier',
+      '2 admissions à décider',
+      '2 demandes au guichet',
+      '19 inscriptions à terminer'
+    ]);
+  });
+
+  testWidgets('the rector starts from the figures, the office from its work',
+      (tester) async {
+    final work = _Work()..overview = figures;
+    Widget panel(CampusWorkspaceRole role) => Scaffold(
+        key: ValueKey(role),
+        body: SingleChildScrollView(
+            child: TodayPanel(
+                workspace: _workspace({'analytics.reports'}, role))));
+    await _open(tester, work, panel(CampusWorkspaceRole.rector));
+    expect(find.text('Ce qui bloque'), findsOneWidget);
+    expect(find.text('Inscriptions par promotion'), findsNothing);
+    await tester.tap(find.text('Détail du travail'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inscriptions par promotion'), findsOneWidget);
+    await _open(tester, work, panel(CampusWorkspaceRole.academicAdmin));
+    expect(find.text('Inscriptions par promotion'), findsOneWidget);
   });
 
   testWidgets('the day says what waits', (tester) async {

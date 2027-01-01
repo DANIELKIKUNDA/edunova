@@ -147,6 +147,13 @@ class CampusAccessQueries:
         return frozenset(p.id for p in self.repository.list_periods(institution_id)
                          if p.active and p.kind == PeriodType.ACADEMIC_YEAR and p.ends_on >= today)
 
+    def previous_year_id(self, institution_id: str, today) -> str | None:
+        """The academic year before the ones open now, for a comparison."""
+        years = [p for p in self.repository.list_periods(institution_id) if p.kind == PeriodType.ACADEMIC_YEAR]
+        opened = [p.starts_on for p in years if p.active and p.ends_on >= today]
+        before = [p for p in years if p.ends_on < today and (not opened or p.starts_on < min(opened))]
+        return max(before, key=lambda p: p.ends_on).id if before else None
+
     def current_period_ids(self, institution_id: str, since) -> frozenset[str]:
         """Years and semesters still running at that date."""
         return frozenset(p.id for p in self.repository.list_periods(institution_id) if p.active and p.ends_on >= since)

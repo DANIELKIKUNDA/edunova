@@ -11,6 +11,7 @@ import '../domain/daily_work.dart';
 import '../infrastructure/api_daily_work.dart';
 import 'daily_work_labels.dart';
 import 'faculty_work.dart';
+import 'leadership_work.dart';
 import 'learning_work.dart';
 import 'money_work.dart';
 import 'teaching_work.dart';
@@ -39,6 +40,14 @@ class TodayPanel extends ConsumerStatefulWidget {
 class _TodayPanelState extends ConsumerState<TodayPanel> {
   DayOfWork? _day;
   bool _failed = false;
+
+  /// Those who lead start from the figures; the others from their own work.
+  late bool _glance = const {
+    CampusWorkspaceRole.owner,
+    CampusWorkspaceRole.rector,
+    CampusWorkspaceRole.admin,
+    CampusWorkspaceRole.auditor
+  }.contains(_workspace.role);
   int _generation = 0;
   CampusWorkspace get _workspace => widget.workspace;
   String get _id => _workspace.institutionId;
@@ -106,8 +115,7 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   }
 
   List<Widget> _content(DayOfWork day) {
-    final requests = day.requests, followUp = day.followUp;
-    final registrations = day.registrations, teaching = day.teaching;
+    final teaching = day.teaching;
     final mine = teaching == null
         ? null
         : TeachingWorkLines(teaching, _id, DateTime.now());
@@ -122,6 +130,52 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
     if (day.learning != null) {
       return _learning(LearningWorkLines(day.learning!, _id, DateTime.now()));
     }
+    if (day.overview == null) return _details(day, mine);
+    return [
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (glance, label) in const [
+          (true, 'Vue d’ensemble'),
+          (false, 'Détail du travail')
+        ])
+          ChoiceChip(
+              label: Text(label),
+              selected: _glance == glance,
+              onSelected: (_) => setState(() => _glance = glance)),
+      ]),
+      const SizedBox(height: 16),
+      if (_glance)
+        ..._leadership(LeadershipWorkLines(day, _id))
+      else
+        ..._details(day, mine),
+    ];
+  }
+
+  List<Widget> _leadership(LeadershipWorkLines view) => [
+        LayoutBuilder(builder: (context, box) {
+          final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
+          final columns = box.maxWidth >= 620 && !large ? 3 : 1;
+          final width = (box.maxWidth - 12 * (columns - 1)) / columns;
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final figure in view.figures)
+              SizedBox(width: width, child: _Figure(figure))
+          ]);
+        }),
+        _section(
+            'Ce qui bloque',
+            view.stuck.isEmpty
+                ? const [
+                    ListTile(
+                        leading: Icon(Icons.check_circle_outline,
+                            color: EduNovaColors.success),
+                        title: Text('Rien ne bloque aujourd’hui.'))
+                  ]
+                : view.stuck.map(_line).toList()),
+        const SizedBox(height: 8),
+      ];
+
+  List<Widget> _details(DayOfWork day, TeachingWorkLines? mine) {
+    final requests = day.requests, followUp = day.followUp;
+    final registrations = day.registrations;
     return [
       if (mine != null) ...[
         _section(
@@ -281,7 +335,7 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   Widget _line(WorkLine line) => ListTile(
       leading: Icon(line.icon),
       title: Text(line.title),
-      subtitle: Text(line.subtitle),
+      subtitle: line.subtitle.isEmpty ? null : Text(line.subtitle),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _go(line.path));
 
@@ -357,6 +411,29 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
                 ?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Card(margin: EdgeInsets.zero, child: Column(children: lines)),
+      ]));
+}
+
+class _Figure extends StatelessWidget {
+  const _Figure(this.figure);
+  final KeyFigure figure;
+  @override
+  Widget build(BuildContext context) => PremiumPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(figure.icon, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(height: 8),
+        Text(figure.value,
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800)),
+        Text(figure.label),
+        if (figure.ratio != null)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: LinearProgressIndicator(value: figure.ratio)),
+        if (figure.detail.isNotEmpty)
+          Text(figure.detail, style: Theme.of(context).textTheme.bodySmall),
       ]));
 }
 

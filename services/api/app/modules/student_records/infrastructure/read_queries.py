@@ -89,3 +89,11 @@ class SqlStudentFileReads:
                 .join(student, student.id == registration.student_id)
                 .where(registration.institution_id == institution_id, registration.academic_year_id.in_(year_ids),
                        registration.state == RegistrationState.ENROLLED.value)).tuples().all())
+
+    def students_registered(self, institution_id, year_id):
+        """How many students followed that year, finished since or not."""
+        registration = AcademicRegistrationRow
+        with self.sessions() as s:
+            return s.scalar(select(func.count(registration.student_id.distinct())).where(
+                registration.institution_id == institution_id, registration.academic_year_id == year_id,
+                registration.state.in_([RegistrationState.ENROLLED.value, RegistrationState.COMPLETED.value])))

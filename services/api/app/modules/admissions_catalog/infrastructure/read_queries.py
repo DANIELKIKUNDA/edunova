@@ -12,3 +12,8 @@ class SqlCampaignReads:
         with self.sessions() as s:
             return dict(s.execute(select(Row.id, Row.program_unit_id).where(
                 Row.institution_id == institution_id)).tuples().all())
+
+    def of_years(self, institution_id, year_ids):
+        with self.sessions() as s:
+            return frozenset(s.scalars(select(Row.id).where(
+                Row.institution_id == institution_id, Row.academic_year_id.in_(year_ids))))
