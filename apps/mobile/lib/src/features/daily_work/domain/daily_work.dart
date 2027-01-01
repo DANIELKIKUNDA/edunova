@@ -165,6 +165,33 @@ class LearningWork {
   final List<AttentionPoint> attention;
 }
 
+class MoneyOverview {
+  const MoneyOverview(
+      this.currency, this.asked, this.settled, this.received, this.before);
+  final String currency;
+  final int asked, settled, received, before;
+
+  int get percent => asked == 0 ? 0 : settled * 100 ~/ asked;
+}
+
+/// The key figures of the whole institution.
+class Overview {
+  const Overview(
+      {required this.students,
+      required this.registered,
+      this.lastYear,
+      required this.applications,
+      required this.admitted,
+      required this.courses,
+      required this.teachers,
+      this.money});
+  final int students, registered, applications, admitted, courses, teachers;
+  final int? lastYear;
+
+  /// Null when the member may not see the finances.
+  final List<MoneyOverview>? money;
+}
+
 class CourseToFollow {
   const CourseToFollow(this.offeringId, this.course,
       {this.cohort, this.teachers = const [], this.days = 0, this.lessons = 0});
@@ -260,12 +287,14 @@ class MoneyWork {
 
 class DayOfWork {
   const DayOfWork(
-      {this.courses,
+      {this.overview,
+      this.courses,
       this.juries,
       this.money,
       this.learning,
       this.teaching,
       this.admissions, this.requests, this.registrations, this.followUp});
+  final Overview? overview;
   final CoursesWork? courses;
   final List<JuryInProgress>? juries;
   final MoneyWork? money;
@@ -277,6 +306,7 @@ class DayOfWork {
   final FollowUpWork? followUp;
 
   bool get isEmpty =>
+      overview == null &&
       courses == null &&
       juries == null &&
       money == null &&
@@ -288,6 +318,7 @@ class DayOfWork {
       followUp == null;
 
   static const permissions = {
+    'analytics.reports',
     'courses.view_all',
     'jury.view',
     'finance.view',

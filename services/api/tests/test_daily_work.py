@@ -11,10 +11,11 @@ from sqlalchemy import event
 from app.main import app
 from app.modules.admissions_center.domain.model import ReviewState
 from app.modules.admissions_center.domain.policies import review_stage
+from app.modules.campus.application.access import CampusAccessQueries
 from app.modules.campus.domain.model import CampusRole
 from app.modules.daily_work.domain.model import (
-    applications_waiting, marks_to_complete, overdue_summary, registrations_waiting,
-    registrations_without_fees, students_to_contact)
+    admissions_overview, applications_waiting, marks_to_complete, overdue_summary, registrations_waiting,
+    money_overview, registrations_without_fees, students_to_contact)
 from app.modules.service_desk.domain.model import RequestKind
 from app.runtime import runtime
 from test_student_finance_phase6 import finance_student
@@ -131,7 +132,7 @@ def test_the_day_costs_the_same_whatever_the_number_of_requests():
     ask(1)
     one = cost()
     ask(6)
-    assert cost() == one <= 50  # the owner sees every subject
+    assert cost() == one <= 65  # the owner sees every subject
 
 
 def test_a_test_nobody_is_marked_for_is_no_reproach():
@@ -389,3 +390,51 @@ def test_each_jury_says_what_it_waits_for(teaching_fixture):
     assert step() == 'publish'
     j.publish(owner, inst.id, session.id, session.row_version)
     assert juries(dean) == []
+
+
+def test_the_key_figures_never_mix_currencies_nor_years():
+    assert money_overview([('CDF', 100, 40)], {'USD': 5}, {'CDF': 7}) == [
+        {'currency': 'CDF', 'asked_minor': 100, 'settled_minor': 40, 'received_minor': 0, 'received_before_minor': 7},
+        {'currency': 'USD', 'asked_minor': 0, 'settled_minor': 0, 'received_minor': 5, 'received_before_minor': 0}]
+    sent = [Obj(id='a', campaign_id='now'), Obj(id='b', campaign_id='now'), Obj(id='c', campaign_id='old')]
+    assert admissions_overview(sent, {'now'}, {'a', 'c'}) == {'received': 2, 'admitted': 1}
+
+
+def test_the_rector_sees_the_whole_institution_in_figures(teaching_fixture):
+    owner, inst, applicant, cohort, course, offering, teacher, _, dean, _, auditor = teaching_fixture
+    rector, clerk = member(owner, inst, CampusRole.RECTOR), member(owner, inst, CampusRole.REGISTRAR)
+    day = lambda who: runtime.daily_work_queries.today(who, inst.id)
+    found = day(rector)['overview']
+    assert found['students'] == {'active': 1, 'registered': 1, 'last_year': None}
+    assert found['admissions'] == {'received': 1, 'admitted': 1}
+    assert found['teaching'] == {'courses': 0, 'teachers': 0} and found['money'] == []
+    assert 'overview' not in day(dean) and 'overview' not in day(teacher) and 'overview' not in day(clerk)
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    assert day(rector)['overview']['teaching'] == {'courses': 1, 'teachers': 1}
+
+    student = runtime.student_record_repo.by_account(inst.id, applicant.account_id)
+    registration = runtime.student_record_repo.registrations(student.id)[0]
+    f = runtime.student_finance_commands
+    fees = f.create_schedule(owner, inst.id, student.program_unit_id, registration.academic_year_id, 'Frais', 'CDF')
+    f.add_fee(owner, inst.id, fees.id, 'MIN', 'Minerval', 100000)
+    f.publish(owner, inst.id, fees.id)
+    f.assess(owner, inst.id, fees.id, student.id, registration.id)
+    f.open_cash(owner, inst.id, 'CDF', 0)
+    kept = f.payment(owner, inst.id, student.id, 25000, 'CDF', 'cash', 'K-' + uuid4().hex)
+    gone = f.payment(owner, inst.id, student.id, 10000, 'CDF', 'cash', 'G-' + uuid4().hex)
+    f.refund(owner, inst.id, gone.id, 'Erreur de saisie')
+    assert day(auditor)['overview']['money'] == [{
+        'currency': 'CDF', 'asked_minor': 100000, 'settled_minor': kept.amount_minor,
+        'received_minor': kept.amount_minor, 'received_before_minor': 0}]
+
+
+def test_last_year_is_the_one_before_those_open():
+    period = lambda id, start, end, active=True: Obj(
+        id=id, kind='academic_year', active=active, starts_on=date(start, 9, 1), ends_on=date(end, 7, 31))
+    access = CampusAccessQueries(Obj(list_periods=lambda i: periods))
+    periods = [period('2024', 2024, 2025, False), period('2025', 2025, 2026), period('2026', 2026, 2027)]
+    assert access.previous_year_id('i', date(2027, 1, 1)) == '2025'
+    assert access.open_year_ids('i', date(2027, 1, 1)) == {'2026'}
+    periods = periods[2:]
+    assert access.previous_year_id('i', date(2027, 1, 1)) is None

@@ -5,6 +5,7 @@ from app.modules.daily_work.application.money import MoneyDayQueries
 from app.modules.daily_work.application.ports import (
     AdmissionFiles, Applications, Campaigns, CampusAccess, FollowUp, Requests, StudentFiles)
 from app.modules.daily_work.application.faculty import FacultyDayQueries
+from app.modules.daily_work.application.leadership import LeadershipDayQueries
 from app.modules.daily_work.application.learning import StudentDayQueries
 from app.modules.daily_work.application.teaching import TeacherDayQueries
 from app.modules.daily_work.domain.model import (
@@ -17,7 +18,9 @@ class DailyWorkQueries:
     def __init__(self, campus: CampusAccess, applications: Applications, admissions: AdmissionFiles,
                  campaigns: Campaigns, requests: Requests, files: StudentFiles, follow_up: FollowUp,
                  rights: AccessRights, now, teaching: TeacherDayQueries, learning: StudentDayQueries,
-                 money: MoneyDayQueries, faculty: FacultyDayQueries):
+                 money: MoneyDayQueries, faculty: FacultyDayQueries,
+                 leadership: LeadershipDayQueries):
+        self.leadership = leadership
         self.faculty = faculty
         self.money = money
         self.teaching = teaching
@@ -49,6 +52,8 @@ class DailyWorkQueries:
         if is_learner(self._member(actor, institution).role):
             return {**view, 'learning': self.learning.of(actor, institution, now)}
         rights = self._rights(actor, institution)
+        if overview := self.leadership.of(institution, rights, now):
+            view['overview'] = overview
         if teaching := self.teaching.of(actor, institution, rights, now):
             view['teaching'] = teaching
         courses = self.faculty.courses_of(institution, rights.units_for(P.COURSES_VIEW_ALL), now)

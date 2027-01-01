@@ -4,7 +4,7 @@ from sqlalchemy import and_, case, func, select
 
 from app.modules.student_finance.application.read_models import DrawerView, OverdueView, OwnDrawerView
 from app.modules.student_finance.infrastructure.sqlalchemy_repo import (
-    CashSessionRow, FeeScheduleRow, FinanceReceiptRow, StudentChargeRow)
+    CashSessionRow, FeeItemRow, FeeScheduleRow, FinanceReceiptRow, StudentChargeRow)
 from app.shared.infrastructure.views import views
 
 
@@ -70,6 +70,26 @@ class SqlMoneyDayReads:
                 .group_by(c.student_id, c.currency).order_by(func.min(c.due_on), c.student_id, c.currency)).all()
         return tuple(OverdueView(student, currency, oldest, tuple(int(x) for x in late_by_age))
                      for student, currency, oldest, *late_by_age in rows)
+
+    def fees_of_years(self, institution_id, year_ids):
+        """(currency, asked, settled) for the fees of these academic years."""
+        c = StudentChargeRow
+        with self.sessions() as s:
+            rows = s.execute(select(c.currency, func.sum(c.amount_minor), func.sum(c.paid_minor))
+                .join(FeeItemRow, FeeItemRow.id == c.fee_item_id)
+                .join(FeeScheduleRow, FeeScheduleRow.id == FeeItemRow.schedule_id)
+                .where(c.institution_id == institution_id, c.state != 'void',
+                       FeeScheduleRow.academic_year_id.in_(year_ids)).group_by(c.currency)).all()
+        return tuple((currency, int(asked), int(settled)) for currency, asked, settled in rows)
+
+    def received_between(self, institution_id, start, end):
+        """{currency: money received}, cash and mobile, without the receipts cancelled since."""
+        r = FinanceReceiptRow
+        with self.sessions() as s:
+            return {currency: int(total) for currency, total in s.execute(
+                select(r.currency, func.sum(r.amount_minor)).where(
+                    r.institution_id == institution_id, r.reversed.is_(False),
+                    r.issued_at >= start, r.issued_at < end).group_by(r.currency))}
 
     def published_scopes(self, institution_id):
         """(programme, academic year) for which fees can already be asked."""

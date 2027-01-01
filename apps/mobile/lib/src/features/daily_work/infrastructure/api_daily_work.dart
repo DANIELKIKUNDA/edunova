@@ -94,7 +94,9 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
 
 DayOfWork dayOfWorkFrom(WorkJson x) {
   WorkJson? part(String key) => x[key] == null ? null : _row(x[key]);
-  final courses = part('courses'), money = part('money'),
+  final overview = part('overview'),
+      courses = part('courses'),
+      money = part('money'),
       learning = part('learning'),
       teaching = part('teaching'),
       admissions = part('admissions'),
@@ -102,6 +104,7 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
       registrations = part('registrations'),
       followUp = part('follow_up');
   return DayOfWork(
+      overview: overview == null ? null : _overview(overview),
       courses: courses == null
           ? null
           : CoursesWork(
@@ -143,6 +146,30 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                       c['category'] as String, c['description'] as String,
                       urgent: c['severity'] == 'high'))
                   .toList()));
+}
+
+Overview _overview(WorkJson x) {
+  final students = _row(x['students']),
+      admissions = _row(x['admissions']),
+      teaching = _row(x['teaching']);
+  return Overview(
+      students: students['active'] as int,
+      registered: students['registered'] as int,
+      lastYear: students['last_year'] as int?,
+      applications: admissions['received'] as int,
+      admitted: admissions['admitted'] as int,
+      courses: teaching['courses'] as int,
+      teachers: teaching['teachers'] as int,
+      money: x['money'] == null
+          ? null
+          : _rows(x['money'])
+              .map((m) => MoneyOverview(
+                  m['currency'] as String,
+                  m['asked_minor'] as int,
+                  m['settled_minor'] as int,
+                  m['received_minor'] as int,
+                  m['received_before_minor'] as int))
+              .toList());
 }
 
 CourseList _courseList(Object? raw) {

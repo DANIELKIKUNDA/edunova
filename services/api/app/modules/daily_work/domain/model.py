@@ -13,6 +13,7 @@ EXAM_DAYS_AHEAD = 30
 RESULT_DAYS_SHOWN = 14
 GAP_DAYS_SHOWN = 7
 COURSES_ON_FIRST_SCREEN = 5
+MONEY_DAYS_COMPARED = 30
 REPORT_DAYS_ALLOWED = 7
 # Marks are often published after the semester itself is over.
 MARKS_DAYS_AFTER_PERIOD = 120
@@ -122,3 +123,26 @@ def marks_awaited(ended, now):
     """The exam that ended longest ago comes first."""
     days = {offering: max((now - at.replace(tzinfo=at.tzinfo or now.tzinfo)).days, 0) for offering, at in ended.items()}
     return sorted(days.items(), key=lambda item: (-item[1], item[0]))
+
+
+def students_overview(rows, last_year):
+    """`rows` are (cohort, active students, registered); `last_year` is None without a year to compare."""
+    return {'active': sum(active for _, active, _ in rows), 'registered': sum(done for _, _, done in rows),
+            'last_year': last_year}
+
+
+def admissions_overview(applications, campaigns, admitted):
+    mine = {a.id for a in applications if a.campaign_id in campaigns}
+    return {'received': len(mine), 'admitted': len(mine & admitted)}
+
+
+def money_overview(fees, received, received_before):
+    """One line per currency: francs and dollars are never added."""
+    asked = {currency: (total, settled) for currency, total, settled in fees}
+    return [{'currency': c, 'asked_minor': asked.get(c, (0, 0))[0], 'settled_minor': asked.get(c, (0, 0))[1],
+             'received_minor': received.get(c, 0), 'received_before_minor': received_before.get(c, 0)}
+            for c in sorted({*asked, *received, *received_before})]
+
+
+def published_courses(offerings):
+    return [o.id for o in offerings if o.state == 'published']
