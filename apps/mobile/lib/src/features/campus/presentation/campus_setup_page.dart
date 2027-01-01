@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
@@ -501,22 +502,10 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
   bool _canManage(CampusRow member) =>
       campusMayManageMember(_membership, member);
 
-  Future<void> _inviteMember() => _form(
-        'Inviter un membre',
-        [
-          _field('account_id', 'Identifiant du compte EduNova'),
-          _field('role', 'Rôle', options: _assignable),
-          _field(
-            'unit_id',
-            'Périmètre académique',
-            options: _units,
-            optional: !_facultyOnly,
-          ),
-        ],
-        (data) async {
-          await _gateway.inviteMember(_iid!, data);
-        },
-      );
+  Future<void> _inviteMember() async {
+    await context.push<void>('/campus/invitations/${Uri.encodeComponent(_iid!)}');
+    if (mounted) await _refresh();
+  }
 
   Future<void> _changeRole(CampusRow member) => _form(
         'Modifier le rôle',

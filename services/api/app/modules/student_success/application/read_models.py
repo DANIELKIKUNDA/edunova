@@ -11,3 +11,5 @@ class OpenCaseView:
     severity: Any
     description: Any
     created_at: Any
+    assigned_to: Any
+    created_by: Any

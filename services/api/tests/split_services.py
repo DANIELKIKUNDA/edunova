@@ -1,4 +1,5 @@
 """Test helpers: one object over the command and query sides, for in-memory fakes."""
+from types import SimpleNamespace
 from contextlib import nullcontext
 
 from app.modules.gradebook.application.commands import GradebookCommands
@@ -132,8 +133,17 @@ def official_documents_service(*args, **kwargs):
     return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, holds=NoHold(), **kwargs), queries)
 
 
-def student_success_service(*args, **kwargs):
-    queries = StudentSuccessQueries(*args, **kwargs)
+class ClassesOf:
+    """{teacher: classes}"""
+    def __init__(self, classes=()):
+        self.classes = dict(classes)
+
+    def taught_by(self, _institution, account):
+        return tuple(SimpleNamespace(cohort_id=c) for c in self.classes.get(account, ()))
+
+
+def student_success_service(*args, classes=(), **kwargs):
+    queries = StudentSuccessQueries(*args, courses=ClassesOf(classes), **kwargs)
     return _Both(StudentSuccessCommands(queries, NoTransaction(), *args, **kwargs), queries)
 
 

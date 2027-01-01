@@ -148,7 +148,6 @@ void main() {
       await gateway.renamePeriod('i', 'p', rename);
       await gateway.renameCohort('i', 'c', rename);
       await gateway.members('i');
-      await gateway.inviteMember('i', {'account_id': 'a', 'role': 'teacher'});
       await gateway.changeMemberRole('i', 'a', {
         'role': 'auditor',
         'expected_version': 4,
@@ -174,7 +173,6 @@ void main() {
         'PATCH /v1/campus/institutions/i/periods/p',
         'PATCH /v1/campus/institutions/i/cohorts/c',
         'GET /v1/campus/institutions/i/members',
-        'POST /v1/campus/institutions/i/members/invitations',
         'PATCH /v1/campus/institutions/i/members/a/role',
         'PATCH /v1/campus/institutions/i/members/a/state',
         'POST /v1/academic/institutions/i/curricula/c/prerequisites',
@@ -188,10 +186,10 @@ void main() {
         requests.take(4).every((r) => r.data['expected_version'] == 123),
         isTrue,
       );
-      expect(requests[10].queryParameters['expected_version'], 99);
-      expect(requests[11].data['expected_version'], 12);
-      expect(requests[12].queryParameters['expected_version'], 13);
-      expect(requests[13].queryParameters['expected_version'], 14);
+      expect(requests[9].queryParameters['expected_version'], 99);
+      expect(requests[10].data['expected_version'], 12);
+      expect(requests[11].queryParameters['expected_version'], 13);
+      expect(requests[12].queryParameters['expected_version'], 14);
       expect(
         requests.every((r) => r.headers['Cache-Control'] == 'no-store'),
         isTrue,

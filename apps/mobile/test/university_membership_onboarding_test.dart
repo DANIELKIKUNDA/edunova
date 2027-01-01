@@ -36,7 +36,6 @@ class _Gateway extends CampusIntelligenceGateway {
   String state;
   int acceptCalls = 0;
   final acceptResult = Completer<Map<String, dynamic>>();
-  Map<String, dynamic>? invitation;
 
   @override
   Future<List<Map<String, dynamic>>> institutions() async => [
@@ -63,22 +62,6 @@ class _Gateway extends CampusIntelligenceGateway {
     state = 'active';
     return result;
   }
-
-  @override
-  Future<Map<String, dynamic>> inviteMember(
-    String iid, {
-    required String accountId,
-    required String role,
-    String? unitId,
-  }) async {
-    invitation = {
-      'institution': iid,
-      'account': accountId,
-      'role': role,
-      'unit': unitId,
-    };
-    return {'state': 'invited'};
-  }
 }
 
 Widget _app(_Gateway gateway) => ProviderScope(
@@ -96,6 +79,12 @@ Widget _app(_Gateway gateway) => ProviderScope(
       initialLocation: '/campus',
       routes: [
         GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
+        GoRoute(
+          path: '/campus/invitations/:id',
+          builder: (_, state) => Scaffold(
+            body: Text('INVITATIONS ${state.pathParameters['id']}'),
+          ),
+        ),
         GoRoute(
           path: '/campus/workspace/:institutionId',
           builder: (_, state) => CampusWorkspacePage(
@@ -171,7 +160,7 @@ void main() {
     expect(find.text('Ouvrir mon espace'), findsNothing);
   });
 
-  testWidgets('faculty administrator can invite only within faculty', (
+  testWidgets('faculty administrator reaches the invitations of the institution', (
     tester,
   ) async {
     final gateway = _Gateway(role: 'faculty_admin', state: 'active');
@@ -186,14 +175,6 @@ void main() {
     await tester.ensureVisible(find.text('Inviter un membre'));
     await tester.tap(find.text('Inviter un membre'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'student-1');
-    await tester.tap(find.widgetWithText(FilledButton, 'Inviter'));
-    await tester.pumpAndSettle();
-    expect(gateway.invitation, {
-      'institution': 'campus-1',
-      'account': 'student-1',
-      'role': 'student',
-      'unit': 'faculty-1',
-    });
+    expect(find.text('INVITATIONS campus-1'), findsOneWidget);
   });
 }
