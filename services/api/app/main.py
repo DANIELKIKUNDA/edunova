@@ -68,6 +68,7 @@ from app.modules.pedagogical_intelligence.api.router import router as pedagogica
 from app.modules.service_desk.api.router import router as service_desk_router
 from app.modules.official_documents.api.router import router as official_documents_router
 from app.modules.jury.api.router import router as jury_router
+from app.modules.graduation.api.router import router as graduation_router
 from app.modules.resits.api.router import router as resits_router
 from app.modules.academic_delivery.api.router import router as academic_delivery_router
 
@@ -187,6 +188,7 @@ app.include_router(academic_delivery_router, prefix="/v1/academic-delivery", tag
 
 app.include_router(jury_router, prefix="/v1/jury", tags=["jury-deliberations"])
 app.include_router(resits_router, prefix="/v1/resits", tags=["resits"])
+app.include_router(graduation_router, prefix="/v1/graduation", tags=["graduation"])
 
 app.include_router(placements_router, prefix="/v1/placements", tags=["placements-internships"])
 

@@ -5,7 +5,7 @@ class StudentState(StrEnum): ACTIVE='active'; SUSPENDED='suspended'; WITHDRAWN='
 class RegistrationState(StrEnum): ENROLLED='enrolled'; SUSPENDED='suspended'; WITHDRAWN='withdrawn'; COMPLETED='completed'; CANCELLED='cancelled'
 class StudentAdministrativeAction(StrEnum): IDENTITY_CORRECTION='identity_correction'; LEAVE_STARTED='leave_started'; LEAVE_ENDED='leave_ended'; REGISTRATION_STATE_CHANGED='registration_state_changed'
 STUDENT_TRANSITIONS={
- StudentState.ACTIVE:{StudentState.SUSPENDED,StudentState.WITHDRAWN,StudentState.GRADUATED},
+ StudentState.ACTIVE:{StudentState.SUSPENDED,StudentState.WITHDRAWN},
  StudentState.SUSPENDED:{StudentState.ACTIVE,StudentState.WITHDRAWN},
  StudentState.WITHDRAWN:{StudentState.ARCHIVED},
  StudentState.GRADUATED:{StudentState.ARCHIVED},
@@ -32,6 +32,14 @@ class StudentRecord:
   target=StudentState(state)
   if target not in STUDENT_TRANSITIONS[self.state]:raise ValueError('student_invalid_state_transition')
   return replace(self,state=target,row_version=self.row_version+1,updated_at=now)
+ def graduated(self,now):
+  """Only a degree written in the register leads here, never a state chosen by hand."""
+  if not self.is_active:raise ValueError('student_active_record_required')
+  return self._in(StudentState.GRADUATED,now)
+ def reopened(self,now):
+  """Its degree no longer stands."""
+  return self._in(StudentState.ACTIVE,now) if self.state==StudentState.GRADUATED else self
+ def _in(self,state,now):return replace(self,state=state,row_version=self.row_version+1,updated_at=now)
  def identity_changes(self,requested):
   """Keeps the correctable fields whose value really differs."""
   changes={k:v for k,v in requested.items() if k in IDENTITY_FIELDS and v is not None and v!=getattr(self,k)}

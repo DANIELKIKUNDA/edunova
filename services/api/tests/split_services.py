@@ -126,11 +126,13 @@ def library_service(*args, **kwargs):
     return _Both(LibraryCommands(queries, NoTransaction(), *args, **kwargs), queries)
 
 
-def official_documents_service(*args, **kwargs):
+def official_documents_service(*args, degrees=None, **kwargs):
+    from app.modules.official_documents.infrastructure.diploma_pdf import render_diploma
     kwargs.setdefault("campus", args[2] if len(args) > 2 else None)
     campus = kwargs.pop("campus")
     queries = OfficialDocumentQueries(*args, rights=RoleRights(campus), **kwargs)
-    return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, holds=NoHold(), **kwargs), queries)
+    return _Both(OfficialDocumentCommands(queries, NoTransaction(), *args, holds=NoHold(), degrees=degrees,
+                                          render_diploma=render_diploma, **kwargs), queries)
 
 
 class ClassesOf:

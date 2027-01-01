@@ -5,7 +5,7 @@ class DocumentState(StrEnum): ISSUED='issued'; REVOKED='revoked'
 TEMPLATE_KINDS=frozenset({'attestation','transcript','diploma','certificate'})
 @dataclass(frozen=True)
 class OfficialDocument:
- id:str; institution_id:str; student_id:str; service_request_id:str; serial_number:str; kind:str; title:str; sha256_hex:str; pdf_bytes:bytes; verification_token_hash:str; state:DocumentState; issued_by:str; issued_at:datetime; revoked_by:str|None=None; revoked_at:datetime|None=None; revocation_reason:str|None=None; source_evidence_hash:str|None=None; source_jury_outcome_id:str|None=None; replaces_document_id:str|None=None; issuer_name:str|None=None; issuer_legal_name:str|None=None; issuer_country_code:str|None=None; template_version:str='official-v1'
+ id:str; institution_id:str; student_id:str; service_request_id:str|None; serial_number:str; kind:str; title:str; sha256_hex:str; pdf_bytes:bytes; verification_token_hash:str; state:DocumentState; issued_by:str; issued_at:datetime; revoked_by:str|None=None; revoked_at:datetime|None=None; revocation_reason:str|None=None; source_evidence_hash:str|None=None; source_jury_outcome_id:str|None=None; replaces_document_id:str|None=None; issuer_name:str|None=None; issuer_legal_name:str|None=None; issuer_country_code:str|None=None; template_version:str='official-v1'; award_id:str|None=None
 
  @property
  def is_issued(self):

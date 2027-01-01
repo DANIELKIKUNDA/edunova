@@ -45,7 +45,11 @@ class LmdRules:
         return course.state != 'withdrawn' and (not self.semesters or course.semester in self.semesters)
 
     def honour(self, average):
-        return next((label for floor, label in HONOUR_SCALES[self.honours] if average >= floor), None)
+        return honour_on(self.honours, average)
+
+
+def honour_on(scale, average):
+    return next((label for floor, label in HONOUR_SCALES.get(scale, ()) if average >= floor), None)
 
 
 @dataclass(frozen=True)

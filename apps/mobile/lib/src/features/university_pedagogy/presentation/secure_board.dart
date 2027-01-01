@@ -77,6 +77,8 @@ String boardError(Object error) => error is TeachingFailure
           'Un blocage empêche ce document. Voyez le dossier de l’étudiant.',
         'document_template' =>
           'Aucun modèle publié pour ce document. Demandez à l’administrateur.',
+        'degree_required' =>
+          'Cet étudiant n’a pas encore de grade au registre. Voyez « Fin de cycle et diplômes ».',
         _ => 'Opération refusée. Vérifiez les prérequis et les valeurs.',
       }
     : 'Impossible de vérifier les données. Actualisez en ligne.';

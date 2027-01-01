@@ -31,23 +31,30 @@ def ensure_not_already_issued(existing_document):
         raise ValueError('official_document_already_issued')
 
 
-def latest_published_pass(passes):
-    """Diploma issuance rests on the most recent published jury evidence with all required credits."""
-    found = [(session, outcome) for session, outcome in passes
-             if session.state == 'published' and outcome.decision == 'pass'
-             and outcome.credits_earned >= outcome.credits_required]
-    if not found:
-        raise ValueError('official_document_published_pass_jury_required')
-    found.sort(key=lambda x: (x[0].updated_at, x[0].id), reverse=True)
-    return found[0]
+def ensure_degree_stands(degree):
+    """A diploma states a degree written in the register: one year passed is not enough."""
+    if not degree:
+        raise ValueError('official_document_degree_required')
+    return degree
 
 
-def ensure_completed_registration(registrations, institution_id, session):
-    """The registration must be completed in the exact academic scope of the jury session."""
-    if not any(r.institution_id == institution_id and r.academic_year_id == session.academic_year_id
-               and r.curriculum_id == session.curriculum_id and r.cohort_id == session.cohort_id
-               and r.state == 'completed' for r in registrations):
-        raise ValueError('official_document_completed_registration_required')
+DIPLOMA_MODEL = 'diplome-1'
+
+
+def diploma_model(template):
+    """The institution's own model once it publishes one; until then, the one everybody starts with."""
+    return template.version if template else DIPLOMA_MODEL
+
+
+def without_diploma(degrees, prepared):
+    """Preparing twice never prints a second original."""
+    return [d for d in degrees if d.id not in prepared]
+
+
+def ensure_diplomas_found(documents):
+    if not documents:
+        raise ValueError('official_document_not_found')
+    return documents
 
 
 def transcript_courses(registrations, course_registrations):

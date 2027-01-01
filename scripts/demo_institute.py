@@ -83,7 +83,7 @@ class Institute:
             self.logins[label] = email
         return person
 
-    def promotion(self, programme, name, courses):
+    def promotion(self, programme, name, courses, level='BAC1'):
         """A published curriculum, a promotion that follows it, and a campaign to enter it."""
         unit = self.programmes[programme]
         catalog, by_code = r.academic_catalog_commands, {}
@@ -95,7 +95,7 @@ class Institute:
         version = r.academic_catalog_repo.curriculum(self.id, plan.id).row_version
         catalog.publish(self.owner, self.id, plan.id, version)
         cohort = r.campus_commands.create_cohort(self.owner, self.id, program_unit_id=unit.id,
-                                                 academic_period_id=self.year.id, name=name, level='BAC1')
+                                                 academic_period_id=self.year.id, name=name, level=level)
         catalog.bind_cohort(self.owner, self.id, plan.id, cohort.id)
         campaigns = r.admission_campaign_commands
         campaign = campaigns.create(
@@ -246,15 +246,10 @@ def jury(school, promotion, dean, secretary):
     j.evaluate_all(school.owner, school.id, session.id, 'Résultats officiels vérifiés')
 
 
-def second_session(school, teacher):
-    """A small promotion already judged once: its resits are open, and one student waits for a second chance."""
-    promotion = school.promotion('BIO', 'Bac 1 Biologie', (
-        ('UE1', 'PHYSIO', 'Physiologie', 15), ('UE2', 'BIOCH', 'Biochimie', 15)))
-    for n, given in enumerate(GIVEN[:4]):
-        *_, email = school.enrol(promotion, given, FAMILY[n + 3], f'bio{n + 1}')
-    school.logins['Étudiant au rattrapage'] = email
+def judged(school, promotion, marks_by_course, teacher, rules, credits):
+    """Every mark published, then a jury that decides and publishes."""
     g, j, mine = r.gradebook_commands, r.jury_commands, (school.owner, school.id)
-    for code, scores in (('PHYSIO', (14, 12, 8, 6)), ('BIOCH', (13, 7.5, 12, 9))):
+    for code, scores in marks_by_course.items():
         offering = open_course(school, promotion, code, teacher)
         book = g.create(*mine, offering.id)
         exam = g.add_component(*mine, book.id, title='Examen', kind='exam', weight_percent=100, max_score=20)
@@ -264,14 +259,26 @@ def second_session(school, teacher):
             g.set_mark(*mine, book.id, exam.id, person, score=score)
         g.lock(*mine, book.id, version())
         g.publish(*mine, book.id, version())
-    session = j.create(*mine, promotion['cohort'].id, school.year.id, promotion['plan'].id, 'Première session', 30, 1,
-                       {'compensate_in_semester': False})
+    session = j.create(*mine, promotion['cohort'].id, school.year.id, promotion['plan'].id, 'Première session', credits, 1, rules)
     j.add_member(*mine, session.id, school.owner, 'president')
     j.evaluate_all(*mine, session.id, 'Résultats officiels vérifiés')
     j.adopt_all(*mine, session.id, 'Conforme aux cotes')
     j.lock(*mine, session.id, session.row_version)
     j.generate_minutes(*mine, session.id)
     j.publish(*mine, session.id, session.row_version + 1)
+    return session
+
+
+def second_session(school, teacher):
+    """A small promotion already judged once: its resits are open, and one student waits for a second chance."""
+    promotion = school.promotion('BIO', 'Bac 1 Biologie', (
+        ('UE1', 'PHYSIO', 'Physiologie', 15), ('UE2', 'BIOCH', 'Biochimie', 15)))
+    for n, given in enumerate(GIVEN[:4]):
+        *_, email = school.enrol(promotion, given, FAMILY[n + 3], f'bio{n + 1}')
+    school.logins['Étudiant au rattrapage'] = email
+    mine = school.owner, school.id
+    session = judged(school, promotion, {'PHYSIO': (14, 12, 8, 6), 'BIOCH': (13, 7.5, 12, 9)}, teacher,
+                     {'compensate_in_semester': False}, 30)
     r.resit_commands.open(*mine, session.id, 'Rattrapage de septembre')
     for version, name, level, courses in ((2, 'Bac 2 Biologie', 'BAC2', ('GENET', 'ECOL')),
                                           (3, 'Bac 1 Biologie', 'BAC1', ('PHYSIO', 'BIOCH'))):
@@ -285,6 +292,21 @@ def second_session(school, teacher):
         cohort = r.campus_commands.create_cohort(*mine, program_unit_id=promotion['unit'].id,
                                                  academic_period_id=school.next_year.id, name=name, level=level)
         catalog.bind_cohort(*mine, plan.id, cohort.id)
+
+
+def finalists(school):
+    """The last year of a programme whose first two years were made on paper, before EduNova."""
+    unit = r.campus_commands.add_unit(school.owner, school.id, kind=UnitKind.PROGRAM, name='Nutrition', code='NUT',
+                                      parent_id=school.health.id)
+    school.programmes['NUT'] = unit
+    promotion = school.promotion('NUT', 'Bac 3 Nutrition', (
+        ('UE5', 'DIET', 'Diététique clinique', 30), ('UE6', 'SPUB', 'Santé publique', 30)), level='BAC3')
+    for n, given in enumerate(GIVEN[10:15]):
+        *_, email = school.enrol(promotion, given, FAMILY[n], f'nut{n + 1}')
+        if not n:
+            school.logins['Finaliste'] = email
+    judged(school, promotion, {'DIET': (16, 13, 12, 14.5, 9), 'SPUB': (15, 14, 11, 16, 7)}, None,
+           {'semesters': (1,), 'compensate_in_semester': False, 'honours': 'distinction'}, 60)
 
 
 def offices(school, medicine, computing):
@@ -338,6 +360,7 @@ def main(target):
     jury(school, medicine, staff['dean'], staff['secretary'])
     offices(school, medicine, computing)
     second_session(school, staff['rose'])
+    finalists(school)
     with open(target, 'w', encoding='utf-8') as file:
         json.dump({'institution': school.id, 'mot_de_passe': secret, 'comptes': school.logins}, file,
                   ensure_ascii=False, indent=2)

@@ -110,10 +110,6 @@ class SqlJuryRepository:
         with self.sf() as s:
             r=s.scalar(select(JuryMinutesRow).where(JuryMinutesRow.session_id==session_id)); return JuryMinutes(r.id,r.session_id,r.content_hash,r.outcome_count,r.generated_by,r.generated_at) if r else None
 
-    def published_passes(self, institution_id, student_id):
-        with self.sf() as s:
-            rows=s.execute(select(JurySessionRow,JuryOutcomeRow).join(JuryOutcomeRow,JuryOutcomeRow.session_id==JurySessionRow.id).where(JurySessionRow.institution_id==institution_id,JurySessionRow.state==JuryState.PUBLISHED.value,JuryOutcomeRow.student_id==student_id,JuryOutcomeRow.decision==JuryDecision.PASS.value)).all()
-            return tuple((self._session(a),self._outcome(b)) for a,b in rows)
 
 
 def _lock_session(self, session_id):

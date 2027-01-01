@@ -1,13 +1,13 @@
 """Read side of official documents: never writes."""
 import hashlib
-from app.modules.official_documents.domain.policies import could_be_verification_token, ensure_document_governance, ensure_document_staff
-from app.modules.official_documents.application.ports import CampusAccess
+from app.modules.official_documents.domain.policies import could_be_verification_token, ensure_diplomas_found, ensure_document_governance, ensure_document_staff
+from app.modules.official_documents.application.ports import BindPages, CampusAccess
 from app.modules.access_control.application.contracts import Permission
 from app.modules.access_control.application.ports import AccessRights
 
 
 class OfficialDocumentQueries:
- def __init__(self,repo,service_desk,campus:CampusAccess,students,now,rights:AccessRights,jury=None,audit=None,academic_delivery_repo=None):self.rights=rights;self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.jury=jury;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
+ def __init__(self,repo,service_desk,campus:CampusAccess,students,now,rights:AccessRights,bind:BindPages=None,audit=None,academic_delivery_repo=None):self.rights=rights;self.bind=bind;self.repo=repo;self.desk=service_desk;self.campus=campus;self.students=students;self.now=now;self.audit=audit;self.academic_delivery_repo=academic_delivery_repo
  def _staff(self,a,i,permission=Permission.DOCUMENTS_VIEW):ensure_document_staff(self.rights.rights_of(i,a).allows(permission))
  def _governance(self,a,i,permission):ensure_document_governance(self.rights.rights_of(i,a).allows(permission))
  def get(self,a,i,d):
@@ -16,6 +16,10 @@ class OfficialDocumentQueries:
   st=self.students.get(doc.student_id)
   if not st or (a!=st.account_id and not self._authorized_staff(a,i)):raise PermissionError('official_document_access_denied')
   return doc
+ def diplomas_to_print(self,a,i,award_ids):
+  """One file for the printer, in the order asked."""
+  self._staff(a,i);found=self.repo.standing_diplomas(i,award_ids)
+  return self.bind(tuple(self.repo.get(i,found[x]).pdf_bytes for x in ensure_diplomas_found([x for x in award_ids if x in found])))
  def _authorized_staff(self,a,i):
   try:self._staff(a,i);return True
   except PermissionError:return False

@@ -912,6 +912,7 @@ _Entry _entry(CampusWorkspaceAction action) => switch (action) {
       CampusWorkspaceAction.finance => const _Entry(CampusWorkspaceGroup.finance, Icons.account_balance_wallet_outlined, 'Finances universitaires', 'Frais, paiements, reçus et recouvrement selon votre rôle.', 'finance'),
       CampusWorkspaceAction.jury => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.gavel_outlined, 'Jury et délibérations', 'Sessions, décisions officielles selon votre rôle.', 'jury'),
       CampusWorkspaceAction.resits => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.replay_rounded, 'Rattrapages', 'Cours à repasser, dates, cotes et dettes selon votre rôle.', 'resits'),
+      CampusWorkspaceAction.graduation => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.workspace_premium_outlined, 'Fin de cycle et diplômes', 'Contrôle du cycle, grades, registre et diplômes.', 'graduation'),
       CampusWorkspaceAction.teachingManagement => const _Entry(CampusWorkspaceGroup.pedagogy, Icons.school_outlined, 'Pédagogie universitaire', 'Cours, horaires et plans selon votre rôle.', 'pedagogy'),
       CampusWorkspaceAction.pedagogicalDashboard => const _Entry(
           CampusWorkspaceGroup.pedagogy,
