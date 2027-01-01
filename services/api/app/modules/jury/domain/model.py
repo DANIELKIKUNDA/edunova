@@ -17,6 +17,14 @@ class JuryDecision(StrEnum):
     DEFERRED = 'deferred'
 
 
+class YearVerdict(StrEnum):
+    """What official decisions say of a whole year, whatever the number of juries."""
+    PASS = 'pass'
+    CARRY = 'carry'
+    REPEAT = 'repeat'
+    WAITING = 'waiting'  # some semester has no official decision yet
+
+
 def is_settled(decision):
     """Passed, or allowed to move on: a later session does not judge the file again."""
     return decision in {JuryDecision.PASS, JuryDecision.CARRY}

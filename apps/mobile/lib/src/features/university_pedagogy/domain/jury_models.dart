@@ -8,7 +8,11 @@ class JurySessionView {
     this.version, {
     this.lmd = false,
     this.postponedBecause,
+    this.place = '',
   });
+
+  /// Promotion and year: sessions often share a name.
+  final String place;
   final String id, name, state;
   final double minCredits;
   final int quorum, version;

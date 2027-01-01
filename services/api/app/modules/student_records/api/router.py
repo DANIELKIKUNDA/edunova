@@ -23,10 +23,10 @@ def get(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):return dossier(w
 @router.post('/institutions/{iid}/students/{sid}/state')
 def state(iid:str,sid:str,req:StateIn,auth:AuthContext=Depends(current_auth)):return so(w(lambda:runtime.student_record_commands.change_state(auth.account_id,iid,sid,req.expected_version,req.state,req.note)))
 
-class RegisterYearIn(BaseModel):cohort_id:str
+class RegisterYearIn(BaseModel):cohort_id:str;reason:str|None=None
 @router.post('/institutions/{iid}/students/{sid}/registrations')
 def register_year(iid:str,sid:str,req:RegisterYearIn,auth:AuthContext=Depends(current_auth)):
- x=w(lambda:runtime.student_record_commands.register_academic_year(auth.account_id,iid,sid,req.cohort_id));return {**x.__dict__,'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()}
+ x=w(lambda:runtime.student_record_commands.register_academic_year(auth.account_id,iid,sid,req.cohort_id,req.reason));return {**x.__dict__,'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()}
 
 class IdentityCorrectionIn(BaseModel):
  expected_version:int;reason:str;given_names:str|None=None;family_name:str|None=None;birth_date:str|None=None;nationality_code:str|None=None;email:str|None=None;phone_number:str|None=None

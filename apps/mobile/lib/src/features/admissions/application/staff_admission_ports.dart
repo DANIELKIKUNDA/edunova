@@ -54,8 +54,10 @@ abstract interface class StaffAdmissionCommands {
       CandidateFields fields, String reason);
   Future<void> studentState(
       String institution, StudentDossier dossier, String state, String reason);
+  /// Departing from the decision of the jury takes a written reason.
   Future<void> registerYear(
-      String institution, String studentId, String cohortId);
+      String institution, String studentId, String cohortId,
+      {String? reason});
   Future<void> registrationState(String institution, String studentId,
       RegistrationSummary registration, String state, String reason);
 }

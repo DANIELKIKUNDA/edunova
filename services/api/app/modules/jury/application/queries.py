@@ -38,6 +38,15 @@ class JuryQueries:
         member=self.campus.active_member(institution,actor)
         return [x for x in self.repo.list_sessions(institution) if holds(self.campus,institution,member,P.JURY_VIEW,x.cohort_id)]
 
+    def listing(self, actor, institution):
+        """Sessions often share a name: the promotion and the year tell them apart."""
+        found = []
+        for session in self.sessions(actor, institution):
+            cohort = self.campus.cohort_label(institution, session.cohort_id)
+            year = self.campus.period_label(institution, session.academic_year_id)
+            found.append({'session': session, 'cohort_name': cohort.name if cohort else '', 'year_name': year.name if year else ''})
+        return found
+
     def options(self,actor,institution):
         require_right(self.campus,institution,actor,P.JURY_CREATE)
         member=self.campus.active_member(institution,actor)

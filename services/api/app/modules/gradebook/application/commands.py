@@ -105,7 +105,7 @@ class GradebookCommands:
   if not g:raise ValueError('gradebook_not_found')
   self.access.staff(a,i,g.offering_id,P.MARKS_PUBLISH)
   g.ensure_publishable(expected_version)
-  off=self.teaching.offering(i,g.offering_id);students=list(self.campus.cohort_student_ids(off.cohort_id))
+  off=self.teaching.offering(i,g.offering_id);students=self.access.students(i,off)
   ensure_every_result_complete(self._result(g,s) for s in students)
   # Preflight all canonical course registrations before changing the publication state.
   # Otherwise a late eligibility failure can leave a published gradebook with partial student updates.
