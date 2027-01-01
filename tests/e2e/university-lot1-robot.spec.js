@@ -607,7 +607,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
           expect(directory.map(m => m.account_id)).toContain(accounts.owner.id);
           await see(page, 'Membres et accès');
           await see(page, 'Lecture seule', false);
-          await see(page, accounts.owner.id, false);
+          await see(page, 'Robot owner', false);
           await expect(action(page, 'Inviter un membre')).toHaveCount(0);
           await expect(action(page, 'Gérer le membre ' + accounts.owner.id)).toHaveCount(0);
           await shot(page, '12b-auditor-read-only-directory');
