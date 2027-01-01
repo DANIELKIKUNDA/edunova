@@ -38,7 +38,7 @@ class StudentRecordCommands:
   ensure_no_existing_record(self.repo.by_account(i,applicant.account_id))
   # Every refusal of Campus happens before the first write.
   self.campus.ensure_can_admit(a,i,applicant.account_id)
-  slug=self.access.public_institution(i).slug;year=self.access.period(i,applicant.academic_year_id);prefix=f'{slug[:8].upper()}-{year.starts_on.year}'
+  slug=self.access.public_institution(i).slug;year=self.access.period(i,applicant.academic_year_id);prefix=f'{slug[:8].strip("-").upper()}-{year.starts_on.year}'
   matricule=self.repo.next_matricule(i,applicant.academic_year_id,prefix);n=self.now();s=StudentRecord(uuid4().hex,i,applicant.account_id,matricule,review_id,applicant.application_id,applicant.program_unit_id,applicant.curriculum_id,cohort_id,applicant.given_names,applicant.family_name,applicant.birth_date,applicant.nationality_code,applicant.email,applicant.phone_number,StudentState.ACTIVE,1,n,n);self.repo.save(s)
   self.campus.admit_student(a,i,account_id=applicant.account_id,unit_id=applicant.program_unit_id,cohort_id=cohort_id)
   reg=AcademicRegistration(uuid4().hex,s.id,i,applicant.academic_year_id,cohort_id,applicant.curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,'matriculated');self._audit(a,'student.matriculated',s,{'matricule':matricule,'cohort_id':cohort_id});return s

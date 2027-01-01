@@ -1525,9 +1525,9 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
                         for (final member in _members.where(_matches))
                           ListTile(
                             leading: const Icon(Icons.person_outline),
-                            title: Text(campusRoleLabel('${member['role']}')),
+                            title: Text('${member['name'] ?? member['account_id']}'),
                             subtitle: Text(
-                              '${member['account_id']}\n${campusStateLabel(member['state'], 'active')} · ${_entityName(member['unit_id'], _units)}',
+                              '${campusRoleLabel('${member['role']}')} · ${member['account_id']}\n${campusStateLabel(member['state'], 'active')} · ${_entityName(member['unit_id'], _units)}',
                             ),
                             trailing: _canManage(member) &&
                                     member['state'] != 'revoked'

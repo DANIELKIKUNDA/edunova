@@ -64,11 +64,11 @@ class _AuthorizedBootstrap extends ConsumerWidget {
       data: (value) {
         // A real personal profile always takes precedence. Without one, the
         // user's account-owned Campus preference is only a route choice.
-        final preferred = value == null ? ref.watch(prefersCampusLaunchProvider) : null;
-        if (preferred?.isLoading == true) return const _Splash();
+        final landing = value == null ? ref.watch(campusLandingProvider) : null;
+        if (landing?.isLoading == true) return const _Splash();
         final destination = value != null
             ? '/home'
-            : preferred?.valueOrNull == true ? '/campus' : '/onboarding';
+            : landing?.valueOrNull ?? '/onboarding';
         WidgetsBinding.instance.addPostFrameCallback((_) {
           Future.microtask(() async { try { await ref.read(runDownloadQueueProvider).drain(limit: 2); } catch (_) {} });
           Future.microtask(() async { try { final day=await ref.read(engagementRepositoryProvider).recomputeToday(DateTime.now()); try{await ref.read(engagementRemoteGatewayProvider).syncDay(day);}catch(_){} ref.invalidate(localStreakProvider); } catch (_) {} });

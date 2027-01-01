@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
 import '../../campus/domain/member_permissions.dart';
@@ -335,7 +336,7 @@ class _PhysicalLibraryPageState extends ConsumerState<PhysicalLibraryPage>
             if (_loans.isEmpty) const ListTile(title: Text('Aucun prêt.')),
             for (final loan in _loans) Card(child: ListTile(
               title: Text('Exemplaire : ${loan['copy_id'] ?? ''}'),
-              subtitle: Text('Échéance : ${loan['due_at'] ?? ''} · '
+              subtitle: Text('Échéance : ${readableMoment(loan['due_at'])} · '
                   '${loan['closure_reason'] == 'lost' ? 'Perdu' : loan['closure_reason'] == 'damaged' ? 'Détérioré' : loan['returned_at'] != null ? 'Restitué' : loan['overdue'] == true ? 'EN RETARD' : 'En cours'} '
                   '· Prolongations : ${loan['renewal_count'] ?? 0}/${_policy?['max_renewals'] ?? 2}'),
               trailing: loan['returned_at'] != null ||

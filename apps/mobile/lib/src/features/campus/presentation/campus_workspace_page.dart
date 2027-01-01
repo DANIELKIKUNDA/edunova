@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../commerce/presentation/campus_paid_checkout_dialog.dart';
 import '../application/load_campus_workspace.dart';
 import '../../daily_work/presentation/today_panel.dart';
+import '../../profile/presentation/account_menu.dart';
 import '../domain/campus_workspace.dart';
 import 'campus_license_status.dart';
 import 'campus_membership_actions.dart';
@@ -184,7 +185,9 @@ class _CampusWorkspacePageState extends ConsumerState<CampusWorkspacePage>
     final current = _workspace;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Espace universitaire'),
+        title: current == null
+            ? const Text('Espace universitaire')
+            : _InstitutionTitle(workspace: current),
         leading: IconButton(
           tooltip: 'Retour à mes universités',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -228,142 +231,168 @@ class _CampusWorkspacePageState extends ConsumerState<CampusWorkspacePage>
     final groups = actions.map((entry) => _entry(entry).group).toSet();
     final visibleGroups = CampusWorkspaceGroup.values.where(groups.contains);
     final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _InstitutionHeader(workspace: current),
-        const Divider(height: 1),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // On narrow or large-text displays, don't squeeze the portal
-              // between a large sidebar and a tiny content pane.
-              final scale = MediaQuery.textScalerOf(context).scale(1);
-              final desktop = constraints.maxWidth >= 1000 && scale <= 1.4;
-              final content = _WorkspaceContent(
-                actions: actions,
-                group: _group,
-                notice: _notice,
-                onOpen: _open,
-                onPersonal: _openPersonalDownloads,
-                workspace: current,
-                key: ValueKey(_group),
-              );
-              if (desktop) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: 248,
-                      child: Material(
-                        color: colors.surfaceContainerLow,
-                        child: _WorkspaceNavigation(
-                          groups: visibleGroups,
-                          selected: _group,
-                          onSelect: (value) => setState(() => _group = value),
-                        ),
-                      ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: content),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Material(
-                    color: colors.surfaceContainerLow,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          _navChip(null),
-                          for (final group in visibleGroups) ...[
-                            const SizedBox(width: 8),
-                            _navChip(group),
-                          ],
-                        ],
-                      ),
-                    ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // On narrow or large-text displays, don't squeeze the portal
+        // between a large sidebar and a tiny content pane.
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final desktop = constraints.maxWidth >= 1000 && scale <= 1.4;
+        final content = _WorkspaceContent(
+          actions: actions,
+          group: _group,
+          notice: _notice,
+          onOpen: _open,
+          workspace: current,
+          key: ValueKey(_group),
+        );
+        void select(CampusWorkspaceGroup? value) =>
+            setState(() => _group = value);
+        void me() => context.push('/profile');
+        if (desktop) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 248,
+                child: Material(
+                  color: colors.surfaceContainerLow,
+                  child: _WorkspaceNavigation(
+                    groups: visibleGroups,
+                    selected: _group,
+                    onSelect: select,
+                    onMe: me,
                   ),
-                  Expanded(child: content),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: content),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: content),
+            _PhoneNavigation(
+              groups: visibleGroups.toList(),
+              selected: _group,
+              onSelect: select,
+              onMe: me,
+            ),
+          ],
+        );
+      },
     );
   }
-
-  Widget _navChip(CampusWorkspaceGroup? group) => ChoiceChip(
-        avatar: Icon(_groupIcon(group), size: 19),
-        label: Text(_groupLabel(group)),
-        selected: group == _group,
-        visualDensity: VisualDensity.standard,
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        onSelected: (_) => setState(() => _group = group),
-      );
 }
 
-class _InstitutionHeader extends StatelessWidget {
-  const _InstitutionHeader({required this.workspace});
+/// The institution and the role, in the title bar: the page itself is for the work.
+class _InstitutionTitle extends StatelessWidget {
+  const _InstitutionTitle({required this.workspace});
   final CampusWorkspace workspace;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final time = TimeOfDay.fromDateTime(workspace.verifiedAt).format(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          _IconBadge(
-            icon: Icons.account_balance_rounded,
-            background: colors.primaryContainer,
-            foreground: colors.onPrimaryContainer,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  workspace.institutionName,
-                  style: Theme.of(context).textTheme.titleLarge,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 3),
-                Text(workspace.titles.isEmpty
-                    ? campusRoleLabel(workspace.role.wireValue)
-                    : workspace.titles.join(' · ')),
-                if (workspace.role == CampusWorkspaceRole.facultyAdmin)
-                  const Text('Périmètre de votre faculté'),
-                const SizedBox(height: 4),
-                Text(
-                  'Droits vérifiés à $time · Services en ligne',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          workspace.institutionName,
+          style: theme.textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w800),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Text(
+          workspace.titles.isEmpty
+              ? campusRoleLabel(workspace.role.wireValue)
+              : workspace.titles.join(' · '),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }
 
+/// On a phone: the day first, « Moi » last, at most five buttons.
+class _PhoneNavigation extends StatelessWidget {
+  const _PhoneNavigation({
+    required this.groups,
+    required this.selected,
+    required this.onSelect,
+    required this.onMe,
+  });
+  final List<CampusWorkspaceGroup> groups;
+  final CampusWorkspaceGroup? selected;
+  final ValueChanged<CampusWorkspaceGroup?> onSelect;
+  final VoidCallback onMe;
+
+  Future<void> _more(
+      BuildContext context, List<CampusWorkspaceGroup> rest) async {
+    final choice = await showModalBottomSheet<CampusWorkspaceGroup>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final group in rest)
+              ListTile(
+                leading: Icon(_groupIcon(group)),
+                title: Text(_groupLabel(group)),
+                selected: group == selected,
+                onTap: () => Navigator.pop(sheet, group),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null) onSelect(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = groups.length > 3 ? groups.take(2).toList() : groups;
+    final rest = groups.skip(shown.length).toList();
+    final at = selected == null ? 0 : shown.indexOf(selected!) + 1;
+    return NavigationBar(
+      selectedIndex: selected != null && at == 0 ? shown.length + 1 : at,
+      onDestinationSelected: (index) {
+        if (index == 0) return onSelect(null);
+        if (index <= shown.length) return onSelect(shown[index - 1]);
+        if (index == shown.length + 1 && rest.isNotEmpty) {
+          _more(context, rest);
+          return;
+        }
+        onMe();
+      },
+      destinations: [
+        for (final group in [null, ...shown])
+          NavigationDestination(
+            icon: Icon(_groupIcon(group)),
+            label: _shortLabel(group),
+          ),
+        if (rest.isNotEmpty)
+          const NavigationDestination(
+              icon: Icon(Icons.more_horiz_rounded), label: 'Plus'),
+        const NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded), label: 'Moi'),
+      ],
+    );
+  }
+}
+
+String _shortLabel(CampusWorkspaceGroup? group) => switch (group) {
+      CampusWorkspaceGroup.services => 'Services',
+      CampusWorkspaceGroup.license => 'Licence',
+      _ => _groupLabel(group),
+    };
 String _groupLabel(CampusWorkspaceGroup? group) => switch (group) {
-      null => 'Vue d’ensemble',
+      null => 'Aujourd’hui',
       CampusWorkspaceGroup.organization => 'Organisation',
       CampusWorkspaceGroup.pedagogy => 'Pédagogie',
       CampusWorkspaceGroup.finance => 'Finances',
@@ -371,7 +400,7 @@ String _groupLabel(CampusWorkspaceGroup? group) => switch (group) {
       CampusWorkspaceGroup.license => 'Licence Campus',
     };
 IconData _groupIcon(CampusWorkspaceGroup? group) => switch (group) {
-      null => Icons.dashboard_outlined,
+      null => Icons.today_outlined,
       CampusWorkspaceGroup.organization => Icons.account_tree_outlined,
       CampusWorkspaceGroup.pedagogy => Icons.school_outlined,
       CampusWorkspaceGroup.finance => Icons.account_balance_wallet_outlined,
@@ -384,10 +413,12 @@ class _WorkspaceNavigation extends StatelessWidget {
     required this.groups,
     required this.selected,
     required this.onSelect,
+    required this.onMe,
   });
   final Iterable<CampusWorkspaceGroup> groups;
   final CampusWorkspaceGroup? selected;
   final ValueChanged<CampusWorkspaceGroup?> onSelect;
+  final VoidCallback onMe;
 
   @override
   Widget build(BuildContext context) {
@@ -395,17 +426,7 @@ class _WorkspaceNavigation extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'ESPACE CAMPUS',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-        ),
+        const SizedBox(height: 16),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -430,9 +451,15 @@ class _WorkspaceNavigation extends StatelessWidget {
           ),
         ),
         Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AccountMenuButton(
+              extended: true, selected: false, onProfile: onMe),
+        ),
+        Padding(
           padding: const EdgeInsets.all(16),
           child: Text(
             'From Volcano Tech',
+            textAlign: TextAlign.center,
             style: Theme.of(context)
                 .textTheme
                 .labelMedium
@@ -451,14 +478,12 @@ class _WorkspaceContent extends StatelessWidget {
     required this.group,
     required this.notice,
     required this.onOpen,
-    required this.onPersonal,
     required this.workspace,
   });
   final List<CampusWorkspaceAction> actions;
   final CampusWorkspaceGroup? group;
   final String? notice;
   final ValueChanged<CampusWorkspaceAction> onOpen;
-  final VoidCallback onPersonal;
   final CampusWorkspace workspace;
   String get institutionId => workspace.institutionId;
 
@@ -531,11 +556,13 @@ class _WorkspaceContent extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              CampusLicenseStatus(
-                key: ValueKey('workspace-license-$institutionId'),
-                institutionId: institutionId,
-              ),
+              if (actions.contains(CampusWorkspaceAction.renewLicense)) ...[
+                const SizedBox(height: 16),
+                CampusLicenseStatus(
+                  key: ValueKey('workspace-license-$institutionId'),
+                  institutionId: institutionId,
+                ),
+              ],
             ],
             for (final section in CampusWorkspaceGroup.values)
               if ((group == null || group == section) &&
@@ -555,46 +582,6 @@ class _WorkspaceContent extends StatelessWidget {
                 ),
               ],
             const SizedBox(height: 24),
-            Card(
-              color: colors.surfaceContainerLow,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.cloud_off_outlined,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Hors connexion',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Les services institutionnels nécessitent une connexion '
-                      'et des droits actifs. Les documents personnels déjà '
-                      'téléchargés restent accessibles dans votre espace personnel.',
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: onPersonal,
-                      icon: const Icon(Icons.download_outlined),
-                      label: const Text('Mes téléchargements'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ],
         );
       },

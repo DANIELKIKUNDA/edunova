@@ -90,11 +90,16 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   @override
   Widget build(BuildContext context) {
     final day = _day;
+    final name = ref.watch(authSessionProvider).valueOrNull?.displayName;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
-          _workspace.role == CampusWorkspaceRole.student
-              ? 'Bonjour, voici votre journée'
-              : 'Bonjour, voici le travail du jour',
+          [
+            'Bonjour',
+            if (name != null && name.isNotEmpty) ' $name',
+            _workspace.role == CampusWorkspaceRole.student
+                ? ', voici votre journée'
+                : ', voici le travail du jour'
+          ].join(),
           style: Theme.of(context)
               .textTheme
               .headlineSmall
@@ -153,7 +158,11 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   List<Widget> _leadership(LeadershipWorkLines view) => [
         LayoutBuilder(builder: (context, box) {
           final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
-          final columns = box.maxWidth >= 620 && !large ? 3 : 1;
+          final columns = large || box.maxWidth < 620
+              ? 1
+              : box.maxWidth >= 900
+                  ? view.figures.length.clamp(1, 4)
+                  : 2;
           final width = (box.maxWidth - 12 * (columns - 1)) / columns;
           return Wrap(spacing: 12, runSpacing: 12, children: [
             for (final figure in view.figures)
@@ -208,7 +217,8 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
             ListTile(
                 title: Text(request.student?.name ?? 'Étudiant'),
                 subtitle: Text(
-                    '${requestKindLabel(request.kind)} · ${requestStepLabel(request.step)}'),
+                    '${requestKindLabel(request.kind)} · ${requestStepLabel(request.step)}'
+                    '${waitingLabel(request.createdAt, DateTime.now())}'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => _go('/campus/help-desk/$_id')),
         ]),
@@ -386,7 +396,10 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
             '',
             null),
     ];
-    if (tiles.isEmpty) return const SizedBox.shrink();
+    // Alone, the people to contact are already counted by their own list.
+    if (tiles.isEmpty || tiles.length == 1 && followUp != null) {
+      return const SizedBox.shrink();
+    }
     return LayoutBuilder(builder: (context, box) {
       final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
       final columns = box.maxWidth >= 900 && !large

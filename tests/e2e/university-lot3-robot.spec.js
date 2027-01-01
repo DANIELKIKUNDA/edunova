@@ -136,7 +136,9 @@ async function login(page, account) {
   await type(page, 'Mot de passe', account.password);
   const session = await requiredResponse(page, 'POST', '/v1/identity/login', 'Se connecter');
   account.auth = { Authorization: 'Bearer ' + session.access_token };
-  await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
+  // Someone who already belongs to one institution lands in its workspace.
+  await expect(page).toHaveURL(/#\/(onboarding|campus)/, { timeout: 60000 });
+  if (!page.url().includes('/onboarding')) await goto(page, '/onboarding');
   if (account.role === 'student') {
     await fill(page, [
       ['Faculté / domaine', 'Sciences'], ['Filière / programme', 'Informatique'],
@@ -157,6 +159,7 @@ async function login(page, account) {
     // revalidates membership with the server before exposing actions.
     await goto(page, '/bootstrap', true);
     await expect(page).toHaveURL(/#\/campus/, { timeout: 60000 });
+    await goto(page, '/campus', true);
     await see(page, 'Mon université');
     if (account.role === 'owner') await shot(page, '00b-campus-after-restart');
     note('login-ui', { role: account.role, personalProfile: false, campusRestart: true });
@@ -172,7 +175,7 @@ async function openCampus(page, institution, roleLabel, invited = false) {
   }
   // A selected access card opens a real role workspace (not a fake tile).
   await tap(page, 'Ouvrir mon espace');
-  await see(page, 'Espace universitaire');
+  await see(page, 'Aujourd’hui');
   await see(page, institution.name, false);
   await see(page, roleLabel, false);
 }
@@ -304,7 +307,7 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     note('verified-write',{stepName:'TP create-rubric-publish',assignment:tp.id});
     const tpRoute='/campus/tp/'+i+'/'+tp.id+'?offering='+o.id;
     // On a phone, the student's day shows the work to hand in, and one tap opens it.
-    await goto(s,'/campus/workspace/'+i,true);await see(s,'Bonjour, voici votre journée');await see(s,'TP matrices fictif');await shot(s,'05b-journee-etudiant');
+    await goto(s,'/campus/workspace/'+i,true);await see(s,', voici votre journée');await see(s,'TP matrices fictif');await shot(s,'05b-journee-etudiant');
     await goto(s,tpRoute,true);await see(s,'TP matrices fictif');
     const answer=s.getByRole('textbox',{name:/Écrivez votre réponse ici/}).or(s.getByLabel(/Écrivez votre réponse ici/)).first();
     await reveal(s,answer,'Réponse du TP');await answer.click();await s.keyboard.type('Résultat fictif : 2 + 3 = 5.');

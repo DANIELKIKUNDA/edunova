@@ -84,6 +84,7 @@ from app.modules.tutor.application.commands import TutorCommands
 from app.modules.tutor.application.queries import TutorQueries
 from app.modules.tutor.infrastructure.sqlalchemy_repo import SqlAlchemyTutorRepository
 from app.modules.campus.application.commands import CampusCommands
+from app.modules.campus.application.directory import MemberDirectoryQueries
 from app.modules.campus.application.queries import CampusQueries
 from app.modules.campus.infrastructure.sqlalchemy_repo import SqlAlchemyCampusRepository
 from app.modules.teaching.application.access import TeachingAccessQueries
@@ -266,6 +267,7 @@ class Runtime:
         # LOT 22 — institutional multi-tenant Campus Core.
         self.campus_repo = SqlAlchemyCampusRepository(self.sessions)
         self.campus_queries = CampusQueries(self.campus_repo, _now, audit=self.audit)
+        self.member_directory_queries = MemberDirectoryQueries(self.campus_queries, SqlAccountNames(self.sessions))
         self.campus_commands = CampusCommands(self.campus_queries, self.sessions, self.campus_repo, _now, audit=self.audit)
         from app.modules.campus.application.access import CampusAccessQueries
         self.campus_access = CampusAccessQueries(self.campus_repo)

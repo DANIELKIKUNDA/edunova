@@ -7,6 +7,8 @@ import '../../../core/di/providers.dart';
 import '../../campus/domain/campus_workspace.dart';
 import '../../campus/presentation/campus_workspace_providers.dart';
 import '../../identity/infrastructure/secure_session_store.dart';
+import '../../university_pedagogy/presentation/secure_board.dart'
+    show backToWorkspace;
 import '../application/finance_ports.dart';
 import '../domain/finance_models.dart';
 import '../infrastructure/api_finance.dart';
@@ -334,6 +336,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: backToWorkspace(context, widget.institutionId),
         title: const Text('Finances universitaires'),
         actions: [
           IconButton(
@@ -378,9 +381,6 @@ class _FinancePageState extends ConsumerState<FinancePage>
                               : 'Pilotage financier',
                           style: Theme.of(context).textTheme.headlineMedium,
                         ),
-                        const Text(
-                          'Paiements, reçus et changements officiels uniquement en ligne.',
-                        ),
                       ],
                     ),
                   ),
@@ -410,6 +410,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                           ChoiceChip(
                             label: Text(label),
                             avatar: Icon(icon, size: 18),
+                            showCheckmark: false,
                             selected: section == i,
                             onSelected: (_) => setState(() => section = i),
                           ),
@@ -619,7 +620,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ),
         title: Text('${financeState(s['state'])} · ${s['currency']}'),
         subtitle: Text(
-          '${s['opened_at']}\nFond : ${money(s, 'opening_float_minor')}',
+          '${financeDate(s['opened_at'], time: true)}\nFond : ${money(s, 'opening_float_minor')}',
         ),
         trailing: s['variance_minor'] == null
             ? null

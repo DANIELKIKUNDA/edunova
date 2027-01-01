@@ -1,3 +1,4 @@
+import 'package:edunova/src/core/di/providers.dart';
 import 'package:edunova/src/features/campus/application/load_campus_workspace.dart';
 import 'package:edunova/src/features/campus/domain/campus_workspace.dart';
 import 'package:edunova/src/features/campus/presentation/campus_workspace_providers.dart';
@@ -100,6 +101,7 @@ Future<void> _open(WidgetTester tester, _Work work, Widget page,
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(overrides: [
+    authSessionProvider.overrideWith((ref) async => null),
     campusWorkspaceQueryProvider
         .overrideWithValue(LoadCampusWorkspace(_Workspace(permissions))),
     dailyWorkReadProvider.overrideWithValue(work),
@@ -123,6 +125,13 @@ void main() {
     expect(dayLabel(DateTime(2026, 12, 31, 8), now), 'Aujourd’hui');
     expect(dayLabel(DateTime(2027, 1, 1, 0, 30), now), 'Demain');
     expect(dayLabel(DateTime(2026, 12, 28), now), 'Lundi 28/12');
+  });
+
+  test('what has waited says since when', () {
+    final now = DateTime.utc(2027, 1, 1, 9);
+    expect(waitingLabel('2026-12-30T08:00:00Z', now), ' · depuis 2 jours');
+    expect(waitingLabel('2026-12-31T08:00:00Z', now), ' · depuis 1 jour');
+    expect(waitingLabel('2027-01-01T08:00:00Z', now), '');
   });
 
   test('each thing to do leads to the page where it is done', () {
@@ -319,7 +328,7 @@ void main() {
         findsOneWidget);
     expect(find.text('surtout en BAC2 Médecine'), findsOneWidget);
     expect(find.text('76 sur 95'), findsOneWidget);
-    expect(find.text('Recours · Nouvelle'), findsOneWidget);
+    expect(find.textContaining('Recours · Nouvelle'), findsOneWidget);
     expect(find.text('Présences : Quatre absences'), findsOneWidget);
   });
 
