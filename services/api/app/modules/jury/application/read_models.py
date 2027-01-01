@@ -42,3 +42,10 @@ class OwedCourses:
     session: Any
     decision: Any
     courses: tuple[tuple[str, float, float], ...]  # title, credits, mark
+
+
+@dataclass(frozen=True)
+class YearStanding:
+    verdict: Any  # YearVerdict
+    sessions: tuple[str, ...]  # the juries that decided
+    earned: frozenset  # course registrations acquired for good

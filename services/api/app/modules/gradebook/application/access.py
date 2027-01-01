@@ -27,6 +27,11 @@ class GradebookAccess:
    self.delivery.assert_student_eligible(a,i,o);return
   if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('gradebook_student_enrollment_required')
 
+ def students(self,i,offering):
+  """The class, without those who already earned this course in a former year."""
+  found=self.campus.cohort_student_ids(offering.cohort_id)
+  return [s for s in found if not (self.delivery and self.delivery.is_dispensed(s,i,offering.id))]
+
  def expects(self,a,i,o):
   """Whether this course still expects a mark for the student."""
   try:self.student(a,i,o)

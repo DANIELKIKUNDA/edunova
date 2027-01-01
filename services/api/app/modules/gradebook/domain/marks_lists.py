@@ -38,6 +38,7 @@ class ListedStudent:
     id: str
     matricule: str | None
     name: str
+    expected: bool = True  # False when the course is already earned
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +108,7 @@ def sheet_rows(components, students, marks):
         if not mark:
             return None
         return mark.score if mark.attendance == AttendanceOutcome.PRESENT else _WRITTEN[mark.attendance]
-    return [(s.matricule, s.name, *(cell(s, c) for c in components)) for s in sorted(students, key=lambda s: plain(s.name))]
+    return [(s.matricule, s.name, *(cell(s, c) for c in components)) for s in sorted(students, key=lambda s: plain(s.name)) if s.expected]
 
 
 def _component_of(title, components, chosen):
@@ -243,7 +244,8 @@ def read_marks(rows, components, students, marks, chosen_id=None) -> MarksList:
     filled = {(x.student_id, x.component_id) for x in entries if x.state != EntryState.TO_CORRECT} | known.keys()
     used = tuple(columns.values())
     return MarksList(tuple(entries), tuple(c.title for c in used), unused, tuple(
-        s.name for s in sorted(students, key=lambda s: plain(s.name)) if any((s.id, c.id) not in filled for c in used)))
+        s.name for s in sorted(students, key=lambda s: plain(s.name)) 
+        if s.expected and any((s.id, c.id) not in filled for c in used)))
 
 
 def refuse_students(listed: MarksList, refused_ids) -> MarksList:

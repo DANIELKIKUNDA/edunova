@@ -66,3 +66,8 @@ def ensure_cohort_in_reach(allowed):
 
 def is_student(role):
     return role == 'student'
+
+
+def is_dispensed(registration_state):
+    """Already earned, or given up: this course expects no mark from the student."""
+    return registration_state in {'exempted', 'withdrawn'}

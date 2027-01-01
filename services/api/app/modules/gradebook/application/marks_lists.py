@@ -42,10 +42,11 @@ class MarksListReader:
 
     def students(self, institution_id, book):
         offering = self.access.teaching.offering(institution_id, book.offering_id)
-        found = []
+        expected, found = set(self.access.students(institution_id, offering)), []
         for account_id in self.access.campus.cohort_student_ids(offering.cohort_id):
             person = self.people(institution_id, account_id)
-            found.append(ListedStudent(account_id, person['matricule'], person['display_name'] or ''))
+            found.append(ListedStudent(account_id, person['matricule'], person['display_name'] or '',
+                                       account_id in expected))
         return tuple(found)
 
     def read(self, actor_id, institution_id, gradebook_id, name, content, component_id):

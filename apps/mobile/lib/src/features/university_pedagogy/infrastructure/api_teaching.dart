@@ -654,6 +654,10 @@ class ApiTeaching
         s['row_version'] as int,
         lmd: s['rules'] != null,
         postponedBecause: s['deferral_reason'] as String?,
+        place: [s['cohort_name'], s['year_name']]
+            .whereType<String>()
+            .where((x) => x.isNotEmpty)
+            .join(' • '),
       );
   JuryOutcomeView _juryOutcome(_Json o) => JuryOutcomeView(
         o['decision'] as String,

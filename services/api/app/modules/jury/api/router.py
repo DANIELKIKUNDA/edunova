@@ -59,7 +59,7 @@ def minutes(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
 
 @router.get('/institutions/{iid}/sessions')
 def sessions(iid:str,auth:AuthContext=Depends(current_auth)):
-    return [data(x) for x in call(lambda:runtime.jury_queries.sessions(auth.account_id,iid))]
+    return [{**data(x['session']),'cohort_name':x['cohort_name'],'year_name':x['year_name']} for x in call(lambda:runtime.jury_queries.listing(auth.account_id,iid))]
 @router.get('/institutions/{iid}/options')
 def options(iid:str,auth:AuthContext=Depends(current_auth)):
     return call(lambda:runtime.jury_queries.options(auth.account_id,iid))

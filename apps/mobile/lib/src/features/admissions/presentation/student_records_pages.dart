@@ -53,6 +53,17 @@ class _StudentRecordsState
                     },
                     icon: const Icon(Icons.upload_file_outlined),
                     label: const Text('Importer une liste'))),
+          if (can('records.reenrol'))
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await context.push(
+                          '/campus/student-records/$institution/next-year');
+                      if (mounted) await reload();
+                    },
+                    icon: const Icon(Icons.event_repeat_outlined),
+                    label: const Text('Passer à l’année suivante'))),
           if (rows.isEmpty)
             admissionEmpty(
                 'Aucun dossier',
@@ -111,8 +122,23 @@ class _StudentDossierState
     if (await confirmAdmission(context, 'Réinscrire l’étudiant',
             '${d.student.fullName}\n${chosen.label}\nLe serveur contrôle l’année précédente, la promotion et la maquette.') &&
         mounted) {
-      await perform(
-          (c) => c.registerYear(institution, d.student.id, chosen.id));
+      var departs = false;
+      await perform((c) async {
+        try {
+          await c.registerYear(institution, d.student.id, chosen.id);
+        } on AdmissionFailure catch (failure) {
+          if (failure.kind != 'student_progression_reason_required') rethrow;
+          departs = true;
+        }
+      });
+      if (!departs || !mounted) return;
+      final reason = await askAdmissionReason(
+          context, 'Ce choix ne suit pas la décision du jury : motif');
+      if (reason != null && mounted) {
+        await perform((c) => c.registerYear(
+            institution, d.student.id, chosen.id,
+            reason: reason));
+      }
     }
   }
 
@@ -323,6 +349,9 @@ String _studentEvent(String v) => switch (v) {
       'matriculated' => 'Première inscription',
       'listed' => 'Inscription depuis une liste',
       'academic_year_registered' => 'Réinscription',
+      'year_advance' => 'Passage à l’année suivante',
+      'year_advance_with_debts' => 'Passage avec dettes',
+      'year_repeat' => 'Année reprise',
       'identity_corrected' || 'identity_correction' => 'Correction d’identité',
       'state_changed' => 'Changement d’état',
       'registration_state_changed' => 'État de l’inscription',

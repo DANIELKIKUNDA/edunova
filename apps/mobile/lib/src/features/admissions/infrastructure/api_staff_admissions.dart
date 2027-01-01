@@ -386,9 +386,13 @@ class ApiStaffAdmissions
           body: {..._version(dossier.version), 'state': state, 'note': reason});
   @override
   Future<void> registerYear(
-          String institution, String studentId, String cohortId) =>
+          String institution, String studentId, String cohortId,
+          {String? reason}) =>
       _write('POST', '${_student(institution, studentId)}/registrations',
-          body: {'cohort_id': cohortId});
+          body: {
+            'cohort_id': cohortId,
+            if (reason != null) 'reason': reason
+          });
   @override
   Future<void> registrationState(String institution, String studentId,
           RegistrationSummary registration, String state, String reason) =>

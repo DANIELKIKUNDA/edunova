@@ -64,6 +64,7 @@ import '../features/campus_invitations/presentation/invitations_page.dart';
 import '../features/campus_invitations/presentation/join_page.dart';
 import '../features/student_lists/presentation/claim_page.dart';
 import '../features/student_lists/presentation/student_list_page.dart';
+import '../features/year_moves/presentation/year_moves_page.dart';
 import '../features/access_control/presentation/student_holds_page.dart';
 import '../features/student_overview/presentation/student_overview_page.dart';
 
@@ -118,6 +119,7 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/campus/admission-committees/:institutionId', builder: (_, s) => StaffCommitteePage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-records/:institutionId', builder: (_, s) => StudentRecordsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/claim', builder: (_, __) => const ClaimPage()),
+    GoRoute(path: '/campus/student-records/:institutionId/next-year', builder: (_, s) => YearMovesPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-records/:institutionId/list', builder: (_, s) => StudentListPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/student-records/:institutionId/dossier/:studentId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!,studentId:s.pathParameters['studentId']!)),
     GoRoute(path: '/campus/my-student-record/:institutionId', builder: (_, s) => StudentDossierPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),

@@ -1,7 +1,7 @@
 """Read side of academic delivery: never writes."""
 from app.modules.access_control.application.contracts import Permission as P, may, may_somewhere
 from app.modules.academic_delivery.application.ports import CampusAccess
-from app.modules.academic_delivery.domain.policies import (is_student, ensure_course_is_active, ensure_offering_bound,
+from app.modules.academic_delivery.domain.policies import (is_student, is_dispensed, ensure_course_is_active, ensure_offering_bound,
     is_active_student, is_current_registration, ensure_cohort_in_reach, ensure_cohort_has_curriculum, ensure_published_curriculum, ensure_offering_fits_curriculum)
 
 class AcademicDeliveryQueries:
@@ -19,6 +19,12 @@ class AcademicDeliveryQueries:
         if not cr or cr.registration_id not in {r.id for r in regs}:raise PermissionError('academic_delivery_course_registration_required')
         ensure_course_is_active(cr.state)
         return cr
+
+    def is_dispensed(self, account_id, institution_id, offering_id):
+        link = self.repo.link_for_offering(institution_id, offering_id)
+        student = self.students.by_account(institution_id, account_id) if link else None
+        course = self.repo.course_registration(student.id, link.curriculum_course_id) if student else None
+        return bool(course and is_dispensed(course.state))
 
     def assert_published_result_readable(self, account_id, institution_id, offering_id, gradebook_id):
         # Eligibility for NEW marks is intentionally different from reading

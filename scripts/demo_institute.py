@@ -73,7 +73,7 @@ class Institute:
         year = lambda first: r.campus_commands.add_period(
             self.owner, self.id, kind=PeriodKind.ACADEMIC_YEAR, name=f'{first}-{first + 1}',
             starts_on=date(first, 9, 1), ends_on=date(first + 1, 8, 31))
-        self.year = year(start)
+        self.year, self.next_year = year(start), year(start + 1)
 
     def member(self, name, login, role, label, unit=None):
         person, email = account(name, login)
@@ -273,6 +273,18 @@ def second_session(school, teacher):
     j.generate_minutes(*mine, session.id)
     j.publish(*mine, session.id, session.row_version + 1)
     r.resit_commands.open(*mine, session.id, 'Rattrapage de septembre')
+    for version, name, level, courses in ((2, 'Bac 2 Biologie', 'BAC2', ('GENET', 'ECOL')),
+                                          (3, 'Bac 1 Biologie', 'BAC1', ('PHYSIO', 'BIOCH'))):
+        catalog = r.academic_catalog_commands
+        plan = catalog.create(*mine, program_unit_id=promotion['unit'].id, effective_academic_year_id=school.next_year.id,
+                              code='BIO', title=f'Programme {name}', version=version)
+        for code in courses:
+            catalog.add_course(*mine, plan.id, semester=1, ue_code=f'UE-{code}', code=code, title=code.title(), credits=15,
+                               total_hours=225)
+        catalog.publish(*mine, plan.id, r.academic_catalog_repo.curriculum(school.id, plan.id).row_version)
+        cohort = r.campus_commands.create_cohort(*mine, program_unit_id=promotion['unit'].id,
+                                                 academic_period_id=school.next_year.id, name=name, level=level)
+        catalog.bind_cohort(*mine, plan.id, cohort.id)
 
 
 def offices(school, medicine, computing):

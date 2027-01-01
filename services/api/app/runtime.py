@@ -207,6 +207,8 @@ from app.modules.official_documents.application.queries import OfficialDocumentQ
 from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.application.retakes import JuryRetakes
+from app.modules.jury.application.standings import JuryStandings
+from app.modules.student_records.application.year_moves import YearMoveCommands, YearMoveQueries, YearMoveReader
 from app.modules.resits.application.access import ResitAccess
 from app.modules.resits.application.commands import ResitCommands
 from app.modules.resits.application.queries import ResitQueries, ResitsForJury
@@ -554,11 +556,15 @@ class Runtime:
         self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),holds=self.student_hold_queries,renderers={'grille':render_grid,'palmares':render_honours_list},resits=resits_for_jury)
         self.gradebook_commands.delivery = self.academic_delivery_commands
         self.campus_operations_queries.delivery = self.campus_operations_commands.delivery = self.academic_delivery_queries
+        standings = JuryStandings(self.jury_repo, self.student_record_repo, self.academic_catalog_repo, SqlAcademicDeliveryReads(self.sessions), self.campus_access, resits_for_jury)
         self.student_record_commands = StudentRecordCommands(
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus_queries, self.campus_commands, _now),
             AdmissionQueries(self.admission_review_repo, self.applications_queries, self.admissions_catalog_repo),
-            self.academic_catalog_access, self.sessions, _now, self.access_queries, self.student_hold_queries, audit=self.audit)
+            self.academic_catalog_access, self.sessions, _now, self.access_queries, self.student_hold_queries, audit=self.audit, standings=standings)
         self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access, self.access_queries, self.account_claim_queries)
+        move_reader = YearMoveReader(self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, self.student_hold_queries)
+        self.year_move_queries = YearMoveQueries(move_reader)
+        self.year_move_commands = YearMoveCommands(move_reader, self.student_record_commands, self.sessions)
         list_reader = StudentListReader(self.student_record_repo, self.campus_access, self.academic_catalog_access,
                                         self.access_queries, SpreadsheetFiles(), _now)
         self.student_list_queries = StudentListQueries(list_reader)

@@ -189,7 +189,10 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
                 leading: const Icon(Icons.fact_check_outlined),
                 title: Text(s.name),
                 subtitle: Text(
-                  '${readableState(s.state)} • quorum : ${s.quorum} • crédits minimum : ${s.minCredits}',
+                  [
+                    if (s.place.isNotEmpty) s.place,
+                    '${readableState(s.state)} • quorum : ${s.quorum} • crédits minimum : ${_credits(s.minCredits)}',
+                  ].join('\n'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: busy

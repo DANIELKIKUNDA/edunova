@@ -3,7 +3,8 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from app.modules.jury.domain.model import JuryState, JuryDecision, has_all_marks, is_settled, JuryMemberRole, JuryVoteChoice
+from app.shared.domain.labels import label_key
+from app.modules.jury.domain.model import YearVerdict, JuryState, JuryDecision, has_all_marks, is_settled, JuryMemberRole, JuryVoteChoice
 
 
 def ensure_curriculum_governs_cohort(binding, curriculum, curriculum_id, academic_year_id, cohort):
@@ -208,3 +209,33 @@ def ensure_ready_for_resits(session):
 def was_marked(course):
     """Its state follows a mark: an exemption or a withdrawal does not change with a resit."""
     return course.state in {'validated', 'failed'}
+
+
+def semesters_of_level(courses, level):
+    """The semesters a year must have judged; a programme of several years marks the level of its courses."""
+    own = {c.semester for c in courses if c.level and label_key(c.level) == label_key(level or '')}
+    return frozenset(own or {c.semester for c in courses})
+
+
+def decisions_by_semester(decisions, semesters):
+    """(session, outcome) for each semester: the most recent official decision that judged it."""
+    last = {}
+    for session, outcome in sorted(decisions, key=lambda d: (d[0].updated_at, d[0].sitting)):
+        if has_all_marks(outcome.decision):
+            last.update({s: (session, outcome) for s in semesters if not session.semesters or s in session.semesters})
+    return last
+
+
+def year_verdict(by_semester, semesters):
+    """One semester to take again is a year to take again; debts only matter when nothing else stops."""
+    if not semesters or set(semesters) - by_semester.keys():
+        return YearVerdict.WAITING
+    decisions = {outcome.decision for _, outcome in by_semester.values()}
+    if JuryDecision.RETAKE in decisions:
+        return YearVerdict.REPEAT
+    return YearVerdict.CARRY if JuryDecision.CARRY in decisions else YearVerdict.PASS
+
+
+def not_earned(course):
+    """Outside a jury that compensates, only a validated or exempted course is earned."""
+    return course.state not in {'validated', 'exempted'}

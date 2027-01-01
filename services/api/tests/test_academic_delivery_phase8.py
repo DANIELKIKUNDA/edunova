@@ -55,6 +55,7 @@ def test_gradebook_enforces_delivery_eligibility_and_syncs_published_result():
  from tests.test_gradebook_lot25 import setup
  s,i,o=setup()
  class Delivery:
+  def is_dispensed(self,*args):return False
   def __init__(self):self.checked=[];self.synced=[]
   def assert_student_eligible(self,a,iid,oid):self.checked.append((a,iid,oid));return True
   def record_published_result(self,a,iid,oid,student,**kw):self.synced.append((student,kw))
@@ -71,6 +72,7 @@ def test_canonical_publication_preflights_all_students_before_state_change():
  from app.modules.gradebook.domain.model import GradebookState
  s,i,o=setup()
  class Delivery:
+  def is_dispensed(self,*args):return False
   def assert_student_eligible(self,*args):raise PermissionError('missing_canonical_registration')
   def record_published_result(self,*args,**kwargs):raise AssertionError('must_not_write')
  g=s.create('teach',i.id,o.id);c=s.add_component('teach',i.id,g.id,title='Examen',kind='exam',weight_percent=100,max_score=20)
@@ -84,6 +86,7 @@ def test_canonical_gradebook_cannot_retract_without_student_result_reversal():
  from app.modules.gradebook.domain.model import GradebookState
  s,i,o=setup()
  class Delivery:
+  def is_dispensed(self,*args):return False
   def assert_student_eligible(self,*args):return True
   def record_published_result(self,*args,**kwargs):return None
  s.delivery=Delivery()
