@@ -1,6 +1,6 @@
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +35,8 @@ class PublishedCourseResult:
     evidence_hash: str
     published_by: str
     published_at: datetime
+    attempt: int = 1
+    obtained_percent: float | None = None  # at a resit; `percent` is the mark retained. None when absent.
 
     def ensure_replays(self, recorded) -> None:
         """Publication is immutable: a retry is accepted, conflicting evidence is rejected."""
@@ -56,3 +58,24 @@ class PublishedCourseResult:
         return cls(id, institution_id, registration.student_id, student_account_id, registration.id,
                    registration.curriculum_course_id, offering_id, gradebook_id, round(float(percent), 2),
                    bool(passed), evidence, published_by, now)
+
+    def taken_again(self, id, *, attempt, source_id, obtained_percent, percent, passed, published_by, now):
+        """A later attempt never rewrites this one: the history stays complete."""
+        if attempt <= self.attempt or self.passed:
+            raise ValueError('academic_delivery_resit_not_expected')
+        if not 0 <= percent <= 100 or (obtained_percent is not None and not 0 <= obtained_percent <= 100):
+            raise ValueError('academic_delivery_published_percent_required')
+        payload = {'after': self.evidence_hash, 'attempt': attempt, 'source': source_id, 'obtained': obtained_percent,
+                   'percent': round(percent, 2), 'passed': passed}
+        evidence = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        return replace(self, id=id, attempt=attempt, gradebook_id=source_id, obtained_percent=obtained_percent,
+                       percent=round(percent, 2), passed=passed, evidence_hash=evidence, published_by=published_by,
+                       published_at=now)
+
+
+def latest_attempts(results):
+    """One result per course: the last attempt is the one that counts."""
+    kept = {}
+    for result in sorted(results, key=lambda r: r.attempt):
+        kept[result.course_registration_id] = result
+    return tuple(r for r in results if kept[r.course_registration_id] is r)

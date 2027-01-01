@@ -29,7 +29,7 @@ class AcademicDeliveryQueries:
         student=self.students.by_account(institution_id,account_id)
         if not student:
             raise PermissionError('academic_delivery_result_read_forbidden')
-        result=next((r for r in self.repo.published_results(institution_id,student.id)
+        result=next((r for r in self.repo.attempts(institution_id,student.id)
                      if r.student_account_id==account_id and r.offering_id==offering_id
                      and r.gradebook_id==gradebook_id),None)
         if result is None:

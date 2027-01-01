@@ -53,6 +53,7 @@ enum CampusWorkspaceAction {
   courses,
   teachingManagement,
   jury,
+  resits,
   pedagogicalDashboard,
   institutionalDashboard,
   campusServices,
@@ -185,6 +186,7 @@ class CampusWorkspacePolicy {
       'attendance.view'
     },
     CampusWorkspaceAction.jury: {'jury.view'},
+    CampusWorkspaceAction.resits: {'jury.view', 'marks.enter'},
     CampusWorkspaceAction.institutionalDashboard: {'analytics.reports'},
     CampusWorkspaceAction.renewLicense: {'settings.license'},
   };
@@ -230,6 +232,14 @@ class CampusWorkspacePolicy {
         CampusWorkspaceRole.student,
       }.contains(role))
         CampusWorkspaceAction.jury,
+      if (const {
+        CampusWorkspaceRole.owner,
+        CampusWorkspaceRole.rector,
+        CampusWorkspaceRole.academicAdmin,
+        CampusWorkspaceRole.teacher,
+        CampusWorkspaceRole.student,
+      }.contains(role))
+        CampusWorkspaceAction.resits,
       if (role == CampusWorkspaceRole.teacher)
         CampusWorkspaceAction.pedagogicalDashboard,
       if (structuralAdmin || role == CampusWorkspaceRole.auditor)

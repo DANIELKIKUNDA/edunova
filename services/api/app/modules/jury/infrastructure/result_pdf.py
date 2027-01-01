@@ -8,7 +8,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 GRID_COLUMNS = 24
-DECISIONS = {'pass': 'Réussite', 'retake': 'Rattrapage', 'deferred': 'Reporté'}
+DECISIONS = {'pass': 'Réussite', 'carry': 'Admis avec dettes', 'retake': 'Rattrapage', 'deferred': 'Reporté'}
 
 
 def _number(value):

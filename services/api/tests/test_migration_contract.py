@@ -9,6 +9,7 @@ from app.modules.commerce.infrastructure import campus_sqlalchemy  # noqa: F401
 from app.modules.platform_governance.infrastructure import institution_registry, central_operations  # noqa: F401
 from app.modules.campus.infrastructure import invitations_repo  # noqa: F401
 from app.modules.identity.infrastructure import claims_repo  # noqa: F401
+from app.modules.resits.infrastructure import sqlalchemy_repo as resits_repo  # noqa: F401
 from app.modules.campus_services.infrastructure import event_registration_repo  # noqa: F401
 from app.modules.identity.infrastructure import sqlalchemy_repo as identity_sqlalchemy  # noqa: F401
 from app.modules.sync.infrastructure import sqlalchemy_repo as sync_sqlalchemy  # noqa: F401
@@ -184,6 +185,7 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0116_campus_invitations.sql",
         "0117_jury_postponed_files.sql",
         "0118_student_lists.sql",
+        "0119_resits.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

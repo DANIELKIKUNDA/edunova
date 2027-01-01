@@ -6,18 +6,20 @@ from app.modules.jury.application.access import holds, may_sit, require_right, r
 from app.modules.jury.application.roster import Roster
 from app.modules.jury.application.transcripts import Transcripts
 from app.modules.jury.domain.lmd import grid_columns, ranked
-from app.modules.jury.domain.policies import (complete_files, ensure_evidence_current, files_waiting, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
+from app.modules.jury.domain.model import must_take_again
+from app.modules.jury.domain.policies import (complete_files, ensure_evidence_current, files_waiting, session_registrations, ensure_curriculum_governs_cohort, is_jury_student, is_published_session)
 
 
 class JuryQueries:
     def __init__(self, repo, campus, students=None, academic=None, results=None, renderers=None,
-                 holds: StudentHolds | None = None):
+                 holds: StudentHolds | None = None, resits=None):
         self.holds = holds
+        self.resits = resits
         self.repo = repo
         self.campus = campus
         self.students = students
         self.academic = academic
-        self.transcripts = Transcripts(students, academic, results)
+        self.transcripts = Transcripts(students, academic, results, resits)
         self.roster = Roster(repo, students)
         self.renderers = renderers or {}
 
@@ -51,7 +53,8 @@ class JuryQueries:
             c=self.campus.cohort_label(institution,st.cohort_id)
             y=self.campus.period_label(institution,year)
             options[st.cohort_id]={'cohort_id':st.cohort_id,'curriculum_id':curriculum.id,'academic_year_id':year,
-                'cohort_name':c.name if c else '', 'year_name':y.name if y else '', 'curriculum_name':curriculum.title}
+                'cohort_name':c.name if c else '', 'year_name':y.name if y else '', 'curriculum_name':curriculum.title,
+                'after_resits':bool(self.resits and self.resits.has_resits(institution,st.cohort_id,year))}
         return list(options.values())
 
     def board(self,actor,institution,session_id):
@@ -62,14 +65,23 @@ class JuryQueries:
             if st.id not in outcomes and st.id not in expected:continue
             students.append({'student_id':st.id,'name':f'{st.given_names} {st.family_name}'.strip(),'matricule':st.matricule,
                 'outcome':outcomes.get(st.id),'votes':self.repo.votes(session_id,st.id),
-                'missing':self.transcripts.missing(session,st.id) if session.is_open else []})
+                'missing':self.transcripts.missing(session,st.id) if session.is_open else [],
+                'again':self._again(session,outcomes.get(st.id))})
         members=self.repo.members(session_id)
         def name(account):
             person=self.people(institution,account) if getattr(self,'people',None) else {}
             return person.get('display_name') or 'Nom non renseigné'
         return {'session':session,'students':students,'waiting':files_waiting(outcomes.values(),expected),'members':[{'member':m,'name':name(m.account_id),'active':may_sit(self.campus,institution,self.campus.active_member(institution,m.account_id),session.cohort_id)} for m in members],
                 'eligible_members':[{'account_id':m.account_id,'name':name(m.account_id)} for m in self.campus.active_members(institution) if may_sit(self.campus,institution,m,session.cohort_id) and m.account_id not in {x.account_id for x in members}],
+                'resits_ready':bool(self.resits and session.rules and is_published_session(session) and any(s['again'] for s in students)
+                    and not self.resits.opened_from(session_id)),
                 'minutes':self.repo.minutes(session_id)}
+
+    def _again(self, session, outcome):
+        """Titles of the courses this decision sends back to an examination."""
+        if not session.rules or not outcome or not must_take_again(outcome.decision):
+            return []
+        return [c.course_title for c, _ in self.transcripts.to_take_again(session, outcome.student_id)]
 
     def grid(self, actor, institution, session_id):
         """Every student of the session with marks, units, credits and proposed decision."""

@@ -206,6 +206,11 @@ from app.modules.official_documents.application.commands import OfficialDocument
 from app.modules.official_documents.application.queries import OfficialDocumentQueries
 from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
+from app.modules.jury.application.retakes import JuryRetakes
+from app.modules.resits.application.access import ResitAccess
+from app.modules.resits.application.commands import ResitCommands
+from app.modules.resits.application.queries import ResitQueries, ResitsForJury
+from app.modules.resits.infrastructure.sqlalchemy_repo import SqlResitRepository
 from app.modules.jury.infrastructure.sqlalchemy_repo import SqlJuryRepository
 from app.modules.jury.infrastructure.result_pdf import render_grid, render_honours_list
 from app.modules.academic_delivery.application.commands import AcademicDeliveryCommands
@@ -543,8 +548,10 @@ class Runtime:
         self.jury_repo = SqlJuryRepository(self.sessions)
         self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.access_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.student_hold_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
-        self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions))
-        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),holds=self.student_hold_queries,renderers={'grille':render_grid,'palmares':render_honours_list})
+        self.resit_repo = SqlResitRepository(self.sessions)
+        resits_for_jury = ResitsForJury(self.resit_repo)
+        self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),resits=resits_for_jury)
+        self.jury_queries = JuryQueries(self.jury_repo,self.campus_access,self.student_record_repo,self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),holds=self.student_hold_queries,renderers={'grille':render_grid,'palmares':render_honours_list},resits=resits_for_jury)
         self.gradebook_commands.delivery = self.academic_delivery_commands
         self.campus_operations_queries.delivery = self.campus_operations_commands.delivery = self.academic_delivery_queries
         self.student_record_commands = StudentRecordCommands(
@@ -579,6 +586,10 @@ class Runtime:
         self.assignments_queries.people = self.assignments_commands.people = _campus_person
         self.admission_center_queries.people = _campus_person
         self.teaching_queries.people = self.gradebook_queries.people = self.campus_operations_queries.people = self.jury_queries.people = _campus_person
+        resit_access = ResitAccess(self.campus_access, self.teaching_repo)
+        retakes = JuryRetakes(self.jury_repo, self.student_record_repo, self.academic_catalog_repo, SqlAcademicDeliveryReads(self.sessions))
+        self.resit_queries = ResitQueries(self.resit_repo, resit_access, retakes, self.student_record_repo, self.student_hold_queries, _campus_person)
+        self.resit_commands = ResitCommands(self.resit_repo, resit_access, retakes, self.academic_delivery_commands, self.sessions, _now, audit=self.audit)
         marks_reader = MarksListReader(self.gradebook_repo, self.gradebook_commands.access, _campus_person, MarksSpreadsheets())
         self.marks_list_queries = MarksListQueries(marks_reader)
         self.marks_list_commands = MarksListCommands(marks_reader, self.gradebook_commands, self.sessions)
