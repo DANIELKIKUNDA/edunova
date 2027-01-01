@@ -15,6 +15,10 @@ class TeacherDayQueries:
         self.marks = marks
         self.absences = absences
 
+    def cohorts(self, actor, institution):
+        """The classes where this person teaches."""
+        return frozenset(o.cohort_id for o in self.courses.taught_by(institution, actor))
+
     def of(self, actor, institution, rights, now):
         """None for someone in charge of no course. Never a colleague's course, whatever the function."""
         taught = self.courses.taught_by(institution, actor)

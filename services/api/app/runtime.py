@@ -522,7 +522,7 @@ class Runtime:
         self.research_queries = ResearchQueries(self.research_repo,self.campus_access,self.student_record_repo)
         self.research_commands = ResearchCommands(self.research_repo,self.research_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
         self.student_success_repo = SqlSuccessRepository(self.sessions, SqlAcademicDeliveryReads(self.sessions), SqlAttendanceReads(self.sessions))
-        self.student_success_queries = StudentSuccessQueries(self.student_success_repo, self.campus_access, self.student_record_repo, _now)
+        self.student_success_queries = StudentSuccessQueries(self.student_success_repo, self.campus_access, self.student_record_repo, _now, SqlTeachingReads(self.sessions))
         self.student_success_commands = StudentSuccessCommands(self.student_success_queries, self.sessions, self.student_success_repo, self.campus_access, self.student_record_repo, _now)
         self.pedagogical_intelligence_repo = SqlObjectiveEvidenceRepository(self.sessions, SqlAcademicDeliveryReads(self.sessions), SqlAttendanceReads(self.sessions), SqlAssessmentReads(self.sessions), SqlGradebookReads(self.sessions))
         self.pedagogical_intelligence_queries = PedagogicalIntelligenceQueries(self.pedagogical_intelligence_repo, self.campus_access, TeachingAccessQueries(self.teaching_repo, self.teaching_queries))

@@ -45,6 +45,9 @@ class SuccessCase:
   return SuccessCase(id,institution_id,student_id,category,severity,description.strip(),'open',None,created_by,now,now,1)
  def ensure_version(self,expected_version):
   if self.version!=expected_version:raise ValueError('success_case_concurrent_modification')
+ def concerns(self,account_id):
+  """Who raised it or was put in charge follows it, whatever class they teach."""
+  return account_id in (self.assigned_to,self.created_by)
  def ensure_can_move_to(self,state):
   if state not in TRANSITIONS[self.state]:raise ValueError('success_invalid_transition')
  def ensure_closure_allowed(self,state,active_plan):

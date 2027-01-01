@@ -61,13 +61,17 @@ def registrations_waiting(rows, cohort_names):
     return {'missing': sum(c['students'] - c['registered'] for c in cohorts), 'cohorts': cohorts}
 
 
-def students_to_contact(cases, students, units):
-    """One line per student, with their most serious and oldest case."""
+def students_to_contact(cases, students, units, actor=None, cohorts=frozenset()):
+    """One line per student, with their most serious and oldest case.
+
+    A teacher sees the students of the classes they teach, and the cases they raised or were given.
+    """
     ordered = sorted(cases, key=lambda c: (_MOST_SERIOUS_FIRST.get(c.severity, 3), c.created_at, c.id))
     first = {}
     for case in ordered:
         student = students.get(case.student_id)
-        if student and within(units, student.program_unit_id):
+        if student and (within(units, student.program_unit_id) or student.cohort_id in cohorts
+                        or actor and actor in (case.assigned_to, case.created_by)):
             first.setdefault(case.student_id, case)
     return tuple(first.values())
 

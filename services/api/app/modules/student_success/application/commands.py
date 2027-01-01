@@ -22,7 +22,7 @@ class StudentSuccessCommands:
   self.repo.save_with_event(c,SuccessEvent(uuid4().hex,c.id,a,'created','',n));return c
  @transactional
  def transition(self,a,i,cid,state,expected_version,note,assigned_to=None):
-  c=self.queries.get(a,i,cid);self.queries._staff(a,i,P.SUCCESS_TRANSITION,c.student_id)
+  c=self.queries.get(a,i,cid);self.queries._staff(a,i,P.SUCCESS_TRANSITION,c.student_id,c)
   c.ensure_version(expected_version)
   c.ensure_can_move_to(state)
   c.ensure_closure_allowed(state,self.repo.active_plan(cid) if closes_case(state) else None)
@@ -47,18 +47,18 @@ class StudentSuccessCommands:
   return {'student_id':sid,'published_results':len(results),'failed_results':len(failed),'attendance_records':total,'attendance_rate':rate,'created':tuple(created),'existing':tuple(existing),'method':'deterministic_rules_v1','predictive_model':False}
  @transactional
  def create_plan(self,a,i,cid,objective,target_date=None):
-  c=self.queries.get(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,c.student_id)
+  c=self.queries.get(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,c.student_id,c)
   c.ensure_accepts_plan(self.repo.active_plan(cid))
   n=self.now();p=SuccessPlan.start(uuid4().hex,c,i,objective,target_date,a,n)
   self.repo.save_plan_with_event(p,SuccessEvent(uuid4().hex,cid,a,'plan_created',p.objective,n));return p
  @transactional
  def add_action(self,a,i,cid,title,assigned_to,due_date=None):
-  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_ACTIONS,p.student_id);self.queries._staff(assigned_to,i,P.SUCCESS_VIEW)
+  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_ACTIONS,p.student_id,self.repo.get(cid));self.queries._staff(assigned_to,i,P.SUCCESS_VIEW)
   n=self.now();x=SuccessAction.plan(uuid4().hex,p.id,title,assigned_to,due_date,n)
   self.repo.add_action_with_event(x,SuccessEvent(uuid4().hex,cid,a,'action_added',x.title,n));return x
  @transactional
  def complete_action(self,a,i,cid,aid,expected_version,note):
-  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_ACTIONS,p.student_id);x=self.repo.get_action(aid)
+  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_ACTIONS,p.student_id,self.repo.get(cid));x=self.repo.get_action(aid)
   if not x or x.plan_id!=p.id:raise ValueError('success_action_not_found')
   x.ensure_completable(expected_version)
   if a!=x.assigned_to and not may(self.queries._member(a,i),P.SUCCESS_SUPERVISE,lambda:self.queries._student(i,p.student_id).program_unit_id):raise PermissionError('success_action_completion_forbidden')
@@ -66,7 +66,7 @@ class StudentSuccessCommands:
   self.repo.save_action_with_event(new,SuccessEvent(uuid4().hex,cid,a,'action_completed',new.completion_note,n),expected_version);return new
  @transactional
  def reassess_plan(self,a,i,cid):
-  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,p.student_id);stu=self.queries._student(i,p.student_id)
+  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,p.student_id,self.repo.get(cid));stu=self.queries._student(i,p.student_id)
   results,attendance=self.repo.evidence(i,p.student_id,stu.account_id)
   failed=sum(not r.passed for r in results);total,_,rate=attendance_summary(attendance)
   evidence=[getattr(r,'evidence_hash','') for r in results]+[f'{r.attendance_session_id}:{r.status}' for r in attendance]
@@ -76,7 +76,7 @@ class StudentSuccessCommands:
   self.repo.add_assessment_with_event(x,SuccessEvent(uuid4().hex,cid,a,'plan_reassessed',f'Outcome {outcome}; deterministic evidence comparison.',n));return x
  @transactional
  def close_plan(self,a,i,cid,expected_version,note):
-  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,p.student_id)
+  p=self.queries.get_plan(a,i,cid);self.queries._staff(a,i,P.SUCCESS_PLAN,p.student_id,self.repo.get(cid))
   p.ensure_version(expected_version)
   n=self.now();new=p.complete(self.repo.actions(p.id),note,n)
   self.repo.save_plan_with_event(new,SuccessEvent(uuid4().hex,cid,a,'plan_completed',note.strip(),n),expected_version);return new
