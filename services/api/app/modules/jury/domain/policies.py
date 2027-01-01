@@ -3,7 +3,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from app.modules.jury.domain.model import JuryState, JuryDecision, has_all_marks, JuryMemberRole, JuryVoteChoice
+from app.modules.jury.domain.model import JuryState, JuryDecision, has_all_marks, is_settled, JuryMemberRole, JuryVoteChoice
 
 
 def ensure_curriculum_governs_cohort(binding, curriculum, curriculum_id, academic_year_id, cohort):
@@ -33,7 +33,7 @@ def prior_sessions(session, others):
 
 
 def students_who_passed(outcomes):
-    return frozenset(o.student_id for o in outcomes if o.decision == JuryDecision.PASS)
+    return frozenset(o.student_id for o in outcomes if is_settled(o.decision))
 
 
 def ensure_not_passed_already(student_id, passed):
@@ -109,7 +109,10 @@ def evidence_hash(session, courses, transcript=None):
                 for c in sorted(courses, key=lambda c: c.id)]
     content = {'curriculum': session.curriculum_id, 'courses': evidence, 'rule': session.min_credits}
     if transcript is not None:
-        content |= {'rules': asdict(session.rules), 'transcript': asdict(transcript)}
+        rules = asdict(session.rules)
+        if not rules['debt_credits']:
+            del rules['debt_credits']  # sessions held before debts existed keep their fingerprint
+        content |= {'rules': rules, 'transcript': asdict(transcript)}
     return sha256(json.dumps(content, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
@@ -175,3 +178,33 @@ def is_jury_student(role):
 
 def is_published_session(session):
     return session.state.value == 'published'
+
+
+def known_at(results, sitting):
+    """By course registration, the last attempt that existed at that sitting; all of them when it is None."""
+    known = {}
+    for result in sorted(results, key=lambda r: r.attempt):
+        if sitting is None or result.attempt <= sitting:
+            known[result.course_registration_id] = result
+    return known
+
+
+def latest_decisions(decisions):
+    """(session, outcome) pairs: the last word for each promotion, year and set of semesters."""
+    last = {}
+    for session, outcome in sorted(decisions, key=lambda d: (d[0].sitting, d[0].updated_at)):
+        if has_all_marks(outcome.decision):
+            last[session.cohort_id, session.academic_year_id, session.rules.semesters if session.rules else None] = (session, outcome)
+    return tuple(last.values())
+
+
+def ensure_ready_for_resits(session):
+    """Students only sit again once the first decision is official, and marks were judged."""
+    if session.state != JuryState.PUBLISHED:
+        raise ValueError('jury_session_not_published')
+    session.ensure_rules()
+
+
+def was_marked(course):
+    """Its state follows a mark: an exemption or a withdrawal does not change with a resit."""
+    return course.state in {'validated', 'failed'}

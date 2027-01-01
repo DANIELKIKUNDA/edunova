@@ -52,11 +52,13 @@ void main() {
         CampusWorkspaceRole.owner: {
           ...academicAdmin,
           CampusWorkspaceAction.jury,
+          CampusWorkspaceAction.resits,
           CampusWorkspaceAction.renewLicense,
         },
         CampusWorkspaceRole.rector: {
           ...academicAdmin,
           CampusWorkspaceAction.jury,
+          CampusWorkspaceAction.resits,
           CampusWorkspaceAction.renewLicense,
         },
         CampusWorkspaceRole.admin: {
@@ -66,6 +68,7 @@ void main() {
         CampusWorkspaceRole.academicAdmin: {
           ...academicAdmin,
           CampusWorkspaceAction.jury,
+          CampusWorkspaceAction.resits,
         },
         CampusWorkspaceRole.facultyAdmin: {
           ...common,
@@ -79,6 +82,7 @@ void main() {
         },
         CampusWorkspaceRole.teacher: {
           ...common,
+          CampusWorkspaceAction.resits,
           CampusWorkspaceAction.courses,
           CampusWorkspaceAction.teachingManagement,
           CampusWorkspaceAction.pedagogicalDashboard,
@@ -88,6 +92,7 @@ void main() {
           ...common,
           CampusWorkspaceAction.finance,
           CampusWorkspaceAction.jury,
+          CampusWorkspaceAction.resits,
           CampusWorkspaceAction.courses,
           CampusWorkspaceAction.teachingManagement,
           CampusWorkspaceAction.myStudentRecord,

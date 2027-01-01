@@ -25,6 +25,7 @@ class JurySessionRow(Base):
     quorum: Mapped[int] = mapped_column(Integer, default=1)
     rules_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     deferral_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    sitting: Mapped[int] = mapped_column(Integer, default=1)
 
 class JuryOutcomeRow(Base):
     __tablename__ = 'jury_outcomes'
@@ -56,7 +57,7 @@ class SqlJuryRepository:
     def __init__(self, sf): self.sf = sf
     @staticmethod
     def _session(r):
-        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum,LmdRules(**json.loads(r.rules_json)) if r.rules_json else None,r.deferral_reason)
+        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum,LmdRules(**json.loads(r.rules_json)) if r.rules_json else None,r.deferral_reason,r.sitting)
     @staticmethod
     def _outcome(r):
         return JuryOutcome(r.id,r.session_id,r.student_id,JuryDecision(r.decision),r.credits_earned,r.credits_required,r.evidence_hash,r.decided_by,r.reason,r.created_at,r.average,r.honour)

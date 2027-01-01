@@ -17,8 +17,8 @@ from app.shared.application.ports.unit_of_work import transactional
 
 
 class JuryCommands:
-    def __init__(self,repo,campus:CampusAccess,students,unit_of_work,now,audit=None,academic=None,results=None):
-        self.transcripts=Transcripts(students,academic,results);self.roster=Roster(repo,students)
+    def __init__(self,repo,campus:CampusAccess,students,unit_of_work,now,audit=None,academic=None,results=None,resits=None):
+        self.transcripts=Transcripts(students,academic,results,resits);self.resits=resits;self.roster=Roster(repo,students)
         self.repo=repo;self.campus=campus;self.students=students;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit;self.academic=academic
     def _get(self,institution,session_id):
         # Writers of one session are serialized: no vote can slip in while it is locked.
@@ -42,7 +42,9 @@ class JuryCommands:
             binding=self.academic.binding_for_cohort(institution,cohort_id)
             curriculum=self.academic.curriculum(institution,curriculum_id)
             ensure_curriculum_governs_cohort(binding,curriculum,curriculum_id,academic_year_id,cohort)
-        n=self.now();x=JurySession(uuid4().hex,institution,cohort_id,curriculum_id,academic_year_id,name.strip(),float(min_credits),JuryState.DRAFT,1,actor,n,n,int(quorum),LmdRules(**rules) if rules else None)
+        n=self.now();judged=LmdRules(**rules) if rules else None
+        sitting=self.resits.latest_sitting(institution,cohort_id,academic_year_id,judged.semesters if judged else ()) if self.resits else 1
+        x=JurySession(uuid4().hex,institution,cohort_id,curriculum_id,academic_year_id,name.strip(),float(min_credits),JuryState.DRAFT,1,actor,n,n,int(quorum),judged,None,sitting)
         self.repo.create(x);self._audit(actor,'jury.session.created',x.id);return x
     @transactional
     def evaluate(self,actor,institution,session_id,student_id,reason):

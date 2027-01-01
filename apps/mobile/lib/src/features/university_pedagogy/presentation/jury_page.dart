@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../campus/domain/campus_workspace.dart';
+import '../../resits/presentation/resit_pages.dart';
 import '../../university_finance/infrastructure/receipt_file_export.dart';
 import '../application/jury_ports.dart';
 import '../domain/jury_models.dart';
@@ -32,6 +33,7 @@ bool juryOfficer(CampusWorkspaceRole r) => const {
 String _decision(String x) => switch (x) {
       'pass' => 'Réussite',
       'retake' => 'Rattrapage',
+      'carry' => 'Admis avec dettes',
       'deferred' => 'Reporté, cotes manquantes',
       'approve' => 'Approuve',
       'reject' => 'Rejette',
@@ -104,12 +106,15 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
       'Quorum de membres votants',
       'Semestres à délibérer (exemple : 1 ou 1,2)',
       'Note éliminatoire sur 20 (vide si aucune)',
+      'Crédits de dette admis (0 si aucun)',
     ], initial: [
-      '',
+      selected.afterResits ? 'Deuxième session' : '',
       '30',
       '1',
       '1',
       '',
+      // A frequent limit: 12 credits missing in a semester. Each jury sets its own.
+      selected.afterResits ? '12' : '0',
     ]);
     if (v == null || !mounted) return;
     final credits = double.tryParse(v[1].replaceAll(',', '.')),
@@ -117,6 +122,7 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
     final semesters =
         v[3].split(',').map((s) => int.tryParse(s.trim())).toList();
     final eliminatory = double.tryParse(v[4].replaceAll(',', '.'));
+    final debt = v[5].isEmpty ? 0.0 : double.tryParse(v[5].replaceAll(',', '.'));
     if (v[0].isEmpty ||
         credits == null ||
         !credits.isFinite ||
@@ -125,6 +131,8 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
         quorum == null ||
         quorum < 1 ||
         quorum > 100 ||
+        debt == null ||
+        !(debt >= 0 && debt <= 60) ||
         semesters.any((s) => s == null || s < 1 || s > 100) ||
         (v[4].isNotEmpty &&
             (eliminatory == null || eliminatory < 0 || eliminatory > 10))) {
@@ -146,6 +154,7 @@ class _JuryPageState extends SecureBoardState<JuryPage, JuryHomeView> {
               inSemester: compensation == 'both',
               honours: honours,
               eliminatory: eliminatory,
+              debt: debt,
             ),
           ),
     );
@@ -316,6 +325,29 @@ class _JurySessionPageState
         postponedBecause: because));
   }
 
+  /// One sheet per course, holding only the students who failed it.
+  Future<void> _resits(JuryBoard b) async {
+    final kept = await pick('Quelle cote garder ?', const [
+      TeachingChoice('best', 'La meilleure des deux'),
+      TeachingChoice('last', 'Celle du rattrapage'),
+      TeachingChoice('capped', 'La meilleure, sans dépasser la réussite'),
+    ]);
+    if (kept == null || !mounted) return;
+    final v = await fields('Préparer le rattrapage', ['Nom'],
+        initial: ['Rattrapage']);
+    if (v == null || v[0].isEmpty || !mounted) return;
+    var opened = false;
+    await perform(() async {
+      await ref
+          .read(resitCommandsProvider)
+          .open(institution, widget.sessionId, v[0], kept);
+      opened = true;
+    });
+    if (opened && mounted) {
+      await context.push('/campus/resits/${Uri.encodeComponent(institution)}');
+    }
+  }
+
   Widget _awaited(JuryBoard b) => Card(
         child: Column(
           children: [
@@ -352,6 +384,12 @@ class _JurySessionPageState
       card(
         '${readableState(s.state)} • quorum : ${s.quorum} • crédits minimum : ${s.minCredits}',
       ),
+      if (b.resitsReady)
+        action(
+            needs: 'jury.create',
+            'Préparer le rattrapage',
+            Icons.replay_rounded,
+            () => _resits(b)),
       section('Composition du jury', Icons.groups_outlined),
       if (b.members.isEmpty) card('Aucun membre nommé.'),
       for (final m in b.members)
@@ -441,6 +479,8 @@ class _JurySessionPageState
                   Text(
                     _result(student.outcome!),
                   ),
+                  if (student.again.isNotEmpty)
+                    Text('${student.outcome!.decision == 'carry' ? 'En dette' : 'À repasser'} : ${_some(student.again)}'),
                   Text(student.outcome!.reason),
                   Text('${student.votes.length} vote(s) enregistré(s)'),
                   for (final v in student.votes)

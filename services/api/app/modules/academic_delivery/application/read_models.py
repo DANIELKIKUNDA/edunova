@@ -18,6 +18,8 @@ class PublishedResultView:
     evidence_hash: Any
     published_by: Any
     published_at: Any
+    attempt: Any
+    obtained_percent: Any
 
 
 @dataclass(frozen=True)

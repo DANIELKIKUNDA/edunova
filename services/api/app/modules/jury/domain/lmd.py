@@ -25,6 +25,7 @@ class LmdRules:
     eliminatory_mark: float | None = None  # below it, a course can never be compensated
     honours: str = 'none'
     semesters: tuple[int, ...] = ()  # those being judged; empty for the whole programme
+    debt_credits: float = 0  # missing credits that do not stop a student from moving on
 
     def __post_init__(self):
         object.__setattr__(self, 'semesters', tuple(sorted(set(self.semesters))))
@@ -34,6 +35,8 @@ class LmdRules:
             raise ValueError('jury_invalid_pass_mark')
         if self.eliminatory_mark is not None and not 0 <= self.eliminatory_mark <= self.pass_mark:
             raise ValueError('jury_invalid_eliminatory_mark')
+        if not 0 <= self.debt_credits <= 60:
+            raise ValueError('jury_invalid_debt')
         if self.honours not in HONOUR_SCALES:
             raise ValueError('jury_unknown_honour_scale')
 
@@ -108,10 +111,19 @@ def transcript(rules, courses, min_credits):
     earned = round(sum(s.earned for s in semesters), 4)
     if any(c.pending for c in ordered):
         decision = JuryDecision.DEFERRED
+    elif earned >= min_credits:
+        decision = JuryDecision.PASS
     else:
-        decision = JuryDecision.PASS if earned >= min_credits else JuryDecision.RETAKE
+        owed = min_credits - earned
+        decision = JuryDecision.CARRY if owed <= rules.debt_credits else JuryDecision.RETAKE
     honour = rules.honour(average) if decision == JuryDecision.PASS and average is not None else None
     return Transcript(semesters, average, round(sum(c.credits for c in ordered), 4), earned, decision, honour)
+
+
+def failed_courses(rules, transcript_):
+    """What is left to pass: a course kept or compensated is never taken again."""
+    return tuple(c for s in transcript_.semesters for u in s.units if u.outcome == 'failed'
+                 for c in u.courses if c.mark is not None and c.mark < rules.pass_mark)
 
 
 def _semester(rules, number, courses):

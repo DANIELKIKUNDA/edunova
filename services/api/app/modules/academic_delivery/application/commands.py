@@ -56,6 +56,19 @@ class AcademicDeliveryCommands:
         self._audit(a,'academic_delivery.course_result.recorded','student_course_registration',cr.id,{'state':target.value,'offering_id':offering_id,'gradebook_id':gradebook_id})
         return target
 
+    @transactional
+    def record_resit_result(self, a, i, student_id, course_registration_id, *, attempt, source_id, obtained_percent, percent, passed):
+        """A new attempt beside the former ones; the caller has checked who publishes."""
+        previous = next((r for r in self.repo.published_results(i, student_id)
+                         if r.course_registration_id == course_registration_id), None)
+        if not previous: raise ValueError('academic_delivery_result_not_found')
+        x = previous.taken_again(uuid4().hex, attempt=attempt, source_id=source_id, obtained_percent=obtained_percent,
+                                 percent=percent, passed=passed, published_by=a, now=self.now())
+        self.repo.set_course_registration_state(course_registration_id, CourseRegistrationState.VALIDATED if passed else CourseRegistrationState.FAILED)
+        self.repo.save_published_result(x)
+        self._audit(a, 'academic_delivery.resit_result.recorded', 'student_course_registration', course_registration_id, {'attempt': attempt, 'passed': passed, 'source': source_id})
+        return x
+
     def assert_student_eligible(self, *args, **kwargs):
         """Callers that also record results get the read check from the same object."""
         return self.queries.assert_student_eligible(*args, **kwargs)

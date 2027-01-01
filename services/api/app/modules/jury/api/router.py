@@ -13,7 +13,7 @@ def call(fn):
 def data(x):
     return {k:(v.value if hasattr(v,'value') else v.isoformat() if isinstance(v,datetime) else asdict(v) if is_dataclass(v) else v) for k,v in x.__dict__.items()}
 class RulesIn(BaseModel):
-    pass_mark:float=10;compensate_in_unit:bool=True;compensate_in_semester:bool=True;eliminatory_mark:float|None=None;honours:str='none';semesters:list[int]=Field(default_factory=list,max_length=100)
+    pass_mark:float=10;compensate_in_unit:bool=True;compensate_in_semester:bool=True;eliminatory_mark:float|None=None;honours:str='none';semesters:list[int]=Field(default_factory=list,max_length=100);debt_credits:float=0
 class CreateIn(BaseModel):
     cohort_id:str;academic_year_id:str;curriculum_id:str;name:str;min_credits:float;quorum:int=1;rules:RulesIn|None=None
 class EvaluateIn(BaseModel):
@@ -67,7 +67,7 @@ def options(iid:str,auth:AuthContext=Depends(current_auth)):
 def board(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
     d=call(lambda:runtime.jury_queries.board(auth.account_id,iid,sid))
     return {'session':data(d['session']),'students':[{**s,'outcome':data(s['outcome']) if s['outcome'] else None,'votes':[data(v) for v in s['votes']]} for s in d['students']],
-       'members':[{**m,'member':data(m['member'])} for m in d['members']],'eligible_members':d['eligible_members'],'waiting':d['waiting'],'minutes':data(d['minutes']) if d['minutes'] else None}
+       'members':[{**m,'member':data(m['member'])} for m in d['members']],'eligible_members':d['eligible_members'],'waiting':d['waiting'],'resits_ready':d['resits_ready'],'minutes':data(d['minutes']) if d['minutes'] else None}
 @router.get('/institutions/{iid}/my-decisions')
 def my_decisions(iid:str,auth:AuthContext=Depends(current_auth)):
     return [{'session':data(x['session']),'outcome':data(x['outcome'])} for x in call(lambda:runtime.jury_queries.student_decisions(auth.account_id,iid))]

@@ -13,3 +13,32 @@ class JuryInProgressView:
     files_to_vote: Any
     my_votes_awaited: Any
     files_waiting: Any = 0
+
+
+@dataclass(frozen=True)
+class RetakeCourse:
+    student_id: Any
+    student_account_id: Any
+    course_registration_id: Any
+    curriculum_course_id: Any
+    offering_id: Any
+    title: Any
+    mark: Any  # out of 20, the one that was judged
+
+
+@dataclass(frozen=True)
+class RetakeSession:
+    jury_session_id: Any
+    cohort_id: Any
+    academic_year_id: Any
+    semesters: Any
+    sitting: Any
+    pass_mark: Any
+    courses: tuple[RetakeCourse, ...]
+
+
+@dataclass(frozen=True)
+class OwedCourses:
+    session: Any
+    decision: Any
+    courses: tuple[tuple[str, float, float], ...]  # title, credits, mark
