@@ -133,13 +133,7 @@ class _CampusWorkspacePageState extends ConsumerState<CampusWorkspacePage>
     final path = Uri.encodeComponent(institutionId);
     switch (action) {
       case CampusWorkspaceAction.inviteMember:
-        await showCampusInviteDialog(
-          context,
-          institutionId: institutionId,
-          unitId: current.role == CampusWorkspaceRole.facultyAdmin
-              ? current.unitId
-              : null,
-        );
+        await context.push<void>('/campus/invitations/$path');
       case CampusWorkspaceAction.admissionQueue:
         await context.push<void>('/campus/admissions/$path/queue');
       case CampusWorkspaceAction.renewLicense:

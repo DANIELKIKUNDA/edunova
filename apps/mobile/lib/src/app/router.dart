@@ -58,6 +58,8 @@ import '../features/campus_tp/presentation/campus_tp_page.dart';
 import '../features/pilot/presentation/pilot_center_page.dart';
 import '../features/daily_work/presentation/help_desk_page.dart';
 import '../features/access_control/presentation/access_settings_page.dart';
+import '../features/campus_invitations/presentation/invitations_page.dart';
+import '../features/campus_invitations/presentation/join_page.dart';
 import '../features/access_control/presentation/student_holds_page.dart';
 import '../features/student_overview/presentation/student_overview_page.dart';
 
@@ -68,7 +70,7 @@ final edunovaRouter = GoRouter(
   // Bootstrap remains responsible for ownerless legacy SQLite/file inspection.
   redirect: (context, state) async {
     final path = state.uri.path;
-    const publicPaths = {'/bootstrap', '/login', '/register', '/recovery'};
+    const publicPaths = {'/bootstrap', '/login', '/register', '/recovery', '/join'};
     if (publicPaths.contains(path)) return null;
     try {
       final store = SecureSessionStore();
@@ -88,6 +90,8 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/bootstrap', builder: (_, __) => const BootstrapPage()),
     GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingPage()),
     GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+    GoRoute(path: '/join', builder: (_, s) => JoinPage(key:ValueKey(s.uri.toString()),code:s.uri.queryParameters['code'])),
+    GoRoute(path: '/campus/invitations/:institutionId', builder: (_, s) => InvitationsPage(key:ValueKey(s.uri.path),id:s.pathParameters['institutionId']!)),
     GoRoute(path: '/register', builder: (_, __) => const RegisterPage()),
     GoRoute(path: '/security', builder: (_, __) => const SecurityPage()),
     GoRoute(path: '/recovery', builder: (_, __) => const RecoveryPage()),

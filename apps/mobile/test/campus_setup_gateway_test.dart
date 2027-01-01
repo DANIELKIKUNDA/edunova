@@ -148,7 +148,6 @@ void main() {
       await gateway.renamePeriod('i', 'p', rename);
       await gateway.renameCohort('i', 'c', rename);
       await gateway.members('i');
-      await gateway.inviteMember('i', {'account_id': 'a', 'role': 'teacher'});
       await gateway.changeMemberRole('i', 'a', {
         'role': 'auditor',
         'expected_version': 4,

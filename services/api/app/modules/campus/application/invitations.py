@@ -11,7 +11,7 @@ from typing import Protocol
 from uuid import uuid4
 
 from app.modules.access_control.application.contracts import Permission as P
-from app.modules.campus.domain.invitations import Invitation, addressees, found, masked
+from app.modules.campus.domain.invitations import Invitation, addressees, closed, found, masked
 from app.modules.campus.domain.model import Membership, MembershipState
 from app.shared.application.ports.unit_of_work import transactional
 
@@ -130,7 +130,7 @@ class InvitationCommands:
             if existing:
                 self.campus.assert_can_manage(actor, existing.role)
         except PermissionError as error:
-            raise ValueError('campus_invitation_closed') from error
+            raise closed() from error
         member = Membership(
             existing.id if existing else uuid4().hex, institution.id, account_id, old.role, MembershipState.ACTIVE,
             old.unit_id, old.invited_by, now, existing.row_version + 1 if existing else 1,

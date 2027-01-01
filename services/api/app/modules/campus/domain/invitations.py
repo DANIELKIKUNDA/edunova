@@ -46,6 +46,10 @@ def addressees(contacts, country_code) -> tuple[str, ...]:
     return people
 
 
+def closed():
+    return ValueError('campus_invitation_closed')
+
+
 def found(invitation):
     if not invitation:
         raise ValueError('campus_invitation_not_found')
@@ -86,7 +90,7 @@ class Invitation:
 
     def _ensure_pending(self):
         if self.state != InvitationState.PENDING:
-            raise ValueError('campus_invitation_closed')
+            raise closed()
 
     def expired(self, now):
         return now >= self.expires_at
@@ -124,7 +128,7 @@ class Invitation:
         if existing and is_active_membership(existing.state):
             raise ValueError('campus_member_already_active')
         if existing and not existing.is_pending_invitation and existing.updated_at > self.updated_at:
-            raise ValueError('campus_invitation_closed')  # suspended or removed since
+            raise closed()  # suspended or removed since
 
     def accept(self, account_id, now):
         return self._next(now, state=InvitationState.ACCEPTED, accepted_by=account_id)

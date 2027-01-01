@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../shared/presentation/widgets/brand.dart';
+import '../../campus_invitations/presentation/invitation_providers.dart';
 import 'campus_launch_providers.dart';
 
 class BootstrapPage extends ConsumerWidget {
@@ -64,9 +65,14 @@ class _AuthorizedBootstrap extends ConsumerWidget {
       data: (value) {
         // A real personal profile always takes precedence. Without one, the
         // user's account-owned Campus preference is only a route choice.
+        // An invitation opened before signing in comes first.
+        final invitation = ref.watch(waitingInvitationProvider);
+        if (invitation.isLoading) return const _Splash();
         final landing = value == null ? ref.watch(campusLandingProvider) : null;
         if (landing?.isLoading == true) return const _Splash();
-        final destination = value != null
+        final destination = (invitation.valueOrNull ?? '').isNotEmpty
+            ? '/join'
+            : value != null
             ? '/home'
             : landing?.valueOrNull ?? '/onboarding';
         WidgetsBinding.instance.addPostFrameCallback((_) {
