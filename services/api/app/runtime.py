@@ -208,6 +208,7 @@ from app.modules.jury.application.commands import JuryCommands
 from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.application.retakes import JuryRetakes
 from app.modules.jury.application.standings import JuryStandings
+from app.modules.student_records.application.next_cycle import NextCycleCommands, NextCycleQueries, NextCycleReader
 from app.modules.student_records.application.year_moves import YearMoveCommands, YearMoveQueries, YearMoveReader
 from app.modules.graduation.application.commands import GraduationCommands
 from app.modules.graduation.application.queries import DegreeRegister, GraduationQueries
@@ -571,6 +572,9 @@ class Runtime:
         move_reader = YearMoveReader(self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, self.student_hold_queries)
         self.year_move_queries = YearMoveQueries(move_reader)
         self.year_move_commands = YearMoveCommands(move_reader, self.student_record_commands, self.sessions)
+        cycle_reader = NextCycleReader(self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, _now)
+        self.next_cycle_queries = NextCycleQueries(cycle_reader, DegreeRegister(self.graduation_repo))
+        self.next_cycle_commands = NextCycleCommands(cycle_reader, self.student_record_commands, self.student_hold_queries, self.sessions)
         graduation_reader = GraduationReader(self.graduation_repo, self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, _now)
         self.graduation_queries = GraduationQueries(graduation_reader, self.graduation_repo, SqlIssuedDocumentReads(self.sessions))
         self.graduation_commands = GraduationCommands(graduation_reader, self.graduation_repo, self.student_record_commands, self.official_documents_commands, self.sessions, _now, audit=self.audit)

@@ -65,6 +65,17 @@ class _StudentRecordsState
                     },
                     icon: const Icon(Icons.event_repeat_outlined),
                     label: const Text('Passer à l’année suivante'))),
+          if (can('records.matriculate'))
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await context.push(
+                          '/campus/student-records/$institution/next-cycle');
+                      if (mounted) await reload();
+                    },
+                    icon: const Icon(Icons.school_outlined),
+                    label: const Text('Inscrire des diplômés en Master'))),
           if (rows.isEmpty)
             admissionEmpty(
                 'Aucun dossier',
@@ -249,6 +260,7 @@ class _StudentDossierState
   @override
   Widget build(BuildContext context) {
     final d = data, s = d?.student;
+    final severalCycles = d?.registrations.any((r) => r.cycle > 1) ?? false;
     return screen(
         _own ? 'Mon dossier étudiant' : 'Dossier étudiant',
         Icons.badge_outlined,
@@ -309,6 +321,7 @@ class _StudentDossierState
                                 title: Text(reg.yearName ??
                                     'Année académique non renseignée'),
                                 subtitle: Text([
+                                  if (severalCycles) 'Cycle ${reg.cycle}',
                                   if (reg.cohortName != null) reg.cohortName!,
                                   if (reg.cohortLevel != null) reg.cohortLevel!,
                                   admissionStatus(reg.state),
@@ -355,6 +368,7 @@ String _studentEvent(String v) => switch (v) {
       'year_advance_with_debts' => 'Passage avec dettes',
       'year_repeat' => 'Année reprise',
       'graduated' => 'Grade conféré',
+      'cycle_started' => 'Nouveau cycle',
       'degree_withdrawn' => 'Grade retiré',
       'identity_corrected' || 'identity_correction' => 'Correction d’identité',
       'state_changed' => 'Changement d’état',

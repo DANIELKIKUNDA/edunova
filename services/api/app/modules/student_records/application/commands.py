@@ -15,6 +15,8 @@ from app.modules.student_records.domain.policies import (
     ensure_compatible_cohort, ensure_no_existing_record, ensure_previous_registration_closed, ensure_may,
 )
 
+from app.modules.student_records.domain.cycles import ensure_may_return, ensure_year_is_new
+from app.modules.student_records.domain.student_lists import Place
 from app.modules.student_records.domain.year_moves import closes, earned_codes, ensure_follows_decision, same_level, state_in_new_year
 
 
@@ -37,7 +39,10 @@ class StudentRecordCommands:
   co=self.access.cohort(i,cohort_id)
   ensure_cohort_fits_campaign(applicant,co)
   ensure_cohort_follows_admitted_curriculum(self.academic.cohort_curriculum_id(i,cohort_id),applicant)
-  ensure_no_existing_record(self.repo.by_account(i,applicant.account_id))
+  former=self.repo.by_account(i,applicant.account_id)
+  if former:
+   former=self.repo.get_for_update(former.id);ensure_may_return(former);self.holds.ensure_clear(i,former.id,Process.REGISTRATION)
+   return self.start_cycle(a,i,former,Place(cohort_id,co.id,'',applicant.program_unit_id,applicant.academic_year_id,applicant.curriculum_id),review_id,applicant.application_id)
   # Every refusal of Campus happens before the first write.
   self.campus.ensure_can_admit(a,i,applicant.account_id)
   matricule=self._new_matricule(i,applicant.academic_year_id);n=self.now();s=StudentRecord(uuid4().hex,i,applicant.account_id,matricule,review_id,applicant.application_id,applicant.program_unit_id,applicant.curriculum_id,cohort_id,applicant.given_names,applicant.family_name,applicant.birth_date,applicant.nationality_code,applicant.email,applicant.phone_number,StudentState.ACTIVE,1,n,n);self.repo.save(s)
@@ -99,15 +104,27 @@ class StudentRecordCommands:
    if closes(reg):self.repo.save_registration(reg.change_state(RegistrationState.COMPLETED),reg.row_version)
   return self._file(a,s,s.graduated(self.now()),'graduated',note)
  @transactional
- def reopen_graduate(self,a,i,sid,reason):
-  s=self.repo.get_for_update(sid);y=s.reopened(self.now())
-  return y if y is s else self._file(a,s,y,'degree_withdrawn',reason)
+ def reopen_graduate(self,a,i,sid,cycle,reason):
+  s=self.repo.get_for_update(sid);y=s.reopened(cycle,self.now())
+  return self._file(a,s,replace(s,row_version=s.row_version+1) if y is s else y,'degree_withdrawn',reason)
  def _file(self,a,s,y,event,note):
   self.repo.save(y,s.row_version);self._event(a,y,event,s.state,note);self._audit(a,f'student.{event}',y,{'note':note});return y
+ @transactional
+ def start_cycle(self,a,i,s,place,review_id=None,application_id=None):
+  """Former student, same file and number. The callers have checked who may come back, and the holds."""
+  regs=self.repo.registrations(s.id)
+  ensure_year_is_new(self.repo.registration(s.id,place.academic_year_id))
+  ensure_previous_registration_closed(regs)
+  if regs:ensure_academic_year_progresses(self.access.period(i,regs[-1].academic_year_id),self.access.period(i,place.academic_year_id))
+  self.campus.ensure_can_admit(a,i,s.account_id)
+  y=s.in_next_cycle(place,self.now(),review_id,application_id);self.repo.save(y,s.row_version)
+  self._history(a,y,'cycle_started',f'Cycle {y.cycle}',{'program_unit_id':s.program_unit_id,'admission_review_id':s.admission_review_id,'state':s.state.value},{'program_unit_id':y.program_unit_id,'admission_review_id':review_id})
+  self.campus.move_student(a,i,account_id=s.account_id,unit_id=place.program_unit_id,cohort_id=place.id)
+  self._first_registration(a,y,place.academic_year_id,'cycle_started',s.state);return y
  def _next_registration(self,a,i,s,year_id,cohort_id,curriculum_id,earned,event,note=None):
   self.campus.ensure_can_enroll(a,i,s.account_id)
   kept=earned_codes(self.repo.course_registrations(s.id),earned)
-  n=self.now();reg=AcademicRegistration(uuid4().hex,s.id,i,year_id,cohort_id,curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg,kept)
+  n=self.now();reg=AcademicRegistration(uuid4().hex,s.id,i,year_id,cohort_id,curriculum_id,RegistrationState.ENROLLED,a,n,1,s.cycle);self.repo.save_registration(reg);self._snapshot_courses(s,reg,kept)
   y=replace(s,cohort_id=cohort_id,curriculum_id=curriculum_id,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self.campus.enroll_student(a,i,account_id=s.account_id,cohort_id=cohort_id);self._event(a,y,event,s.state,note or cohort_id);self._audit(a,f'student.{event}',y,{'cohort_id':cohort_id,'academic_year_id':year_id,'courses_kept':len(kept)});return reg
  @transactional
  def correct_identity(self,a,i,sid,expected,reason,**changes):
@@ -128,8 +145,8 @@ class StudentRecordCommands:
   matricule=self.repo.next_matricule(i,year_id,prefix)
   while self.repo.matricule_taken(i,matricule):matricule=self.repo.next_matricule(i,year_id,prefix)
   return matricule
- def _first_registration(self,a,s,year_id,event):
-  reg=AcademicRegistration(uuid4().hex,s.id,s.institution_id,year_id,s.cohort_id,s.curriculum_id,RegistrationState.ENROLLED,a,self.now(),1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,event);self._audit(a,f'student.{event}',s,{'matricule':s.matricule,'cohort_id':s.cohort_id})
+ def _first_registration(self,a,s,year_id,event,old=None):
+  reg=AcademicRegistration(uuid4().hex,s.id,s.institution_id,year_id,s.cohort_id,s.curriculum_id,RegistrationState.ENROLLED,a,self.now(),1,s.cycle);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,event,old);self._audit(a,f'student.{event}',s,{'matricule':s.matricule,'cohort_id':s.cohort_id})
  def _snapshot_courses(self,s,reg,earned=frozenset()):
   courses=self.academic.courses(reg.curriculum_id);rows=[StudentCourseRegistration(uuid4().hex,reg.id,s.id,c.id,c.semester,c.code,c.title,c.credits,state_in_new_year(c,earned),self.now()) for c in courses];self.repo.save_course_registrations(rows);return rows
  def _history(self,a,s,action,reason,before=None,after=None):

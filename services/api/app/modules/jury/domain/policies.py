@@ -242,6 +242,10 @@ def ends_programme(courses, level):
     return bool(courses) and max(c.semester for c in courses) in semesters_of_level(courses, level)
 
 
+def begins_programme(courses, level):
+    return bool(courses) and min(c.semester for c in courses) in semesters_of_level(courses, level)
+
+
 def year_result(by_semester):
     """(average, credits behind it, honour, scale): the official one, or the mean of one jury per semester."""
     judged = list({session.id: (session, outcome) for session, outcome in by_semester.values()}.values())

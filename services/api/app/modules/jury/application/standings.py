@@ -3,7 +3,7 @@ from app.modules.jury.application.read_models import YearStanding
 from app.modules.jury.application.transcripts import Transcripts
 from app.modules.jury.domain.model import is_settled, must_take_again
 from app.modules.jury.domain.policies import (
-    decisions_by_semester, ends_programme, not_earned, registered_courses, semesters_of_level, year_result, year_verdict)
+    begins_programme, decisions_by_semester, ends_programme, not_earned, registered_courses, semesters_of_level, year_result, year_verdict)
 
 
 class JuryStandings:
@@ -43,5 +43,11 @@ class JuryStandings:
                             tuple(sorted({o.evidence_hash for _, o in judged.values()})))
 
     def ends_programme(self, institution_id, cohort_id, curriculum_id):
+        return ends_programme(*self._programme(institution_id, cohort_id, curriculum_id))
+
+    def begins_programme(self, institution_id, cohort_id, curriculum_id):
+        return begins_programme(*self._programme(institution_id, cohort_id, curriculum_id))
+
+    def _programme(self, institution_id, cohort_id, curriculum_id):
         cohort = self.campus.cohort_label(institution_id, cohort_id)
-        return ends_programme(self.academic.courses(curriculum_id), cohort.code if cohort else None)
+        return self.academic.courses(curriculum_id), cohort.code if cohort else None

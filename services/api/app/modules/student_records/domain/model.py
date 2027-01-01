@@ -21,7 +21,7 @@ REGISTRATION_TRANSITIONS={
 IDENTITY_FIELDS=frozenset({'given_names','family_name','birth_date','nationality_code','email','phone_number'})
 @dataclass(frozen=True)
 class StudentRecord:
- id:str; institution_id:str; account_id:str; matricule:str; admission_review_id:str|None; application_id:str|None; program_unit_id:str; curriculum_id:str; cohort_id:str; given_names:str; family_name:str; birth_date:str|None; nationality_code:str|None; email:str|None; phone_number:str|None; state:StudentState; row_version:int; created_at:datetime; updated_at:datetime
+ id:str; institution_id:str; account_id:str; matricule:str; admission_review_id:str|None; application_id:str|None; program_unit_id:str; curriculum_id:str; cohort_id:str; given_names:str; family_name:str; birth_date:str|None; nationality_code:str|None; email:str|None; phone_number:str|None; state:StudentState; row_version:int; created_at:datetime; updated_at:datetime; cycle:int=1
 
  @property
  def is_active(self):return self.state==StudentState.ACTIVE
@@ -36,9 +36,12 @@ class StudentRecord:
   """Only a degree written in the register leads here, never a state chosen by hand."""
   if not self.is_active:raise ValueError('student_active_record_required')
   return self._in(StudentState.GRADUATED,now)
- def reopened(self,now):
-  """Its degree no longer stands."""
-  return self._in(StudentState.ACTIVE,now) if self.state==StudentState.GRADUATED else self
+ def reopened(self,cycle,now):
+  """The degree of its present cycle no longer stands; an older one changes nothing to what is studied today."""
+  return self._in(StudentState.ACTIVE,now) if self.state==StudentState.GRADUATED and self.cycle==cycle else self
+ def in_next_cycle(self,place,now,review_id=None,application_id=None):
+  """Another programme, in the same file and under the same number."""
+  return replace(self._in(StudentState.ACTIVE,now),cycle=self.cycle+1,program_unit_id=place.program_unit_id,curriculum_id=place.curriculum_id,cohort_id=place.id,admission_review_id=review_id,application_id=application_id)
  def _in(self,state,now):return replace(self,state=state,row_version=self.row_version+1,updated_at=now)
  def identity_changes(self,requested):
   """Keeps the correctable fields whose value really differs."""
@@ -47,7 +50,7 @@ class StudentRecord:
   return changes
 @dataclass(frozen=True)
 class AcademicRegistration:
- id:str; student_id:str; institution_id:str; academic_year_id:str; cohort_id:str; curriculum_id:str; state:RegistrationState; registered_by:str; registered_at:datetime; row_version:int
+ id:str; student_id:str; institution_id:str; academic_year_id:str; cohort_id:str; curriculum_id:str; state:RegistrationState; registered_by:str; registered_at:datetime; row_version:int; cycle:int=1
 
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('student_registration_concurrent_modification')
