@@ -341,7 +341,8 @@ class ApiStaffAdmissions
                 List<String>.from(r['allowed_transitions'] ?? []),
                 yearName: optionalText(r, 'academic_year_name'),
                 cohortName: optionalText(r, 'cohort_name'),
-                cohortLevel: optionalText(r, 'cohort_level')))
+                cohortLevel: optionalText(r, 'cohort_level'),
+                cycle: r['cycle'] as int? ?? 1))
             .toList(growable: false),
         jsonRows(x['courses'])
             .map((c) => RegisteredCourse(

@@ -71,6 +71,8 @@ String lineProblem(String code) => switch (code) {
       'matricule_twice' => 'ce matricule est deux fois dans la liste',
       'person_twice' =>
         'ce nom est deux fois : ajoutez le matricule ou la date de naissance',
+      'former_student' =>
+        'ancien étudiant : ouvrez-lui un nouveau cycle, son dossier existe déjà',
       'looks_enrolled' =>
         'cet étudiant semble déjà inscrit avec un autre matricule',
       _ => 'ligne à vérifier',

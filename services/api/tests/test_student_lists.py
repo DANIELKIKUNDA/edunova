@@ -95,9 +95,9 @@ def read(rows, students=(), places=(ROOM,), chosen='c1'):
 
 
 class Enrolled:
-    def __init__(self, family, given, matricule, birth=None, cohort='c1'):
+    def __init__(self, family, given, matricule, birth=None, cohort='c1', state='active'):
         self.family_name, self.given_names, self.matricule = family, given, matricule
-        self.birth_date, self.cohort_id = birth, cohort
+        self.birth_date, self.cohort_id, self.state = birth, cohort, state
 
 
 def test_the_list_is_read_as_schools_write_it():

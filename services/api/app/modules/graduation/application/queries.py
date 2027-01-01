@@ -22,6 +22,10 @@ class DegreeRegister:
         award = self.repo.standing_award(institution_id, student_id)
         return published(award) if award else None
 
+    def all_standing(self, institution_id):
+        """{student: the last degree}."""
+        return {a.student_id: published(a) for a in reversed(self.repo.awards(institution_id)) if a.is_conferred}
+
     def many(self, institution_id, award_ids):
         return tuple(published(a) for a in self.repo.awards(institution_id, ids=award_ids) if a.is_conferred)
 

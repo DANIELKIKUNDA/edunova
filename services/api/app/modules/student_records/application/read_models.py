@@ -24,6 +24,7 @@ class RegistrationView:
     cohort_id: Any
     state: Any
     registered_at: Any
+    cycle: Any
 
 
 @dataclass(frozen=True)

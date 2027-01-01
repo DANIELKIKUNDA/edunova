@@ -59,18 +59,20 @@ def ensure_diplomas_found(documents):
 
 def transcript_courses(registrations, course_registrations):
     """Decided courses of the enrolled or completed registrations, in transcript order."""
-    registrations = sorted(registrations, key=lambda r: (r.academic_year_id, r.id))
-    ids = {r.id for r in registrations if r.state in {'enrolled', 'completed'}}
+    cycles = {r.id: r.cycle for r in registrations if r.state in {'enrolled', 'completed'}}
     courses = sorted(
-        (c for c in course_registrations if c.registration_id in ids and c.state in {'validated', 'failed'}),
-        key=lambda c: (c.semester, c.course_code or '', c.course_title, c.id))
+        (c for c in course_registrations if c.registration_id in cycles and c.state in {'validated', 'failed'}),
+        key=lambda c: (cycles[c.registration_id], c.semester, c.course_code or '', c.course_title, c.id))
     if not courses:
         raise ValueError('official_document_transcript_results_missing')
     return courses
 
 
-def transcript_lines(courses, published_results):
-    """(printed lines, evidence hash). Every course needs a matching published result."""
+def transcript_lines(courses, published_results, cycles=()):
+    """(printed lines, evidence hash). Every course needs a matching published result.
+
+    `cycles` is {registration: cycle}; the cycle is printed once there are several."""
+    several = len(set(dict(cycles).values())) > 1
     ledger = {x.course_registration_id: x for x in published_results}
     if any(c.id not in ledger for c in courses):
         raise ValueError('official_document_transcript_published_provenance_required')
@@ -82,7 +84,8 @@ def transcript_lines(courses, published_results):
             raise ValueError('official_document_transcript_state_provenance_mismatch')
         cr = '' if c.credits is None else f'{c.credits:g}'
         outcome = 'REUSSI' if result.passed else 'ECHEC'
-        lines.append(f'S{c.semester} | {c.course_code or "-"} | {c.course_title} | {cr} cr | {result.percent:.2f}% | {outcome}')
+        cycle = f'Cycle {cycles[c.registration_id]} | ' if several else ''
+        lines.append(f'{cycle}S{c.semester} | {c.course_code or "-"} | {c.course_title} | {cr} cr | {result.percent:.2f}% | {outcome}')
         proof.append({'course_registration_id': c.id, 'curriculum_course_id': c.curriculum_course_id,
                       'code': c.course_code, 'title': c.course_title, 'semester': c.semester, 'credits': c.credits,
                       'state': c.state.value, 'gradebook_id': result.gradebook_id, 'offering_id': result.offering_id,

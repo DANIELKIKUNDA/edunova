@@ -309,6 +309,21 @@ def finalists(school):
            {'semesters': (1,), 'compensate_in_semester': False, 'honours': 'distinction'}, 60)
 
 
+def masters(school):
+    """Next year, the graduates of the institute may go on."""
+    catalog, mine, unit = r.academic_catalog_commands, (school.owner, school.id), school.programmes['NUT']
+    plan = catalog.create(*mine, program_unit_id=unit.id, effective_academic_year_id=school.next_year.id, code='MNUT',
+                          title='Programme Master Nutrition', version=2)
+    for semester, code, title, level in ((1, 'NCLIN', 'Nutrition clinique', 'M1'), (2, 'RECH', 'Méthodes de recherche', 'M1'),
+                                         (3, 'POLNUT', 'Politiques nutritionnelles', 'M2'), (4, 'MEM', 'Mémoire', 'M2')):
+        catalog.add_course(*mine, plan.id, semester=semester, ue_code=f'UE-{code}', code=code, title=title, credits=30,
+                           total_hours=450, level=level)
+    catalog.publish(*mine, plan.id, r.academic_catalog_repo.curriculum(school.id, plan.id).row_version)
+    cohort = r.campus_commands.create_cohort(*mine, program_unit_id=unit.id, academic_period_id=school.next_year.id,
+                                             name='Master 1 Nutrition', level='M1')
+    catalog.bind_cohort(*mine, plan.id, cohort.id)
+
+
 def offices(school, medicine, computing):
     desk = r.service_desk_commands
     for (student, person), kind, subject, days in zip(
@@ -361,6 +376,7 @@ def main(target):
     offices(school, medicine, computing)
     second_session(school, staff['rose'])
     finalists(school)
+    masters(school)
     with open(target, 'w', encoding='utf-8') as file:
         json.dump({'institution': school.id, 'mot_de_passe': secret, 'comptes': school.logins}, file,
                   ensure_ascii=False, indent=2)

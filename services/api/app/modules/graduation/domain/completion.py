@@ -48,6 +48,7 @@ class Completion:
     honour: str | None
     problem: str | None
     evidence: tuple[str, ...]
+    cycle: int = 1
 
     @property
     def credits(self):
@@ -108,7 +109,7 @@ def completion_of(student, years, recognised, terms, honour_on):
         student.id, student.matricule, f'{student.family_name} {student.given_names}'.strip(), student.row_version,
         earned, recognised, missing, average, honour,
         problem_of(years, earned + recognised, missing, terms.required_credits),
-        tuple(e for y in years for e in y.evidence))
+        tuple(e for y in years for e in y.evidence), student.cycle)
 
 
 def finishes_here(student, registration):
@@ -119,3 +120,8 @@ def finishes_here(student, registration):
 def is_followed(course):
     """A course the student withdrew from is not part of the programme to complete."""
     return course.state != 'withdrawn'
+
+
+def of_present_cycle(student, registrations):
+    """A bachelor's years are not years of the master's."""
+    return [r for r in registrations if r.cycle == student.cycle]

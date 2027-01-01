@@ -169,6 +169,14 @@ class CampusStudentCommands:
             repo.save_membership(updated, updated.row_version - 1)
         self.enroll_student(actor_id, institution_id, account_id=account_id, cohort_id=cohort_id)
 
+    def move_student(self, actor_id: str, institution_id: str, *, account_id: str, unit_id: str, cohort_id: str) -> None:
+        """A former student comes back, perhaps to another faculty."""
+        membership = self.campus.repo.membership(institution_id, account_id)
+        if membership and is_active_membership(membership.state):
+            moved = replace(membership, unit_id=unit_id, row_version=membership.row_version + 1, updated_at=self.now())
+            self.campus.repo.save_membership(moved, membership.row_version)
+        self.admit_student(actor_id, institution_id, account_id=account_id, unit_id=unit_id, cohort_id=cohort_id)
+
     def ensure_can_enroll(self, actor_id: str, institution_id: str, account_id: str) -> None:
         self.queries.membership(actor_id, institution_id)
         self.queries.ensure_writable(institution_id)

@@ -68,13 +68,14 @@ class PriorCredits:
     reason: str
     recognised_by: str
     recognised_at: datetime
+    cycle: int = 1  # of the student's file
 
     @staticmethod
-    def recognise(id, institution_id, student_id, credits, reason, actor_id, now):
+    def recognise(id, institution_id, student_id, credits, reason, actor_id, now, cycle=1):
         """A later recognition replaces the former; zero cancels it."""
         if not 0 <= credits <= MAX_CREDITS:
             raise ValueError('graduation_credits_invalid')
-        return PriorCredits(id, institution_id, student_id, float(credits), written_reason(reason), actor_id, now)
+        return PriorCredits(id, institution_id, student_id, float(credits), written_reason(reason), actor_id, now, cycle)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +102,7 @@ class Award:
     withdrawn_by: str | None = None
     withdrawn_at: datetime | None = None
     withdrawal_reason: str | None = None
+    cycle: int = 1  # of the student's file
 
     @property
     def register_number(self):

@@ -79,6 +79,12 @@ class Progress:
 _BEST_STATE = {'validated': 0, 'exempted': 1, 'enrolled': 2, 'failed': 3, 'withdrawn': 4}
 
 
+def of_present_cycle(registrations):
+    """Progress is measured in the programme followed today, not in the ones already finished."""
+    last = max((r.cycle for r in registrations), default=None)
+    return tuple(r for r in registrations if r.cycle == last)
+
+
 def distinct_courses(courses):
     """A new academic year copies the curriculum again: each course counts once, at its best."""
     best = {}
