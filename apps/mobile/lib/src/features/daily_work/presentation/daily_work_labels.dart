@@ -56,3 +56,12 @@ String hourLabel(DateTime date) {
   final hour = date.toLocal();
   return '${hour.hour.toString().padLeft(2, '0')}:${hour.minute.toString().padLeft(2, '0')}';
 }
+
+String juryStepLabel(JuryStep step) => switch (step) {
+      JuryStep.members => 'Membres du jury à compléter',
+      JuryStep.evaluate => 'Résultats à calculer',
+      JuryStep.vote => 'Vote en cours',
+      JuryStep.lock => 'Votes terminés, délibération à verrouiller',
+      JuryStep.minutes => 'Procès-verbal à rédiger',
+      JuryStep.publish => 'Décisions à publier',
+    };

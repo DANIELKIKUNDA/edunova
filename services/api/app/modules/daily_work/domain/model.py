@@ -12,6 +12,10 @@ DAYS_AHEAD = 7
 EXAM_DAYS_AHEAD = 30
 RESULT_DAYS_SHOWN = 14
 GAP_DAYS_SHOWN = 7
+COURSES_ON_FIRST_SCREEN = 5
+REPORT_DAYS_ALLOWED = 7
+# Marks are often published after the semester itself is over.
+MARKS_DAYS_AFTER_PERIOD = 120
 _MOST_SERIOUS_FIRST = {'high': 0, 'medium': 1, 'low': 2}
 
 
@@ -107,3 +111,14 @@ def registrations_without_fees(enrolled, scopes, charged):
     """Registered students nobody asked anything of, where the fees are already published."""
     return sum((programme, year) in scopes and registration not in charged
                for registration, programme, year in enrolled)
+
+
+def course_list(lines):
+    """How many in all, and the first ones to show."""
+    return {'count': len(lines), 'items': lines[:COURSES_ON_FIRST_SCREEN]}
+
+
+def marks_awaited(ended, now):
+    """The exam that ended longest ago comes first."""
+    days = {offering: max((now - at.replace(tzinfo=at.tzinfo or now.tzinfo)).days, 0) for offering, at in ended.items()}
+    return sorted(days.items(), key=lambda item: (-item[1], item[0]))

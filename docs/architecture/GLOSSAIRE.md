@@ -36,7 +36,7 @@ Les noms du code restent en anglais pour le moment. Les écrans destinés aux ut
 | `student_overview` | vue d’ensemble de l’étudiant (lecture seule) |
 | `access_control` | fonctions et permissions de chaque établissement |
 | `student_holds` | ce qui bloque un étudiant, et les dérogations |
-| `daily_work` | le travail du jour de chacun (guichet, admissions, enseignant, étudiant, caisse), en lecture seule |
+| `daily_work` | le travail du jour de chacun (guichet, admissions, enseignant, étudiant, caisse, doyen et jury), en lecture seule |
 | `operations` | exploitation |
 | `payment_gateway` | passerelle de paiement |
 | `pedagogical_intelligence` | intelligence pédagogique |

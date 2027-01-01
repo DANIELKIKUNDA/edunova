@@ -94,7 +94,7 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
 
 DayOfWork dayOfWorkFrom(WorkJson x) {
   WorkJson? part(String key) => x[key] == null ? null : _row(x[key]);
-  final money = part('money'),
+  final courses = part('courses'), money = part('money'),
       learning = part('learning'),
       teaching = part('teaching'),
       admissions = part('admissions'),
@@ -102,6 +102,22 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
       registrations = part('registrations'),
       followUp = part('follow_up');
   return DayOfWork(
+      courses: courses == null
+          ? null
+          : CoursesWork(
+              _courseList(courses['without_teacher']),
+              _courseList(courses['marks_awaited']),
+              _courseList(courses['unwritten_lessons'])),
+      juries: x['juries'] == null
+          ? null
+          : _rows(x['juries'])
+              .map((j) => JuryInProgress(j['id'] as String, j['name'] as String,
+                  JuryStep.values.byName(j['step'] as String),
+                  cohort: j['cohort'] as String?,
+                  files: j['files'] as int,
+                  filesToVote: j['files_to_vote'] as int,
+                  myVotes: j['my_votes_awaited'] as int))
+              .toList(),
       money: money == null ? null : _money(money),
       learning: learning == null ? null : _learning(learning),
       teaching: teaching == null ? null : _teaching(teaching),
@@ -127,6 +143,20 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                       c['category'] as String, c['description'] as String,
                       urgent: c['severity'] == 'high'))
                   .toList()));
+}
+
+CourseList _courseList(Object? raw) {
+  final x = _row(raw);
+  return CourseList(
+      x['count'] as int,
+      _rows(x['items'])
+          .map((c) => CourseToFollow(
+              c['offering_id'] as String, c['course'] as String,
+              cohort: c['cohort'] as String?,
+              teachers: [...(c['teachers'] as List).cast<String>()],
+              days: c['days'] as int? ?? 0,
+              lessons: c['lessons'] as int? ?? 0))
+          .toList());
 }
 
 MoneyWork _money(WorkJson x) {

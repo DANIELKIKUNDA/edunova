@@ -165,6 +165,39 @@ class LearningWork {
   final List<AttentionPoint> attention;
 }
 
+class CourseToFollow {
+  const CourseToFollow(this.offeringId, this.course,
+      {this.cohort, this.teachers = const [], this.days = 0, this.lessons = 0});
+  final String offeringId, course;
+  final String? cohort;
+  final List<String> teachers;
+  final int days, lessons;
+}
+
+class CourseList {
+  const CourseList(this.count, this.items);
+  final int count;
+  final List<CourseToFollow> items;
+}
+
+/// What a dean or an academic secretary follows in the courses.
+class CoursesWork {
+  const CoursesWork(
+      this.withoutTeacher, this.marksAwaited, this.unwrittenLessons);
+  final CourseList withoutTeacher, marksAwaited, unwrittenLessons;
+}
+
+enum JuryStep { members, evaluate, vote, lock, minutes, publish }
+
+class JuryInProgress {
+  const JuryInProgress(this.id, this.name, this.step,
+      {this.cohort, this.files = 0, this.filesToVote = 0, this.myVotes = 0});
+  final String id, name;
+  final String? cohort;
+  final JuryStep step;
+  final int files, filesToVote, myVotes;
+}
+
 class OwnDrawer {
   const OwnDrawer(this.currency, this.openedAt, this.receipts, this.received);
   final String currency;
@@ -227,10 +260,14 @@ class MoneyWork {
 
 class DayOfWork {
   const DayOfWork(
-      {this.money,
+      {this.courses,
+      this.juries,
+      this.money,
       this.learning,
       this.teaching,
       this.admissions, this.requests, this.registrations, this.followUp});
+  final CoursesWork? courses;
+  final List<JuryInProgress>? juries;
   final MoneyWork? money;
   final LearningWork? learning;
   final TeachingWork? teaching;
@@ -240,6 +277,8 @@ class DayOfWork {
   final FollowUpWork? followUp;
 
   bool get isEmpty =>
+      courses == null &&
+      juries == null &&
       money == null &&
       learning == null &&
       teaching == null &&
@@ -249,6 +288,8 @@ class DayOfWork {
       followUp == null;
 
   static const permissions = {
+    'courses.view_all',
+    'jury.view',
     'finance.view',
     'courses.logbook',
     'work.validate',

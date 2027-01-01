@@ -10,6 +10,7 @@ import '../application/daily_work_ports.dart';
 import '../domain/daily_work.dart';
 import '../infrastructure/api_daily_work.dart';
 import 'daily_work_labels.dart';
+import 'faculty_work.dart';
 import 'learning_work.dart';
 import 'money_work.dart';
 import 'teaching_work.dart';
@@ -142,6 +143,8 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
                 : mine.toDo.map(_line).toList()),
         const SizedBox(height: 20),
       ],
+      if (day.courses != null || day.juries != null)
+        ..._faculty(FacultyWorkLines(day, _id)),
       if (day.money != null)
         ..._money(MoneyWorkLines(day.money!, _id, DateTime.now())),
       _tiles(day),
@@ -217,6 +220,31 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
           _section('Nouvelles cotes', day.results.map(_line).toList()),
         const SizedBox(height: 8),
       ];
+
+  List<Widget> _faculty(FacultyWorkLines faculty) {
+    final juries = faculty.juries, courses = faculty.courses;
+    return [
+      if (juries.isNotEmpty)
+        _section('Jurys en cours', juries.map(_line).toList()),
+      for (final group in courses)
+        _section('${group.title} (${group.count})', [
+          ...group.lines.map(_line),
+          if (group.count > group.lines.length)
+            ListTile(
+                title: const Text('Voir tous les cours'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _go('/campus/pedagogy/$_id')),
+        ]),
+      if (juries.isEmpty && courses.isEmpty)
+        _section('Cours et jurys', const [
+          ListTile(
+              leading: Icon(Icons.check_circle_outline,
+                  color: EduNovaColors.success),
+              title: Text('Rien à relancer.'))
+        ]),
+      const SizedBox(height: 20),
+    ];
+  }
 
   List<Widget> _money(MoneyWorkLines money) => [
         if (money.drawer.isNotEmpty)

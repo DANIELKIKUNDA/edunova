@@ -3,7 +3,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from app.modules.jury.domain.model import JuryDecision, JuryMemberRole, JuryVoteChoice
+from app.modules.jury.domain.model import JuryState, JuryDecision, JuryMemberRole, JuryVoteChoice
 
 
 def ensure_curriculum_governs_cohort(binding, curriculum, curriculum_id, academic_year_id, cohort):
@@ -76,13 +76,30 @@ def _quorum_reached(session, members, outcomes, votes_for):
         return False
     eligible_ids = {m.account_id for m in voting}
     for outcome in outcomes():
-        votes = [v for v in votes_for(outcome.student_id) if v.account_id in eligible_ids]
-        voters = {v.account_id for v in votes if v.choice != JuryVoteChoice.ABSTAIN}
-        approvals = sum(1 for v in votes if v.choice == JuryVoteChoice.APPROVE)
-        rejections = sum(1 for v in votes if v.choice == JuryVoteChoice.REJECT)
-        if len(voters) < session.quorum or approvals <= rejections:
+        if not is_carried([v for v in votes_for(outcome.student_id) if v.account_id in eligible_ids], session.quorum):
             return False
     return True
+
+
+def is_carried(votes, quorum):
+    """Enough members spoke, and more of them for than against."""
+    voters = {v.account_id for v in votes if v.choice != JuryVoteChoice.ABSTAIN}
+    approvals = sum(1 for v in votes if v.choice == JuryVoteChoice.APPROVE)
+    rejections = sum(1 for v in votes if v.choice == JuryVoteChoice.REJECT)
+    return len(voters) >= quorum and approvals > rejections
+
+
+def next_step(state, quorum, voting_members, has_president, files, files_to_vote, has_minutes):
+    """What a session waits for, in the order a deliberation follows. None once published."""
+    if state == JuryState.PUBLISHED:
+        return None
+    if state == JuryState.LOCKED:
+        return 'publish' if has_minutes else 'minutes'
+    if voting_members < quorum or not has_president:
+        return 'members'
+    if not files:
+        return 'evaluate'
+    return 'vote' if files_to_vote else 'lock'
 
 
 def ensure_evidence_current(outcomes, current_hash):
