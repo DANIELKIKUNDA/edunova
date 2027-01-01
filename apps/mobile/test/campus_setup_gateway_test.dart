@@ -173,7 +173,6 @@ void main() {
         'PATCH /v1/campus/institutions/i/periods/p',
         'PATCH /v1/campus/institutions/i/cohorts/c',
         'GET /v1/campus/institutions/i/members',
-        'POST /v1/campus/institutions/i/members/invitations',
         'PATCH /v1/campus/institutions/i/members/a/role',
         'PATCH /v1/campus/institutions/i/members/a/state',
         'POST /v1/academic/institutions/i/curricula/c/prerequisites',
