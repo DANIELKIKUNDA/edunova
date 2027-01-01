@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/load_campus_workspace.dart';
 import '../domain/campus_directory.dart';
+import '../domain/campus_workspace.dart';
 import 'campus_membership_actions.dart';
 import 'campus_workspace_providers.dart';
 
