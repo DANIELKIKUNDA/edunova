@@ -238,7 +238,7 @@ class _StudentListState
                 icon: const Icon(Icons.how_to_reg_outlined),
                 label: Text(list.wrong.isEmpty
                     ? 'Inscrire ${_people(list.news.length)}'
-                    : 'Inscrire seulement les lignes correctes (${list.news.length})')),
+                    : 'Inscrire sans les erreurs (${list.news.length})')),
           ],
         ]),
         if (list.wrong.isNotEmpty) ...[
