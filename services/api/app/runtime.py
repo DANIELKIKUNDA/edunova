@@ -209,6 +209,11 @@ from app.modules.jury.application.queries import JuryQueries
 from app.modules.jury.application.retakes import JuryRetakes
 from app.modules.jury.application.standings import JuryStandings
 from app.modules.student_records.application.year_moves import YearMoveCommands, YearMoveQueries, YearMoveReader
+from app.modules.graduation.application.commands import GraduationCommands
+from app.modules.graduation.application.queries import DegreeRegister, GraduationQueries
+from app.modules.graduation.application.reader import GraduationReader
+from app.modules.graduation.infrastructure.sqlalchemy_repo import SqlGraduationRepository
+from app.modules.official_documents.infrastructure.diploma_pdf import bind_pages, render_diploma
 from app.modules.resits.application.access import ResitAccess
 from app.modules.resits.application.commands import ResitCommands
 from app.modules.resits.application.queries import ResitQueries, ResitsForJury
@@ -546,10 +551,11 @@ class Runtime:
         self.service_desk_repo = SqlServiceDeskRepository(self.sessions)
         self.service_desk_queries = ServiceDeskQueries(self.service_desk_repo,self.campus_access,self.student_record_repo,self.access_queries)
         self.service_desk_commands = ServiceDeskCommands(self.service_desk_repo,self.service_desk_queries,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit)
+        self.graduation_repo = SqlGraduationRepository(self.sessions)
         self.official_document_repo = SqlOfficialDocumentRepository(self.sessions, SqlRequestFulfilment())
         self.jury_repo = SqlJuryRepository(self.sessions)
-        self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.access_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
-        self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.student_hold_queries, jury=self.jury_repo, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_queries = OfficialDocumentQueries(self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.access_queries, bind=bind_pages, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
+        self.official_documents_commands = OfficialDocumentCommands(self.official_documents_queries, self.sessions, self.official_document_repo, self.service_desk_queries, self.campus_access, self.student_record_repo, _now, self.student_hold_queries, DegreeRegister(self.graduation_repo), render_diploma, audit=self.audit, academic_delivery_repo=self.academic_delivery_repo)
         self.resit_repo = SqlResitRepository(self.sessions)
         resits_for_jury = ResitsForJury(self.resit_repo)
         self.jury_commands = JuryCommands(self.jury_repo,self.campus_access,self.student_record_repo,self.sessions,_now,audit=self.audit,academic=self.academic_catalog_repo,results=SqlAcademicDeliveryReads(self.sessions),resits=resits_for_jury)
@@ -565,6 +571,9 @@ class Runtime:
         move_reader = YearMoveReader(self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, self.student_hold_queries)
         self.year_move_queries = YearMoveQueries(move_reader)
         self.year_move_commands = YearMoveCommands(move_reader, self.student_record_commands, self.sessions)
+        graduation_reader = GraduationReader(self.graduation_repo, self.student_record_repo, self.campus_access, self.academic_catalog_access, self.access_queries, standings, _now)
+        self.graduation_queries = GraduationQueries(graduation_reader, self.graduation_repo, SqlIssuedDocumentReads(self.sessions))
+        self.graduation_commands = GraduationCommands(graduation_reader, self.graduation_repo, self.student_record_commands, self.official_documents_commands, self.sessions, _now, audit=self.audit)
         list_reader = StudentListReader(self.student_record_repo, self.campus_access, self.academic_catalog_access,
                                         self.access_queries, SpreadsheetFiles(), _now)
         self.student_list_queries = StudentListQueries(list_reader)

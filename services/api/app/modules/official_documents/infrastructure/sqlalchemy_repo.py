@@ -1,4 +1,4 @@
-from sqlalchemy import String,DateTime,LargeBinary,ForeignKey,select,UniqueConstraint,update
+from sqlalchemy import String,DateTime,LargeBinary,ForeignKey,Index,select,text,UniqueConstraint,update
 from sqlalchemy.orm import Mapped,mapped_column
 from app.shared.infrastructure.database import Base
 from app.modules.service_desk.application.fulfilment_ports import RequestFulfilment
@@ -6,11 +6,12 @@ from app.modules.official_documents.domain.model import OfficialDocument,Documen
 from app.modules.official_documents.domain.policies import ensure_active_document_revoked,ensure_replacement_source_revoked,ensure_template_publishable
 class OfficialDocumentRow(Base):
  __tablename__='official_documents'
- __table_args__=(UniqueConstraint('institution_id','serial_number',name='uq_official_serial'),UniqueConstraint('institution_id','service_request_id',name='uq_official_request'),UniqueConstraint('verification_token_hash',name='uq_official_token'),)
+ __table_args__=(UniqueConstraint('institution_id','serial_number',name='uq_official_serial'),UniqueConstraint('institution_id','service_request_id',name='uq_official_request'),UniqueConstraint('verification_token_hash',name='uq_official_token'),Index('uq_official_standing_diploma','award_id',unique=True,postgresql_where=text("state = 'issued'"),sqlite_where=text("state = 'issued'")),)
  id:Mapped[str]=mapped_column(String(64),primary_key=True)
  institution_id:Mapped[str]=mapped_column(String(64),index=True)
  student_id:Mapped[str]=mapped_column(String(64),index=True)
- service_request_id:Mapped[str]=mapped_column(String(64),ForeignKey('student_service_requests.id'))
+ service_request_id:Mapped[str|None]=mapped_column(String(64),ForeignKey('student_service_requests.id'),nullable=True)
+ award_id:Mapped[str|None]=mapped_column(String(64),ForeignKey('degree_awards.id'),nullable=True)
  serial_number:Mapped[str]=mapped_column(String(100));kind:Mapped[str]=mapped_column(String(40));title:Mapped[str]=mapped_column(String(200));sha256_hex:Mapped[str]=mapped_column(String(64));pdf_bytes:Mapped[bytes]=mapped_column(LargeBinary);verification_token_hash:Mapped[str]=mapped_column(String(64),index=True);state:Mapped[str]=mapped_column(String(20));issued_by:Mapped[str]=mapped_column(String(64));issued_at:Mapped[object]=mapped_column(DateTime(timezone=True));revoked_by:Mapped[str|None]=mapped_column(String(64),nullable=True);revoked_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True);revocation_reason:Mapped[str|None]=mapped_column(String(1000),nullable=True);source_evidence_hash:Mapped[str|None]=mapped_column(String(64),nullable=True);source_jury_outcome_id:Mapped[str|None]=mapped_column(String(64),nullable=True);replaces_document_id:Mapped[str|None]=mapped_column(String(64),nullable=True);issuer_name:Mapped[str|None]=mapped_column(String(240),nullable=True);issuer_legal_name:Mapped[str|None]=mapped_column(String(240),nullable=True);issuer_country_code:Mapped[str|None]=mapped_column(String(2),nullable=True);template_version:Mapped[str]=mapped_column(String(40),default='official-v1')
 
 class OfficialDocumentEventRow(Base):
@@ -37,7 +38,7 @@ class OfficialDocumentTemplateRow(Base):
  retired_by:Mapped[str|None]=mapped_column(String(64),nullable=True);retired_at:Mapped[object|None]=mapped_column(DateTime(timezone=True),nullable=True)
 
 def convert(r):
- return OfficialDocument(r.id,r.institution_id,r.student_id,r.service_request_id,r.serial_number,r.kind,r.title,r.sha256_hex,r.pdf_bytes,r.verification_token_hash,DocumentState(r.state),r.issued_by,r.issued_at,r.revoked_by,r.revoked_at,r.revocation_reason,r.source_evidence_hash,r.source_jury_outcome_id,r.replaces_document_id,r.issuer_name,r.issuer_legal_name,r.issuer_country_code,r.template_version) if r else None
+ return OfficialDocument(r.id,r.institution_id,r.student_id,r.service_request_id,r.serial_number,r.kind,r.title,r.sha256_hex,r.pdf_bytes,r.verification_token_hash,DocumentState(r.state),r.issued_by,r.issued_at,r.revoked_by,r.revoked_at,r.revocation_reason,r.source_evidence_hash,r.source_jury_outcome_id,r.replaces_document_id,r.issuer_name,r.issuer_legal_name,r.issuer_country_code,r.template_version,r.award_id) if r else None
 class SqlOfficialDocumentRepository:
  def __init__(self,sf,fulfilment:RequestFulfilment):self.sf=sf;self.fulfilment=fulfilment
  def get(self,i,d):
@@ -52,6 +53,13 @@ class SqlOfficialDocumentRepository:
    s.add(OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}));s.flush()  # its events refer to it
    if document_event:s.add(OfficialDocumentEventRow(**document_event.__dict__))
    s.commit()
+ def issue_many(self,issued):
+  with self.sf() as s:
+   s.add_all([OfficialDocumentRow(**{**doc.__dict__,'state':doc.state.value}) for doc,_ in issued]);s.flush()
+   s.add_all([OfficialDocumentEventRow(**event.__dict__) for _,event in issued]);s.commit()
+ def standing_diplomas(self,i,award_ids):
+  """{award: document}, without the PDF."""
+  with self.sf() as s:return dict(s.execute(select(OfficialDocumentRow.award_id,OfficialDocumentRow.id).where(OfficialDocumentRow.institution_id==i,OfficialDocumentRow.award_id.in_(list(award_ids)),OfficialDocumentRow.state=='issued')).tuples().all())
  def revoke(self,i,d,actor,reason,now,event=None):
   with self.sf() as s:
    q=s.execute(update(OfficialDocumentRow).where(OfficialDocumentRow.institution_id==i,OfficialDocumentRow.id==d,OfficialDocumentRow.state=='issued').values(state='revoked',revoked_by=actor,revoked_at=now,revocation_reason=reason))

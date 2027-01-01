@@ -86,6 +86,7 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
         _ when detail.contains('concurrent') => 'conflict',
         _ when detail.startsWith('student_hold_') => 'student_hold',
         _ when detail.contains('template_required') => 'document_template',
+        _ when detail.contains('degree_required') => 'degree_required',
         _ => 'refused',
       });
     }
