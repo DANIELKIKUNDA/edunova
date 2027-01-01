@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from marks import exempt
 from app.modules.jury.domain.lmd import LmdRules, course_mark, ranked, transcript
 from app.modules.jury.domain.model import JuryDecision
 from app.runtime import runtime
@@ -84,13 +85,14 @@ def test_equal_averages_share_a_rank():
 def test_whole_cohort_from_marks_to_honours_list():
     admin, inst, app, student, cohort, locked = _locked_gradebook('lmd' + uuid4().hex[:6])
     jury, queries = runtime.jury_commands, runtime.jury_queries
+    exempt(student.id, runtime.academic_catalog_repo.courses(student.curriculum_id)[0].id)
     session = jury.create(admin, inst.id, cohort.id, cohort.academic_period_id, student.curriculum_id, 'Session 1', 0,
                           rules={'pass_mark': 10, 'honours': 'bien'})
     assert runtime.jury_repo.get(inst.id, session.id).rules == LmdRules(honours='bien')
     jury.add_member(admin, inst.id, session.id, admin, 'president')
     first = jury.evaluate_all(admin, inst.id, session.id, 'Avant publication des cotes')
     assert first == {'recorded': 1, 'skipped': []}
-    jury.adopt_all(admin, inst.id, session.id, 'Conforme')
+    assert jury.adopt_all(admin, inst.id, session.id, 'Conforme') == {'adopted': 0}  # nothing to judge yet
 
     runtime.gradebook_commands.publish(admin, inst.id, locked.id, locked.row_version)
     with pytest.raises(ValueError, match='stale_academic_evidence'):

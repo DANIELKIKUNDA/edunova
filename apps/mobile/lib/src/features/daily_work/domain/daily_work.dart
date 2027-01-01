@@ -214,15 +214,19 @@ class CoursesWork {
   final CourseList withoutTeacher, marksAwaited, unwrittenLessons;
 }
 
-enum JuryStep { members, evaluate, vote, lock, minutes, publish }
+enum JuryStep { members, evaluate, marks, vote, lock, minutes, publish }
 
 class JuryInProgress {
   const JuryInProgress(this.id, this.name, this.step,
-      {this.cohort, this.files = 0, this.filesToVote = 0, this.myVotes = 0});
+      {this.cohort,
+      this.files = 0,
+      this.filesToVote = 0,
+      this.myVotes = 0,
+      this.filesWaiting = 0});
   final String id, name;
   final String? cohort;
   final JuryStep step;
-  final int files, filesToVote, myVotes;
+  final int files, filesToVote, myVotes, filesWaiting;
 }
 
 class OwnDrawer {
@@ -315,7 +319,7 @@ class DayOfWork {
       admissions == null &&
       requests == null &&
       registrations == null &&
-      followUp == null;
+      (followUp == null || followUp!.students == 0);
 
   static const permissions = {
     'analytics.reports',

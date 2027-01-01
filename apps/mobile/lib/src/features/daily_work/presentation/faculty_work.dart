@@ -21,8 +21,12 @@ class FacultyWorkLines {
             title: jury.myVotes > 0
                 ? '${jury.myVotes} ${counted(jury.myVotes, 'dossier attend votre vote', 'dossiers attendent votre vote')}'
                 : juryStepLabel(jury.step),
-            subtitle: [jury.name, if (jury.cohort != null) jury.cohort!]
-                .join(' · '),
+            subtitle: [
+              jury.name,
+              if (jury.cohort != null) jury.cohort!,
+              if (jury.filesWaiting > 0)
+                '${jury.filesWaiting} ${counted(jury.filesWaiting, 'dossier sans toutes les cotes', 'dossiers sans toutes les cotes')}'
+            ].join(' · '),
             path: '/campus/jury/$institution/${jury.id}'
           )
       ];

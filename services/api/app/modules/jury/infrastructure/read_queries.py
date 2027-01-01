@@ -3,7 +3,7 @@ from collections import defaultdict
 from sqlalchemy import select
 
 from app.modules.jury.application.read_models import JuryInProgressView
-from app.modules.jury.domain.policies import is_carried, next_step
+from app.modules.jury.domain.policies import complete_files, is_carried, next_step
 from app.modules.jury.infrastructure.sqlalchemy_repo import (
     JuryMemberRow, JuryMinutesRow, JuryOutcomeRow, JurySessionRow, JuryVoteRow)
 
@@ -39,11 +39,12 @@ class SqlJuryProgressReads:
         for vote in votes:
             if vote.account_id in voting:
                 cast[vote.student_id].append(vote)
-        undecided = [f for f in files if not is_carried(cast[f.student_id], session.quorum)]
-        mine = [f for f in files if account_id in voting and session.state == 'draft'
+        complete = complete_files(files)
+        undecided = [f for f in complete if not is_carried(cast[f.student_id], session.quorum)]
+        mine = [f for f in complete if account_id in voting and session.state == 'draft'
                 and account_id not in {v.account_id for v in cast[f.student_id]}]
         return JuryInProgressView(
             session.id, session.cohort_id, session.name,
             next_step(session.state, session.quorum, len(voting), 'president' in voting.values(),
-                      len(files), len(undecided), bool(minutes)),
-            len(files), len(undecided), len(mine))
+                      len(files), len(undecided), bool(minutes), len(files) - len(complete)),
+            len(files), len(undecided), len(mine), len(files) - len(complete))

@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from marks import exempt
 from app.modules.campus.domain.model import CampusRole, UnitKind, MembershipState
 from app.runtime import runtime
 from test_student_records_phase5 import admitted_student
@@ -286,6 +287,7 @@ def test_cancelled_teaching_session_cannot_create_attendance(teaching_fixture):
 def test_suspended_jury_member_vote_does_not_attain_quorum(teaching_fixture):
     owner,inst,applicant,cohort,course,off,teacher,*_=teaching_fixture
     student=runtime.student_record_repo.by_account(inst.id,applicant.account_id)
+    exempt(student.id)
     second=member(owner,inst,CampusRole.ACADEMIC_ADMIN)
     jury=runtime.jury_commands
     session=jury.create(owner,inst.id,cohort.id,cohort.academic_period_id,student.curriculum_id,'Délibération',0,quorum=2)
@@ -306,6 +308,7 @@ def test_suspended_jury_member_vote_does_not_attain_quorum(teaching_fixture):
 def test_jury_named_board_and_private_published_student_decision(teaching_fixture):
     owner,inst,applicant,cohort,course,off,teacher,*_=teaching_fixture
     student=runtime.student_record_repo.by_account(inst.id,applicant.account_id)
+    exempt(student.id)
     j=runtime.jury_commands
     q=runtime.jury_queries
     options=q.options(owner,inst.id)

@@ -12,3 +12,4 @@ class JuryInProgressView:
     files: Any
     files_to_vote: Any
     my_votes_awaited: Any
+    files_waiting: Any = 0

@@ -15,6 +15,11 @@ class JuryDecision(StrEnum):
     RETAKE = 'retake'
     DEFERRED = 'deferred'
 
+
+def has_all_marks(decision):
+    """A file without all its marks is postponed: there is nothing to judge yet."""
+    return decision != JuryDecision.DEFERRED
+
 @dataclass(frozen=True)
 class JurySession:
     id: str
@@ -31,6 +36,7 @@ class JurySession:
     updated_at: datetime
     quorum: int = 1
     rules: Any = None  # LmdRules; None for sessions judged on credits alone
+    deferral_reason: str | None = None  # why files were postponed to a later session
 
     @staticmethod
     def ensure_rule_is_valid(name, min_credits, quorum):
@@ -75,11 +81,11 @@ class JurySession:
         if kind == 'palmares' and self.is_open:
             raise ValueError('jury_session_not_locked')
 
-    def _moved_to(self, state, now):
-        return replace(self, state=state, row_version=self.row_version + 1, updated_at=now)
+    def _moved_to(self, state, now, **more):
+        return replace(self, state=state, row_version=self.row_version + 1, updated_at=now, **more)
 
-    def locked(self, now):
-        return self._moved_to(JuryState.LOCKED, now)
+    def locked(self, now, deferral_reason=None):
+        return self._moved_to(JuryState.LOCKED, now, deferral_reason=deferral_reason)
 
     def published(self, now):
         return self._moved_to(JuryState.PUBLISHED, now)
@@ -153,6 +159,8 @@ class JuryVote:
         `votes` returns the votes already cast for this student."""
         if not outcome:
             raise ValueError('jury_outcome_required_before_vote')
+        if not has_all_marks(outcome.decision):
+            raise ValueError('jury_marks_missing')
         if any(v.account_id == account_id for v in votes()):
             raise ValueError('jury_vote_already_cast')
         if not rationale.strip():

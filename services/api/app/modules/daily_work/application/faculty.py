@@ -47,5 +47,6 @@ class FacultyDayQueries:
             return None
         programmes, cohorts = self.campus.cohort_programmes(institution), self.campus.cohort_names(institution)
         return [{'id': j.id, 'name': j.name, 'cohort': cohorts.get(j.cohort_id), 'step': j.step, 'files': j.files,
-                 'files_to_vote': j.files_to_vote, 'my_votes_awaited': j.my_votes_awaited}
+                 'files_to_vote': j.files_to_vote, 'my_votes_awaited': j.my_votes_awaited,
+                 'files_waiting': j.files_waiting}
                 for j in self.juries.in_progress(institution, actor) if within(units, programmes.get(j.cohort_id))]

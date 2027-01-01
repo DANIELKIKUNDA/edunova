@@ -23,6 +23,8 @@ class Workspace implements CampusWorkspaceReadPort {
 class Gateway implements JuryReadPort, JuryCommandPort {
   String state = 'draft';
   int writes = 0, reads = 0;
+  String? because;
+  List<JuryStudentView> late = const [];
   @override
   Future<JuryHomeView> juryHome(String i, {required bool student}) async {
     reads++;
@@ -43,17 +45,19 @@ class Gateway implements JuryReadPort, JuryCommandPort {
     reads++;
     return JuryBoard(
         JurySessionView(s, 'Session', state, 3, 1, writes + 1),
-        const [
-          JuryStudentView(
+        [
+          const JuryStudentView(
               'st',
               'Alice privée',
               'M001',
               JuryOutcomeView('pass', 3, 3, 'Motif'),
-              [JuryVoteView('o', 'approve', 'Conforme')])
+              [JuryVoteView('o', 'approve', 'Conforme')]),
+          ...late
         ],
         const [JuryMemberView('o', 'Responsable', 'president', true, true)],
         [],
-        null);
+        null,
+        waiting: late.length);
   }
 
   @override
@@ -75,8 +79,10 @@ class Gateway implements JuryReadPort, JuryCommandPort {
 
   @override
   Future<void> transitionJury(
-      String i, JurySessionView s, String action) async {
+      String i, JurySessionView s, String action,
+      {String? postponedBecause}) async {
     writes++;
+    because = postponedBecause;
     state = 'locked';
   }
 
@@ -121,6 +127,34 @@ void main() {
     await t.pumpAndSettle();
     expect(g.writes, 0);
     expect(find.text('Alice privée'), findsNothing);
+  });
+  testWidgets('a file without all its marks is postponed, with a reason',
+      (t) async {
+    t.view.physicalSize = const Size(900, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final g = Gateway()
+      ..late = const [
+        JuryStudentView('b', 'Benoît', 'M002',
+            JuryOutcomeView('deferred', 6, 10, 'Motif'), [],
+            missing: ['Histologie'])
+      ];
+    await t.pumpWidget(app(Workspace(), g,
+        const JurySessionPage(institutionId: 'i', sessionId: 's')));
+    await t.pumpAndSettle();
+    expect(find.text('Cotes manquantes'), findsOneWidget);
+    expect(find.text('1 étudiant attend cette cote.'), findsOneWidget);
+    expect(find.text('Reporté, il manque : Histologie'), findsOneWidget);
+    expect(find.text('Voter'), findsNothing);
+    await t.tap(find.text('Verrouiller la délibération'));
+    await t.pumpAndSettle();
+    expect(find.text('Reporter 1 dossier'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Copies non rendues');
+    await t.tap(find.text('Valider'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Confirmer'));
+    await t.pumpAndSettle();
+    expect(g.because, 'Copies non rendues');
   });
   testWidgets('the grid ranks students and offers the honours list once locked',
       (t) async {

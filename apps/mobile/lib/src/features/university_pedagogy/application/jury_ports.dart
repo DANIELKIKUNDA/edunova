@@ -61,7 +61,8 @@ abstract interface class JuryCommandPort {
   Future<void> transitionJury(
     String institution,
     JurySessionView session,
-    String action,
-  );
+    String action, {
+    String? postponedBecause,
+  });
   Future<void> generateJuryMinutes(String institution, String session);
 }

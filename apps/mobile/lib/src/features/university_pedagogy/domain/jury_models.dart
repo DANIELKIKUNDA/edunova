@@ -7,6 +7,7 @@ class JurySessionView {
     this.quorum,
     this.version, {
     this.lmd = false,
+    this.postponedBecause,
   });
   final String id, name, state;
   final double minCredits;
@@ -14,6 +15,9 @@ class JurySessionView {
 
   /// Judged with LMD rules: averages, compensation, grid and honours list.
   final bool lmd;
+
+  /// Why some files were left for a later session.
+  final String? postponedBecause;
 }
 
 class JuryOption {
@@ -67,11 +71,19 @@ class JuryStudentView {
     this.name,
     this.matricule,
     this.outcome,
-    this.votes,
-  );
+    this.votes, {
+    this.missing = const [],
+  });
   final String id, name, matricule;
   final JuryOutcomeView? outcome;
   final List<JuryVoteView> votes;
+
+  /// Courses whose final mark has not arrived.
+  final List<String> missing;
+
+  /// Nothing to judge yet: this file waits for marks.
+  bool get postponed => outcome?.decision == 'deferred';
+  bool get complete => outcome != null && !postponed;
 }
 
 class JuryDecisionView {
@@ -92,12 +104,28 @@ class JuryBoard {
     this.students,
     this.members,
     this.eligible,
-    this.minutes,
-  );
+    this.minutes, {
+    this.waiting = 0,
+  });
   final JurySessionView session;
   final List<JuryStudentView> students;
   final List<JuryMemberView> members, eligible;
   final JuryMinutesView? minutes;
+
+  /// Files without all their marks, and students nobody has looked at.
+  final int waiting;
+
+  /// How many students wait for each course, the most awaited first.
+  List<(String, int)> get awaitedCourses {
+    final counts = <String, int>{};
+    for (final student in students) {
+      for (final course in student.missing.toSet()) {
+        counts[course] = (counts[course] ?? 0) + 1;
+      }
+    }
+    return [for (final e in counts.entries) (e.key, e.value)]
+      ..sort((a, b) => b.$2 != a.$2 ? b.$2 - a.$2 : a.$1.compareTo(b.$1));
+  }
 }
 
 class JuryHomeView {

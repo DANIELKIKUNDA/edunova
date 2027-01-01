@@ -60,6 +60,7 @@ String hourLabel(DateTime date) {
 String juryStepLabel(JuryStep step) => switch (step) {
       JuryStep.members => 'Membres du jury à compléter',
       JuryStep.evaluate => 'Résultats à calculer',
+      JuryStep.marks => 'Le jury attend les cotes',
       JuryStep.vote => 'Vote en cours',
       JuryStep.lock => 'Votes terminés, délibération à verrouiller',
       JuryStep.minutes => 'Procès-verbal à rédiger',
