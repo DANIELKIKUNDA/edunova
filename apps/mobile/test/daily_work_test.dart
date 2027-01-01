@@ -127,6 +127,13 @@ void main() {
     expect(dayLabel(DateTime(2026, 12, 28), now), 'Lundi 28/12');
   });
 
+  test('a newcomer without classes nor students has an empty day', () {
+    final day = dayOfWorkFrom({
+      'follow_up': {'students': 0, 'items': <Object>[]}
+    });
+    expect(day.isEmpty, isTrue);
+  });
+
   test('what has waited says since when', () {
     final now = DateTime.utc(2027, 1, 1, 9);
     expect(waitingLabel('2026-12-30T08:00:00Z', now), ' · depuis 2 jours');

@@ -1,6 +1,7 @@
 """Audit works in every context, and publication of marks is all or nothing."""
 import pytest
 
+from marks import exempt
 from app.runtime import runtime
 
 
@@ -49,6 +50,7 @@ def test_failed_publication_keeps_marks_unpublished_then_jury_can_deliberate(mon
     assert state()[0] == "published" and "validated" in state()[1]
 
     jury = runtime.jury_commands
+    exempt(student.id, runtime.academic_catalog_repo.courses(student.curriculum_id)[0].id)
     session = jury.create(admin, inst.id, cohort.id, cohort.academic_period_id, student.curriculum_id, "Ordinaire", 0)
     jury.add_member(admin, inst.id, session.id, admin, "president")
     jury.evaluate(admin, inst.id, session.id, student.id, "vérifié")

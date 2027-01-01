@@ -186,10 +186,10 @@ void main() {
         requests.take(4).every((r) => r.data['expected_version'] == 123),
         isTrue,
       );
-      expect(requests[10].queryParameters['expected_version'], 99);
-      expect(requests[11].data['expected_version'], 12);
-      expect(requests[12].queryParameters['expected_version'], 13);
-      expect(requests[13].queryParameters['expected_version'], 14);
+      expect(requests[9].queryParameters['expected_version'], 99);
+      expect(requests[10].data['expected_version'], 12);
+      expect(requests[11].queryParameters['expected_version'], 13);
+      expect(requests[12].queryParameters['expected_version'], 14);
       expect(
         requests.every((r) => r.headers['Cache-Control'] == 'no-store'),
         isTrue,

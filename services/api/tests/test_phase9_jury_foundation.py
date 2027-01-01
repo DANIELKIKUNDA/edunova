@@ -22,6 +22,7 @@ def fixture(role=CampusRole.RECTOR, state=CourseRegistrationState.VALIDATED, cre
     repo.outcome.return_value=None
     repo.members.return_value=(JuryMember('m','session','rector',JuryMemberRole.PRESIDENT,True,NOW()),)
     repo.votes.return_value=(JuryVote('v','session','student','rector',JuryVoteChoice.APPROVE,'ok',NOW()),)
+    repo.list_sessions.return_value=();students.list_by_institution.return_value=()
     svc=jury_service(repo,CampusAccessQueries(campus),students,NOW,academic=academic)
     return svc,repo,students,academic
 
