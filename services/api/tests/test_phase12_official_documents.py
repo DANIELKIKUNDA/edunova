@@ -13,7 +13,7 @@ def fx():
  r=Mock();d=Mock();c=Mock();s=Mock()
  c.membership.side_effect=lambda i,a:O(role=CampusRole.RECTOR if a=='rector' else CampusRole.STUDENT,state=MembershipState.ACTIVE)
  c.institution.return_value=O(id='univ',name='Universite Exemple',legal_name='Universite Exemple ASBL',country_code='CD')
- st=O(id='student-record',institution_id='univ',account_id='student',matricule='EDN-123');s.get.return_value=st
+ st=O(id='student-record',institution_id='univ',account_id='student',matricule='EDN-123',given_names='Aline',family_name='Kabongo',birth_date='2004-03-25');s.get.return_value=st
  req=ServiceRequest('req','univ','student-record','student',RequestKind.ATTESTATION,'Attestation','',RequestState.APPROVED,None,None,None,None,3,NOW(),NOW())
  d.get.return_value=req;r.by_request.return_value=None
  r.active_template.return_value=OfficialDocumentTemplate('tpl','univ','attestation','2026.1','Modele officiel',TemplateState.PUBLISHED,'rector',NOW(),'rector',NOW())
@@ -50,23 +50,20 @@ def test_no_duplicate_issuance():
  svc,r,_,_=fx();r.by_request.return_value=O(id='previous')
  with pytest.raises(ValueError,match='already_issued'):svc.issue('rector','univ','req','Attestation de scolarite')
 
-def test_diploma_requires_published_pass_and_completed_registration():
- from app.modules.jury.domain.model import JuryState,JuryDecision
- from app.modules.student_records.domain.model import RegistrationState
- svc,r,d,req=fx();jury=Mock();svc.jury=jury
- d.get.return_value=replace(req,kind=RequestKind.DIPLOMA)
- session=O(id='js',state=JuryState.PUBLISHED,updated_at=NOW(),academic_year_id='2025',curriculum_id='cur',cohort_id='coh')
- outcome=O(id='out',decision=JuryDecision.PASS,credits_earned=180.0,credits_required=180.0,evidence_hash='a'*64)
- jury.published_passes.return_value=((session,outcome),)
- svc.students.registrations.return_value=[O(id='reg',institution_id='univ',academic_year_id='2025',curriculum_id='cur',cohort_id='coh',state=RegistrationState.COMPLETED)]
- doc,token=svc.issue('rector','univ','req','Diplome officiel')
- assert doc.kind=='diploma' and doc.source_jury_outcome_id=='out' and doc.source_evidence_hash=='a'*64
- assert doc.pdf_bytes.startswith(b'%PDF-') and len(token)>=32
-
-def test_diploma_refuses_without_published_jury_pass():
- svc,r,d,req=fx();jury=Mock();svc.jury=jury;d.get.return_value=replace(req,kind=RequestKind.DIPLOMA);jury.published_passes.return_value=()
- with pytest.raises(ValueError,match='published_pass_jury_required'):svc.issue('rector','univ','req','Diplome officiel')
+def test_a_diploma_states_a_degree_of_the_register_and_nothing_else():
+ from datetime import date
+ from app.modules.graduation.application.contracts import ConferredDegree
+ svc,r,d,req=fx();d.get.return_value=replace(req,kind=RequestKind.DIPLOMA);r.active_template.return_value=None;svc.degrees=Mock()
+ svc.degrees.standing.return_value=None
+ with pytest.raises(ValueError,match='degree_required'):svc.issue('rector','univ','req','Diplome officiel')
  r.issue_with_fulfillment.assert_not_called()
+ svc.degrees.standing.return_value=ConferredDegree('aw','student-record','Licence en Biologie','2026/0001',date(2026,10,1),'Bien',180.0,'a'*64)
+ r.standing_diplomas.return_value={'aw':'previous'}
+ with pytest.raises(ValueError,match='already_issued'):svc.issue('rector','univ','req','Diplome officiel')
+ r.standing_diplomas.return_value={}
+ doc,token=svc.issue('rector','univ','req','Autre titre')
+ assert (doc.kind,doc.title,doc.award_id,doc.source_evidence_hash)==('diploma','Licence en Biologie','aw','a'*64)
+ assert doc.pdf_bytes.startswith(b'%PDF-') and len(token)>=32
 
 def test_transcript_is_derived_from_canonical_course_registrations():
  from app.modules.student_records.domain.model import RegistrationState,CourseRegistrationState
@@ -153,7 +150,7 @@ def test_template_governance_create_and_publish():
 
 def test_admin_correction_atomically_supersedes_original():
  svc,r,d,req=fx();d.get.return_value=replace(req,kind=RequestKind.ADMIN_CORRECTION)
- original=O(id='orig',student_id='student-record',kind=RequestKind.ATTESTATION.value,state=DocumentState.ISSUED,sha256_hex='a'*64,serial_number='EDN-OLD')
+ original=O(id='orig',student_id='student-record',kind=RequestKind.ATTESTATION.value,state=DocumentState.ISSUED,sha256_hex='a'*64,serial_number='EDN-OLD',award_id=None)
  r.get.return_value=original
  doc,_=svc.issue('rector','univ','req','Attestation corrigee','orig')
  assert doc.kind==RequestKind.ATTESTATION.value and doc.replaces_document_id=='orig'

@@ -91,6 +91,19 @@ class StudentRecordCommands:
   if closes(old):
    self.repo.save_registration(old.change_state(RegistrationState.COMPLETED),old.row_version)
   return self._next_registration(a,i,s,place.academic_year_id,place.id,place.curriculum_id,earned,f'year_{move.value}',place.name)
+ @transactional
+ def graduate(self,a,i,sid,note):
+  """Called once the degree is in the register: the last year closes and the file ends well."""
+  s=self.repo.get_for_update(sid)
+  for reg in self.repo.registrations(sid):
+   if closes(reg):self.repo.save_registration(reg.change_state(RegistrationState.COMPLETED),reg.row_version)
+  return self._file(a,s,s.graduated(self.now()),'graduated',note)
+ @transactional
+ def reopen_graduate(self,a,i,sid,reason):
+  s=self.repo.get_for_update(sid);y=s.reopened(self.now())
+  return y if y is s else self._file(a,s,y,'degree_withdrawn',reason)
+ def _file(self,a,s,y,event,note):
+  self.repo.save(y,s.row_version);self._event(a,y,event,s.state,note);self._audit(a,f'student.{event}',y,{'note':note});return y
  def _next_registration(self,a,i,s,year_id,cohort_id,curriculum_id,earned,event,note=None):
   self.campus.ensure_can_enroll(a,i,s.account_id)
   kept=earned_codes(self.repo.course_registrations(s.id),earned)

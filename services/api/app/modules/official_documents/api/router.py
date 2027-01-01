@@ -1,5 +1,5 @@
 from fastapi import APIRouter,Depends,HTTPException,Response
-from pydantic import BaseModel
+from pydantic import BaseModel,Field
 from app.runtime import runtime
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
@@ -9,6 +9,7 @@ def call(f):
  except PermissionError as e:raise HTTPException(403,str(e))
  except ValueError as e:raise HTTPException(400,str(e))
 class IssueIn(BaseModel):title:str;replaces_document_id:str|None=None
+class DiplomasIn(BaseModel):award_ids:list[str]=Field(min_length=1,max_length=2000)
 class RevokeIn(BaseModel):reason:str
 @router.post('/institutions/{iid}/requests/{rid}/issue')
 def issue(iid:str,rid:str,q:IssueIn,auth:AuthContext=Depends(current_auth)):
@@ -18,6 +19,13 @@ def issue(iid:str,rid:str,q:IssueIn,auth:AuthContext=Depends(current_auth)):
 def pdf(iid:str,did:str,auth:AuthContext=Depends(current_auth)):
  doc=call(lambda:runtime.official_documents_queries.get(auth.account_id,iid,did))
  return Response(doc.pdf_bytes,media_type='application/pdf',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+@router.post('/institutions/{iid}/diplomas')
+def diplomas(iid:str,q:DiplomasIn,auth:AuthContext=Depends(current_auth)):
+ issued,held=call(lambda:runtime.official_documents_commands.prepare_diplomas(auth.account_id,iid,q.award_ids));return {'prepared':len(issued),'held':held}
+@router.post('/institutions/{iid}/diplomas/print')
+def print_diplomas(iid:str,q:DiplomasIn,auth:AuthContext=Depends(current_auth)):
+ content=call(lambda:runtime.official_documents_queries.diplomas_to_print(auth.account_id,iid,q.award_ids))
+ return Response(content,media_type='application/pdf',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 @router.post('/institutions/{iid}/documents/{did}/revoke')
 def revoke(iid:str,did:str,q:RevokeIn,auth:AuthContext=Depends(current_auth)):
  call(lambda:runtime.official_documents_commands.revoke(auth.account_id,iid,did,q.reason));return {'status':'revoked'}

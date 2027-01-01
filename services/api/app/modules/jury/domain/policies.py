@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 
 from app.shared.domain.labels import label_key
+from app.modules.jury.domain.lmd import honour_on
 from app.modules.jury.domain.model import YearVerdict, JuryState, JuryDecision, has_all_marks, is_settled, JuryMemberRole, JuryVoteChoice
 
 
@@ -234,6 +235,25 @@ def year_verdict(by_semester, semesters):
     if JuryDecision.RETAKE in decisions:
         return YearVerdict.REPEAT
     return YearVerdict.CARRY if JuryDecision.CARRY in decisions else YearVerdict.PASS
+
+
+def ends_programme(courses, level):
+    """The level that holds the last semester of the programme."""
+    return bool(courses) and max(c.semester for c in courses) in semesters_of_level(courses, level)
+
+
+def year_result(by_semester):
+    """(average, credits behind it, honour, scale): the official one, or the mean of one jury per semester."""
+    judged = list({session.id: (session, outcome) for session, outcome in by_semester.values()}.values())
+    scale = next((s.rules.honours for s, _ in reversed(judged) if s.rules), None)
+    marked = [o for _, o in judged if o.average is not None]
+    weight = sum(o.credits_required for o in marked)
+    if not weight:
+        return None, 0, None, scale
+    if len(judged) == 1:
+        return marked[0].average, weight, marked[0].honour, scale
+    average = round(sum(o.average * o.credits_required for o in marked) / weight, 2)
+    return average, weight, honour_on(scale, average), scale
 
 
 def not_earned(course):

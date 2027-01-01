@@ -115,6 +115,10 @@ class Permission(StrEnum):
     JURY_LOCK = 'jury.lock'
     JURY_PUBLISH = 'jury.publish'
     JURY_DOCUMENTS = 'jury.documents'
+    GRADUATION_VIEW = 'graduation.view'
+    GRADUATION_CREDITS = 'graduation.credits'
+    GRADUATION_CONFER = 'graduation.confer'
+    GRADUATION_WITHDRAW = 'graduation.withdraw'
     PLACEMENTS_VIEW = 'placements.view'
     PLACEMENTS_CREATE = 'placements.create'
     PLACEMENTS_TRANSITION = 'placements.transition'
@@ -342,6 +346,11 @@ CATALOG = (
             (P.JURY_LOCK, 'Verrouiller la délibération', 'S', 'LWS', P.JURY_VIEW),
             (P.JURY_PUBLISH, 'Publier les décisions du jury', 'S', 'LWS', P.JURY_VIEW),
             (P.JURY_DOCUMENTS, 'Télécharger la grille et le palmarès', 'SF', 'L', P.JURY_VIEW)),
+    *_group('Évaluations', 'Fin de cycle et grades',
+            (P.GRADUATION_VIEW, 'Contrôler la fin du cycle et voir le registre des diplômés', 'ASFG', 'L'),
+            (P.GRADUATION_CREDITS, 'Reconnaître des crédits acquis avant EduNova ou ailleurs', 'S', 'LWS', P.GRADUATION_VIEW),
+            (P.GRADUATION_CONFER, 'Conférer le grade et l’inscrire au registre', 'S', 'LWS', P.GRADUATION_VIEW),
+            (P.GRADUATION_WITHDRAW, 'Retirer un grade et annuler son diplôme', 'S', 'LWS', P.GRADUATION_VIEW)),
     *_group('Évaluations', 'Stages',
             (P.PLACEMENTS_VIEW, 'Voir les stages et les carnets', 'S', 'L'),
             (P.PLACEMENTS_CREATE, 'Créer un stage', 'S', 'LW', P.PLACEMENTS_VIEW),
@@ -474,6 +483,7 @@ WATCHED_PAIRS = (
     (P.FINANCE_COLLECT, P.FINANCE_ONLINE_RECONCILE, 'La même personne encaisse et rapproche les paiements.'),
     (P.MARKS_ENTER, P.MARKS_UNLOCK, 'La même personne saisit les cotes et peut les déverrouiller.'),
     (P.MARKS_ENTER, P.JURY_PUBLISH, 'La même personne saisit les cotes et publie les décisions du jury.'),
+    (P.GRADUATION_CREDITS, P.GRADUATION_CONFER, 'La même personne reconnaît des crédits et confère le grade.'),
     (P.ADMISSIONS_DOCUMENTS_REVIEW, P.ADMISSIONS_DECIDE, 'La même personne vérifie les pièces et décide de l’admission.'),
     (P.SETTINGS_ACCESS, P.FINANCE_COLLECT, 'La même personne règle les droits et tient une caisse.'),
 )

@@ -49,3 +49,8 @@ class YearStanding:
     verdict: Any  # YearVerdict
     sessions: tuple[str, ...]  # the juries that decided
     earned: frozenset  # course registrations acquired for good
+    average: Any = None  # out of 20, as the juries saw it
+    weight: Any = 0  # the credits behind that average
+    honour: Any = None
+    scale: Any = None  # the scale of honours these juries used
+    evidence: tuple[str, ...] = ()

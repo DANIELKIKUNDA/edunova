@@ -54,6 +54,7 @@ enum CampusWorkspaceAction {
   teachingManagement,
   jury,
   resits,
+  graduation,
   pedagogicalDashboard,
   institutionalDashboard,
   campusServices,
@@ -187,6 +188,7 @@ class CampusWorkspacePolicy {
     },
     CampusWorkspaceAction.jury: {'jury.view'},
     CampusWorkspaceAction.resits: {'jury.view', 'marks.enter'},
+    CampusWorkspaceAction.graduation: {'graduation.view'},
     CampusWorkspaceAction.institutionalDashboard: {'analytics.reports'},
     CampusWorkspaceAction.renewLicense: {'settings.license'},
   };

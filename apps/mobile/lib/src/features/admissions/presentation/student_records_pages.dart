@@ -6,6 +6,7 @@ import '../application/staff_admission_ports.dart';
 import '../application/admission_ports.dart';
 import '../domain/admission_models.dart';
 import '../domain/staff_admission_models.dart';
+import '../../graduation/presentation/my_degrees.dart';
 import '../../student_lists/presentation/student_access_card.dart';
 import 'staff_admission_common.dart';
 
@@ -254,6 +255,7 @@ class _StudentDossierState
         'Matricule, inscriptions et cours enregistrés par l’établissement. Aucun dossier privé n’est téléchargé automatiquement.',
         [
           if (d != null && s != null) ...[
+            if (_own) MyDegrees(institution: institution),
             Card(
                 child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -352,6 +354,8 @@ String _studentEvent(String v) => switch (v) {
       'year_advance' => 'Passage à l’année suivante',
       'year_advance_with_debts' => 'Passage avec dettes',
       'year_repeat' => 'Année reprise',
+      'graduated' => 'Grade conféré',
+      'degree_withdrawn' => 'Grade retiré',
       'identity_corrected' || 'identity_correction' => 'Correction d’identité',
       'state_changed' => 'Changement d’état',
       'registration_state_changed' => 'État de l’inscription',
