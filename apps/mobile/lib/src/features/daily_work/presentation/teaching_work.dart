@@ -10,6 +10,20 @@ typedef WorkLine = ({
   String path
 });
 
+/// The lesson opens on its attendance: called by the teacher, signed by the student.
+List<WorkLine> lessonLines(
+        List<Lesson> lessons, String institution, DateTime now) =>
+    [
+      for (final lesson in lessons)
+        (
+          icon: Icons.schedule_outlined,
+          title: lesson.course,
+          subtitle:
+              '${dayLabel(lesson.starts, now)}, ${hourLabel(lesson.starts)} – ${hourLabel(lesson.ends)} · ${lesson.title}',
+          path: '/campus/pedagogy/$institution/attendance/${lesson.id}'
+        )
+    ];
+
 /// One line per thing to do in the teacher's own courses, straight to the page
 /// where it is done.
 class TeachingWorkLines {
@@ -22,16 +36,7 @@ class TeachingWorkLines {
   String _attendance(String lesson) =>
       '/campus/pedagogy/$institution/attendance/$lesson';
 
-  List<WorkLine> get lessons => [
-        for (final lesson in work.lessons)
-          (
-            icon: Icons.schedule_outlined,
-            title: lesson.course,
-            subtitle:
-                '${dayLabel(lesson.starts, now)}, ${hourLabel(lesson.starts)} – ${hourLabel(lesson.ends)} · ${lesson.title}',
-            path: _attendance(lesson.id)
-          )
-      ];
+  List<WorkLine> get lessons => lessonLines(work.lessons, institution, now);
 
   List<WorkLine> get toDo => [
         for (final item in work.copies ?? const <CopiesToGrade>[])

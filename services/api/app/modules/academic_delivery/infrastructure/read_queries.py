@@ -26,6 +26,11 @@ class SqlAcademicDeliveryReads:
         return self._results(PublishedCourseResultRow.institution_id == institution_id,
                              PublishedCourseResultRow.student_id == student_id)
 
+    def results_since(self, institution_id, student_id, since):
+        return self._results(PublishedCourseResultRow.institution_id == institution_id,
+                             PublishedCourseResultRow.student_id == student_id,
+                             PublishedCourseResultRow.published_at >= since)
+
     def results_of_offering(self, institution_id, offering_id, curriculum_course_id, accounts=None):
         if accounts is not None and not accounts:
             return ()

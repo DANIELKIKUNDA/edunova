@@ -80,6 +80,14 @@ StudentCard _card(OverviewJson x) => StudentCard(
     state: x['state'] as String,
     cohort: x['cohort'] as String?);
 
+List<AttentionPoint> attentionPointsFrom(Object? raw) => _rows(raw)
+    .map((p) => AttentionPoint(p['code'] as String,
+        blocking: p['blocking'] == true,
+        dueOn: p['due_on'] as String?,
+        label: p['label'] as String?,
+        blocks: [...?(p['blocks'] as List?)?.cast<String>()]))
+    .toList();
+
 StudentOverview studentOverviewFrom(OverviewJson x) {
   final contacts = x['contacts'] == null ? null : _row(x['contacts']);
   final academics = x['academics'] == null ? null : _row(x['academics']);
@@ -94,12 +102,7 @@ StudentOverview studentOverviewFrom(OverviewJson x) {
               .toList();
   return StudentOverview(
       student: _card(_row(x['student'])),
-      attention: _rows(x['attention'])
-          .map((p) => AttentionPoint(p['code'] as String,
-              blocking: p['blocking'] == true, dueOn: p['due_on'] as String?,
-              label: p['label'] as String?,
-              blocks: [...?(p['blocks'] as List?)?.cast<String>()]))
-          .toList(),
+      attention: attentionPointsFrom(x['attention']),
       registrations: _rows(x['registrations'])
           .map((r) => OverviewRegistration(r['state'] as String,
               year: r['year'] as String?, cohort: r['cohort'] as String?))

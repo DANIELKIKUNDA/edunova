@@ -9,6 +9,8 @@ REQUESTS_IN_QUEUE = 100
 STUDENTS_ON_FIRST_SCREEN = 5
 LESSONS_ON_FIRST_SCREEN = 5
 DAYS_AHEAD = 7
+EXAM_DAYS_AHEAD = 30
+RESULT_DAYS_SHOWN = 14
 _MOST_SERIOUS_FIRST = {'high': 0, 'medium': 1, 'low': 2}
 
 
@@ -20,6 +22,10 @@ def ensure_member(member):
 def ensure_may_open_queue(allowed):
     if not allowed:
         raise PermissionError('daily_work_forbidden')
+
+
+def is_learner(role):
+    return role == 'student'
 
 
 def within(units, unit):

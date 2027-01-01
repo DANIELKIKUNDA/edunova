@@ -376,17 +376,8 @@ class _Attention extends StatelessWidget {
                         color: point.blocking
                             ? EduNovaColors.danger
                             : EduNovaColors.accent),
-                    title: Text([
-                      if (point.code == 'placed')
-                        point.label ?? 'Blocage posé par le personnel'
-                      else
-                        attentionText(point.code).title,
-                      if (point.dueOn != null)
-                        'avant le ${shortDate(point.dueOn!)}'
-                    ].join(' ')),
-                    subtitle: Text(point.blocks.isEmpty
-                        ? attentionText(point.code).effect
-                        : 'Bloque : ${point.blocks.map(blockedLabel).join(', ')}.')))
+                    title: Text(attentionTitle(point)),
+                    subtitle: Text(attentionEffect(point))))
         ]);
 }
 

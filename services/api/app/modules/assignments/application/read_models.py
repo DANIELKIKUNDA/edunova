@@ -47,3 +47,11 @@ class CopiesToGradeView:
     title: Any
     copies: Any
     oldest_at: Any
+
+
+@dataclass(frozen=True)
+class WorkToHandInView:
+    assignment_id: Any
+    offering_id: Any
+    title: Any
+    due_at: Any

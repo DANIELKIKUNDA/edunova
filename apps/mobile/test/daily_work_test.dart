@@ -6,6 +6,7 @@ import 'package:edunova/src/features/daily_work/domain/daily_work.dart';
 import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/daily_work_labels.dart';
 import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
+import 'package:edunova/src/features/daily_work/presentation/learning_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/teaching_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/today_panel.dart';
 import 'package:flutter/material.dart';
@@ -144,6 +145,38 @@ void main() {
     expect(TodayPanel.concerns(_workspace({'requests.view'})), isTrue);
     expect(TodayPanel.concerns(_workspace({'finance.view'})), isFalse);
     expect(TodayPanel.concerns(_workspace(null)), isFalse);
+  });
+
+  test('the student sees what to settle, hand in, prepare and read', () {
+    final lines = LearningWorkLines(
+        dayOfWorkFrom({
+          'learning': {
+            'lessons': [_lesson('l', 'Épithéliums', '2027-01-01')],
+            'works': [
+              {'assignment_id': 'a', 'offering_id': 'o', 'course': 'Histologie', 'title': 'TP 1', 'due_at': '2026-12-30T08:00:00'},
+              {'assignment_id': 'b', 'offering_id': 'o', 'course': 'Histologie', 'title': 'TP 2', 'due_at': '2027-01-01T18:00:00'}
+            ],
+            'exams': [
+              {'offering_id': 'o', 'course': 'Histologie', 'title': 'Examen', 'starts_at': '2027-01-04T08:00:00', 'room': 'Salle A'}
+            ],
+            'results': [
+              {'offering_id': 'o', 'course': 'Anatomie', 'percent': 72.5}
+            ],
+            'attention': [
+              {'code': 'payment_due', 'blocking': false, 'due_on': '2027-01-15', 'blocks': <String>[]}
+            ]
+          }
+        }).learning!,
+        'i',
+        DateTime(2026, 12, 31, 9));
+    expect(lines.attention.single.title, 'Solde à payer avant le 15/01/2027');
+    expect([for (final l in lines.works) l.subtitle], [
+      'Histologie · en retard, encore accepté',
+      'Histologie · pour demain à 18:00'
+    ]);
+    expect(lines.works.first.path, '/campus/tp/i/a?offering=o');
+    expect(lines.exams.single.subtitle, 'Lundi 04/01 à 08:00 · Salle A');
+    expect(lines.results.single.subtitle, '14,5 / 20');
   });
 
   testWidgets('the day says what waits', (tester) async {

@@ -2,8 +2,10 @@ from dataclasses import fields
 
 from sqlalchemy import select
 
-from app.modules.gradebook.application.read_models import GradebookView, GradeComponentView, GradeMarkView
-from app.modules.gradebook.infrastructure.sqlalchemy_repo import ComponentRow, GradebookRow, MarkRow
+from app.modules.gradebook.application.read_models import (
+    ExamAheadView, GradebookView, GradeComponentView, GradeMarkView)
+from app.modules.gradebook.infrastructure.sqlalchemy_repo import (
+    ComponentRow, ExamSessionRow, GradebookRow, MarkRow)
 
 
 def _view(model, row):
@@ -65,3 +67,14 @@ class SqlGradebookReads:
                 .join(MarkRow, MarkRow.component_id == ComponentRow.id)
                 .where(GradebookRow.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids),
                        GradebookRow.state == 'open', MarkRow.state != 'void')).tuples().all())
+
+    def exams_between(self, institution_id, offering_ids, now, until):
+        exam = ExamSessionRow
+        with self.sessions() as s:
+            return tuple(ExamAheadView(*row) for row in s.execute(select(
+                exam.id, GradebookRow.offering_id, ComponentRow.title, exam.starts_at, exam.ends_at, exam.room)
+                .join(GradebookRow, GradebookRow.id == exam.gradebook_id)
+                .join(ComponentRow, ComponentRow.id == exam.component_id)
+                .where(exam.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids),
+                       exam.state == 'scheduled', exam.ends_at > now, exam.starts_at < until)
+                .order_by(exam.starts_at, exam.id)))

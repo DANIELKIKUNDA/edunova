@@ -193,3 +193,66 @@ def test_a_box_unticked_leaves_the_teacher_s_day(teaching_fixture):
         p for p in role['permissions'] if not p.startswith('marks.')], role['row_version'])
     found = runtime.daily_work_queries.today(teacher, inst.id)['teaching']
     assert 'marks' not in found and 'copies' in found
+
+
+def test_the_student_s_day_holds_their_lessons_works_exams_and_what_to_settle(teaching_fixture):
+    owner, inst, applicant, cohort, course, offering, teacher, *_ = teaching_fixture
+    me = applicant.account_id
+    day = lambda who=me: runtime.daily_work_queries.today(who, inst.id)
+    assert set(day()) == {'date', 'learning'}
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    now, hour = datetime.now(UTC), timedelta(hours=1)
+    runtime.teaching_commands.add_session(
+        teacher, inst.id, offering.id, title='En cours', starts_at=now - hour, ends_at=now + hour)
+
+    def give(title, publish=True, **dates):
+        work = runtime.assignments_commands.create(teacher, inst.id, offering.id, title=title, **dates)
+        return runtime.assignments_commands.publish(teacher, inst.id, work.id, work.row_version) if publish else work
+    late = give('En retard, encore accepté', due_at=now - hour)
+    closed = give('Fermé', due_at=now - 2 * hour, closes_at=now - hour)
+    give('Pas encore ouvert', opens_at=now + hour, due_at=now + 2 * hour)
+    give('Brouillon', publish=False, due_at=now + hour)
+    titles = lambda who=me: [x['title'] for x in day(who)['learning']['works']]
+    assert titles() == ['En retard, encore accepté']
+    runtime.assignments_commands.grant_reopen(teacher, inst.id, closed.id, student_account_id=me, until=now + hour, reason='Malade')
+    assert titles() == ['Fermé', 'En retard, encore accepté']
+    runtime.assignments_commands.submit(me, inst.id, late.id, text_content='Ma réponse')
+    assert titles() == ['Fermé']
+
+    classmate = member(owner, inst, CampusRole.STUDENT)
+    assert day(classmate)['learning'] == {'lessons': [], 'works': [], 'exams': [], 'results': [], 'attention': []}
+    runtime.campus_commands.enroll(owner, inst.id, cohort_id=cohort.id, student_account_id=classmate)
+    assert titles(classmate) == ['En retard, encore accepté']  # the reopening was for one student
+
+    book = runtime.gradebook_commands.create(teacher, inst.id, offering.id)
+    exam = runtime.gradebook_commands.add_component(
+        teacher, inst.id, book.id, title='Examen', kind='exam', weight_percent=100, max_score=20)
+    runtime.gradebook_commands.create_exam_session(
+        teacher, inst.id, book.id, exam.id, kind='regular', starts_at=now + 48 * hour, ends_at=now + 50 * hour, room='A')
+    found = day()['learning']
+    assert [x['title'] for x in found['lessons']] == ['En cours']
+    assert [(x['title'], x['room'], x['course']) for x in found['exams']] == [('Examen', 'A', 'Cours fictif')]
+
+
+def test_a_new_result_is_shown_unless_a_hold_hides_the_marks(teaching_fixture):
+    owner, inst, applicant, cohort, course, offering, teacher, *_ = teaching_fixture
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    g = runtime.gradebook_commands
+    book = g.create(teacher, inst.id, offering.id)
+    exam = g.add_component(teacher, inst.id, book.id, title='Examen', kind='exam', weight_percent=100, max_score=20)
+    g.open(teacher, inst.id, book.id, 1)
+    g.set_mark(teacher, inst.id, book.id, exam.id, applicant.account_id, score=15)
+    version = lambda: runtime.gradebook_repo.gradebook(inst.id, book.id).row_version
+    g.lock(teacher, inst.id, book.id, version())
+    learning = lambda: runtime.daily_work_queries.today(applicant.account_id, inst.id)['learning']
+    assert learning()['results'] == []
+    g.publish(teacher, inst.id, book.id, version())
+    assert learning()['results'] == [{'offering_id': offering.id, 'course': 'Cours fictif', 'percent': 75.0}]
+    student = runtime.student_record_repo.by_account(inst.id, applicant.account_id)
+    runtime.student_hold_commands.place(owner, inst.id, student.id, 'Pièce manquante', ['marks'])
+    found = learning()
+    assert found['results'] == [] and found['attention'][0]['label'] == 'Pièce manquante'
+    file = runtime.student_overview_queries.my_overview(applicant.account_id, inst.id)
+    assert found['attention'] == file['attention']

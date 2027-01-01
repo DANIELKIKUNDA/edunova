@@ -159,6 +159,7 @@ from app.modules.campus_services.infrastructure.read_queries import SqlLateLoanR
 from app.modules.admissions_catalog.infrastructure.read_queries import SqlCampaignReads
 from app.modules.admissions_center.infrastructure.read_queries import SqlAdmissionFileReads
 from app.modules.applications.infrastructure.read_queries import SqlApplicationReads
+from app.modules.daily_work.application.learning import StudentDayQueries
 from app.modules.daily_work.application.queries import DailyWorkQueries
 from app.modules.daily_work.application.teaching import TeacherDayQueries
 from app.modules.student_success.infrastructure.read_queries import SqlFollowUpReads
@@ -561,7 +562,10 @@ class Runtime:
             SqlCampaignReads(self.sessions), SqlStudentRequestReads(self.sessions), SqlStudentFileReads(self.sessions),
             SqlFollowUpReads(self.sessions), self.access_queries, _now, TeacherDayQueries(
                 self.campus_access, SqlTeachingReads(self.sessions), SqlAssignmentReads(self.sessions),
-                SqlGradebookReads(self.sessions), SqlAttendanceReads(self.sessions)))
+                SqlGradebookReads(self.sessions), SqlAttendanceReads(self.sessions)), StudentDayQueries(
+                self.campus_access, SqlTeachingReads(self.sessions), SqlAssignmentReads(self.sessions),
+                SqlGradebookReads(self.sessions), SqlAcademicDeliveryReads(self.sessions),
+                self.student_overview_queries))
         self.payment_gateway_repo = SqlPaymentGatewayRepository(self.sessions)
         # The sandbox provider can settle student fees: never in production, explicit and
         # strongly keyed in staging/preproduction, default key only in development/test.

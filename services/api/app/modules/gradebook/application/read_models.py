@@ -47,3 +47,13 @@ class GradeMarkView:
     updated_at: Any
     attendance: Any
     note: Any
+
+
+@dataclass(frozen=True)
+class ExamAheadView:
+    id: Any
+    offering_id: Any
+    title: Any
+    starts_at: Any
+    ends_at: Any
+    room: Any
