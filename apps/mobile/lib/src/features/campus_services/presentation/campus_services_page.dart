@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
 import '../../campus/domain/member_permissions.dart';
@@ -342,7 +343,7 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
         if (_bookings.isEmpty) const ListTile(title: Text('Aucune réservation.')),
         for (final booking in _bookings) Card(child: ListTile(
           title: Text(booking['purpose']?.toString() ?? 'Réservation'),
-          subtitle: Text('${booking['starts_at'] ?? ''} · ${booking['state'] ?? ''}'
+          subtitle: Text('${readableMoment(booking['starts_at'])} · ${_bookingState(booking['state'])}'
               '${booking['cancellation_reason'] == 'resource_maintenance' ? ' · Annulée pour maintenance' : ''}'),
           trailing: booking['state'] == 'confirmed' && _canReserve
             ? IconButton(tooltip: 'Annuler', icon: const Icon(Icons.cancel_outlined),
@@ -354,3 +355,11 @@ class _CampusServicesPageState extends ConsumerState<CampusServicesPage>
       ]),
   );
 }
+
+String _bookingState(Object? state) => switch (state) {
+      'confirmed' || 'active' => 'Confirmée',
+      'cancelled' => 'Annulée',
+      'released' => 'Libérée',
+      'completed' => 'Terminée',
+      _ => '$state'
+    };

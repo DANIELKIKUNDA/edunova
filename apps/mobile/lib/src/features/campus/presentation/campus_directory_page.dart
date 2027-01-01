@@ -160,6 +160,7 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
     final filtered = data.members.where((member) {
       return query.isEmpty ||
           member.accountId.toLowerCase().contains(query) ||
+          (member.name ?? '').toLowerCase().contains(query) ||
           campusRoleLabel(member.role.wireValue)
               .toLowerCase()
               .contains(query) ||
@@ -225,7 +226,7 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search_rounded),
-                      labelText: 'Rechercher par identifiant, rôle ou état',
+                      labelText: 'Rechercher un nom, un rôle ou un état',
                       suffixIcon: query.isEmpty
                           ? null
                           : IconButton(
@@ -242,12 +243,6 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'Le serveur fournit les identifiants de compte, les rôles et les états. '
-                    'Les noms et coordonnées ne sont pas chargés.',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: colors.onSurfaceVariant),
-                  ),
                   if (filtered.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
@@ -279,14 +274,14 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
                               Icons.person_off_outlined,
                           },
                         ),
-                        title: Text(member.accountId),
+                        title: Text(member.name ?? member.accountId),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                                 '${campusRoleLabel(member.role.wireValue)} · ${_label(member.state)}'),
                             if (member.unitId != null)
-                              Text('Périmètre : ${member.unitId}'),
+                              const Text('Limité à sa faculté ou à son programme'),
                           ],
                         ),
                       ),

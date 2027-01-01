@@ -112,7 +112,8 @@ class CampusPage extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    if (active && id.isNotEmpty)
+                    if (active && id.isNotEmpty &&
+                        const {'owner', 'rector', 'admin'}.contains(role))
                       CampusLicenseStatus(institutionId: id),
                   ]));
                 }),
@@ -145,12 +146,6 @@ class CampusPage extends ConsumerWidget {
                     '/campus/alumni/${Uri.encodeComponent(row['institution_id'] as String)}'))]),
       ),
       const SizedBox(height: 18),
-      const _CampusCard(icon: Icons.verified_user_outlined,
-        title: 'Accès selon votre rôle',
-        text: 'Les tableaux enseignants et institutionnels ne sont accessibles qu’aux membres actifs autorisés. Le serveur vérifie aussi le périmètre de votre faculté.'),
-      const _CampusCard(icon: Icons.cloud_off_outlined,
-        title: 'Services universitaires en ligne',
-        text: 'Les droits et données institutionnelles doivent être vérifiés par le serveur. Les téléchargements personnels restent indépendants.'),
       const SizedBox(height: 12),
       Center(child: Text('From Volcano Tech', style: TextStyle(color: c.onSurfaceVariant,
         fontSize: 12, fontWeight: FontWeight.w600))),
@@ -158,19 +153,3 @@ class CampusPage extends ConsumerWidget {
   }
 }
 
-class _CampusCard extends StatelessWidget {
-  const _CampusCard({required this.icon, required this.title, required this.text});
-  final IconData icon;
-  final String title, text;
-  @override
-  Widget build(BuildContext context) => Card(child: Padding(
-    padding: const EdgeInsets.all(18),
-    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon), const SizedBox(width: 14),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-        const SizedBox(height: 5), Text(text),
-      ])),
-    ]),
-  ));
-}

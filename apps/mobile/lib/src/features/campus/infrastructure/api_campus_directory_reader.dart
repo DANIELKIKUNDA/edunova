@@ -24,7 +24,7 @@ class ApiCampusDirectoryReader implements CampusDirectoryReadPort {
     try {
       final before = await workspaceReadPort.load(institutionId);
       if (before.institutionId != institutionId ||
-          before.role != CampusWorkspaceRole.auditor) {
+          !LoadCampusDirectory.mayRead(before)) {
         throw const CampusWorkspaceException(CampusWorkspaceFailure.forbidden);
       }
       final rows = await gateway.members(institutionId);
@@ -54,9 +54,12 @@ class ApiCampusDirectoryReader implements CampusDirectoryReadPort {
           role: role,
           state: state,
           unitId: unitId as String?,
+          name: row['name'] is String ? row['name'] as String : null,
         ));
       }
-      members.sort((a, b) => a.accountId.compareTo(b.accountId));
+      members.sort((a, b) => (a.name ?? a.accountId)
+          .toLowerCase()
+          .compareTo((b.name ?? b.accountId).toLowerCase()));
       return CampusDirectory(workspace: after, members: members);
     } on CampusWorkspaceException {
       rethrow;

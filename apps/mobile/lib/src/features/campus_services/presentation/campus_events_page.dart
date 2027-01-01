@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
 import '../../campus/domain/member_permissions.dart';
@@ -237,7 +238,7 @@ class _CampusEventsPageState extends ConsumerState<CampusEventsPage>
           crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${event['title'] ?? ''}', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
-            Text('${event['starts_at'] ?? ''} · ${event['location'] ?? ''}'),
+            Text('${readableMoment(event['starts_at'])} · ${event['location'] ?? ''}'),
             if ((event['details']?.toString() ?? '').isNotEmpty) Text('${event['details']}'),
             Text('Statut : ${event['state'] ?? ''} · Inscriptions : '
               '${event['registrations_count'] ?? 0}/${event['registration_capacity'] ?? 0}'),

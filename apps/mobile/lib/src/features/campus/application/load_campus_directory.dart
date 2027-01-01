@@ -13,14 +13,18 @@ class LoadCampusDirectory {
   const LoadCampusDirectory(this.readPort);
   final CampusDirectoryReadPort readPort;
 
+  /// The box ticked by the institution; the auditor's role with an older server.
+  static bool mayRead(CampusWorkspace workspace) =>
+      workspace.permissions?.contains('members.view') ??
+      workspace.role == CampusWorkspaceRole.auditor;
+
   Future<CampusDirectory> call(String institutionId) async {
     if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(institutionId)) {
       throw const CampusWorkspaceException(CampusWorkspaceFailure.forbidden);
     }
     final directory = await readPort.loadDirectory(institutionId);
     if (directory.workspace.institutionId != institutionId ||
-        !(directory.workspace.permissions?.contains('members.view') ??
-            directory.workspace.role == CampusWorkspaceRole.auditor)) {
+        !mayRead(directory.workspace)) {
       throw const CampusWorkspaceException(CampusWorkspaceFailure.forbidden);
     }
     return directory;

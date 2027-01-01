@@ -69,7 +69,7 @@ def member_state(iid:str,account_id:str,req:StateIn,auth:AuthContext=Depends(cur
 def member_role(iid:str,account_id:str,req:RoleIn,auth:AuthContext=Depends(current_auth)):return member(wrap(lambda:runtime.campus_commands.set_member_role(auth.account_id,iid,account_id,req.role,req.expected_version)))
 @router.get('/institutions/{iid}/members')
 def members(iid:str,auth:AuthContext=Depends(current_auth)):
- return [member(x) for x in wrap(lambda:runtime.campus_queries.list_members(auth.account_id,iid))]
+ return [{**member(x),'name':name} for x,name in wrap(lambda:runtime.member_directory_queries.members(auth.account_id,iid))]
 @router.post('/institutions/{iid}/cohorts')
 def add_cohort(iid:str,req:CohortIn,auth:AuthContext=Depends(current_auth)):return cohort(wrap(lambda:runtime.campus_commands.create_cohort(auth.account_id,iid,**req.model_dump())))
 @router.patch('/institutions/{iid}/cohorts/{cid}')

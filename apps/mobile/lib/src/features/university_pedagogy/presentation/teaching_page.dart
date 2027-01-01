@@ -8,7 +8,7 @@ import '../../identity/infrastructure/secure_session_store.dart';
 import '../application/teaching_ports.dart';
 import '../domain/teaching_models.dart';
 import '../infrastructure/api_teaching.dart';
-import 'secure_board.dart' show pedagogicalStaff;
+import 'secure_board.dart' show backToWorkspace, pedagogicalStaff, spaced;
 
 final _apiProvider = Provider<ApiTeaching>((ref) => ApiTeaching(
     ref.watch(apiClientProvider), ref.watch(identityRepositoryProvider)));
@@ -303,6 +303,7 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
         w != null && w.sessionRevision == SecureSessionStore.sessionRevision;
     return Scaffold(
         appBar: AppBar(
+            leading: backToWorkspace(context, _i),
             title: Text(widget.offeringId == null
                 ? 'Pédagogie universitaire'
                 : 'Enseignement'),
@@ -338,14 +339,13 @@ class _TeachingPageState extends ConsumerState<TeachingPage>
                                       style: Theme.of(context)
                                           .textTheme
                                           .headlineSmall),
-                                  const Text(
-                                      'Données institutionnelles • connexion requise'),
+                                  const SizedBox(height: 12),
                                   if (_saving) const LinearProgressIndicator(),
                                   if (_message != null) _notice(_message!),
                                   if (_board == null)
-                                    ..._list(w)
+                                    ...spaced(_list(w))
                                   else
-                                    ..._detail(w, _board!),
+                                    ...spaced(_detail(w, _board!)),
                                   const SizedBox(height: 24),
                                 ])))));
   }
