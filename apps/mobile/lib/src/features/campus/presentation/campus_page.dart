@@ -153,3 +153,20 @@ class CampusPage extends ConsumerWidget {
   }
 }
 
+
+class _CampusCard extends StatelessWidget {
+  const _CampusCard({required this.icon, required this.title, required this.text});
+  final IconData icon;
+  final String title, text;
+  @override
+  Widget build(BuildContext context) => Card(child: Padding(
+    padding: const EdgeInsets.all(18),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon), const SizedBox(width: 14),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 5), Text(text),
+      ])),
+    ]),
+  ));
+}
