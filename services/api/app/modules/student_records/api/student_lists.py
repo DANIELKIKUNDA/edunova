@@ -5,8 +5,8 @@ from pydantic import BaseModel, Field
 
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
-from app.modules.student_records.domain.student_lists import MAX_BYTES
 from app.runtime import runtime
+from app.shared.domain.spreadsheets import MAX_BYTES
 
 router = APIRouter()
 EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

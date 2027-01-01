@@ -238,7 +238,7 @@ class _StudentListState
                 icon: const Icon(Icons.how_to_reg_outlined),
                 label: Text(list.wrong.isEmpty
                     ? 'Inscrire ${_people(list.news.length)}'
-                    : 'Inscrire seulement les lignes correctes (${list.news.length})')),
+                    : 'Inscrire sans les erreurs (${list.news.length})')),
           ],
         ]),
         if (list.wrong.isNotEmpty) ...[
@@ -300,14 +300,11 @@ String _refusal(String kind) => switch (kind) {
         'Aucune colonne « Nom » trouvée. La première ligne du tableau doit porter les titres : Nom, Postnom, Prénom…',
       'student_list_column_twice' =>
         'Deux colonnes portent le même titre. Gardez-en une seule.',
-      'student_list_empty' => 'Cette liste est vide.',
       'student_list_too_long' =>
         'Cette liste dépasse 1 000 étudiants. Partagez-la en plusieurs fichiers.',
-      'student_list_file_too_big' => 'Ce fichier est trop lourd (5 Mo au plus).',
-      'student_list_file_not_supported' =>
-        'Ce fichier ne peut pas être lu. Dans Excel, enregistrez-le au format .xlsx, sans mot de passe.',
       'student_list_nobody_new' => 'Tous ces étudiants sont déjà inscrits.',
       'student_access_nobody_waiting' =>
         'Aucun code à préparer : tous les étudiants de cette promotion ont déjà leur compte.',
-      _ => 'Opération refusée. Vérifiez la liste et la promotion.',
+      _ => spreadsheetRefusal(kind) ??
+          'Opération refusée. Vérifiez la liste et la promotion.',
     };

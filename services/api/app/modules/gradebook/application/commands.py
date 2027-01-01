@@ -52,6 +52,12 @@ class GradebookCommands:
   x=StudentMark.record(uuid4().hex,old,c,student,score=score,attendance=attendance,note=note,validate=validate,source_ref=source_ref,author=a,now=self.now())
   self.repo.save_mark(x,expected_version if old else None);self._audit(a,'gradebook.mark.set','student_mark',x.id,{'validated':validate});return x
  @transactional
+ def record_listed(self,a,i,g,entries,source_ref):
+  """Marks agreed from a list: all of them, or none."""
+  self.access.staff(a,i,g.offering_id,P.MARKS_ENTER);components={c.id:c for c in self.repo.components(g.id)}
+  for x in entries:self._record_mark(a,i,g,components[x.component_id],x.student_id,score=x.score,expected_version=x.version,source_ref=source_ref,attendance=x.attendance,note=x.note)
+  self._audit(a,'gradebook.list.recorded','gradebook',g.id,{'marks':len(entries),'source':source_ref});return len(entries)
+ @transactional
  def import_assignment_results(self,a,i,gid,cid):
   self.repo.lock_gradebook(i,gid);g=self.repo.gradebook(i,gid);c=self.repo.component(i,cid)
   GradeComponent.ensure_fed_by_assignment(g,c,gid)

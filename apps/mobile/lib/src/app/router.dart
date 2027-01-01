@@ -52,6 +52,7 @@ import '../features/campus_tp/presentation/campus_courses_page.dart';
 import '../features/university_pedagogy/presentation/teaching_page.dart';
 import '../features/university_pedagogy/presentation/attendance_page.dart';
 import '../features/university_pedagogy/presentation/assessment_page.dart';
+import '../features/university_pedagogy/presentation/marks_list_page.dart';
 import '../features/university_pedagogy/presentation/jury_page.dart';
 import '../features/university_finance/presentation/finance_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
@@ -154,6 +155,7 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/campus/jury/:institutionId/:sessionId/grid', builder: (_, s) => JuryGridPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/jury/:institutionId/:sessionId', builder: (_, s) => JurySessionPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId/marks-list', builder: (_, s) => MarksListPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId/assessments', builder: (_, s) => AssessmentPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId/attendance/:lessonId', builder: (_, s) => AttendancePage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,lessonId:s.pathParameters['lessonId']!)),
     GoRoute(path: '/campus/pedagogy/:institutionId/:offeringId', builder: (_, s) => TeachingPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,offeringId:s.pathParameters['offeringId']!)),

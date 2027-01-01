@@ -1,9 +1,4 @@
-/// The list an institution already keeps, as the server understood it.
-class ListFile {
-  const ListFile(this.name, this.bytes);
-  final String name;
-  final List<int> bytes;
-}
+export '../../../shared/files/list_file.dart';
 
 class ListLine {
   const ListLine(

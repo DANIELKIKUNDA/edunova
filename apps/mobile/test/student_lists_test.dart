@@ -165,7 +165,7 @@ void main() {
         find.text(
             'Ligne 5 · le nom ou le prénom manque · le téléphone n’est pas correct'),
         findsOneWidget);
-    await tester.tap(find.text('Inscrire seulement les lignes correctes (1)'));
+    await tester.tap(find.text('Inscrire sans les erreurs (1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirmer'));
     await tester.pumpAndSettle();
@@ -204,7 +204,7 @@ void main() {
     expect(find.text('Jean Kabeya'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'jean@example.test');
     await tester.enterText(find.byType(TextField).last, 'mot-de-passe');
-    await tester.tap(find.text('Activer mon compte').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Activer mon compte'));
     await tester.pumpAndSettle();
     expect(claims.given, 'ABCDEFGHJKLM jean@example.test');
     expect(identity.signedIn, 'jean@example.test');
