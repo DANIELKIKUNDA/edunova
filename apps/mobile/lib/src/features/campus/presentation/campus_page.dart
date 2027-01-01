@@ -45,23 +45,6 @@ class CampusPage extends ConsumerWidget {
           Text('Votre espace académique institutionnel, connecté à votre université.'),
         ])),
       const SizedBox(height: 18),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.add_business_outlined),
-        label: const Text('Créer un établissement'),
-        onPressed: () async {
-          await context.push('/campus/setup');
-          if (context.mounted) ref.invalidate(campusMembershipsProvider);
-        },
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(onPressed:()=>context.push('/admissions'),icon:const Icon(Icons.school_outlined),label:const Text('Admissions et candidatures')),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.key_outlined),
-        label: const Text('J’ai un code d’invitation'),
-        onPressed: () => context.push('/join'),
-      ),
-      const SizedBox(height: 18),
       Text('Mes accès institutionnels', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 10),
       institutions.when(
@@ -132,6 +115,24 @@ class CampusPage extends ConsumerWidget {
         label: const Text('Configurer mon parcours personnel'),
         onPressed: () => context.push('/onboarding'),
       ),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.add_business_outlined),
+        label: const Text('Créer un établissement'),
+        onPressed: () async {
+          await context.push('/campus/setup');
+          if (context.mounted) ref.invalidate(campusMembershipsProvider);
+        },
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed:()=>context.push('/admissions'),icon:const Icon(Icons.school_outlined),label:const Text('Admissions et candidatures')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.key_outlined),
+        label: const Text('J’ai un code d’invitation'),
+        onPressed: () => context.push('/join'),
+      ),
+      const SizedBox(height: 18),
       const SizedBox(height: 8),
       const SizedBox(height: 18),
       Text('Mes universités Alumni vérifiées', style: Theme.of(context).textTheme.titleLarge),
