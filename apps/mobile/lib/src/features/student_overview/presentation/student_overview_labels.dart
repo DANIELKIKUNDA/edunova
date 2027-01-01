@@ -78,6 +78,7 @@ String studentStateLabel(String state) => switch (state) {
 
 String studentEventLabel(String kind) => switch (kind) {
       'matriculated' => 'Première inscription',
+      'listed' => 'Inscription depuis une liste',
       'academic_year_registered' => 'Réinscription',
       'identity_corrected' || 'identity_correction' => 'Correction d’identité',
       'state_changed' => 'Changement d’état du dossier',

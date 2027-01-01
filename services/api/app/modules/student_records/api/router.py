@@ -8,7 +8,7 @@ def w(f):
  try:return f()
  except (ValueError,PermissionError) as e:raise HTTPException(422 if isinstance(e,ValueError) else 403,str(e)) from e
 def so(s):return {**s.__dict__,'state':s.state.value,'allowed_transitions':s.allowed_transitions(),'created_at':s.created_at.isoformat(),'updated_at':s.updated_at.isoformat()}
-def dossier(d):return {'student':so(d['student']),'registrations':[{**x.__dict__,**d.get('registration_labels',{}).get(x.id,{}),'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()} for x in d['registrations']],'courses':[{**x.__dict__,'state':x.state.value,'created_at':x.created_at.isoformat()} for x in d['courses']],'events':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['events']],'administrative_history':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['administrative_history']]}
+def dossier(d):return {'awaits_owner':d.get('awaits_owner',False),'student':so(d['student']),'registrations':[{**x.__dict__,**d.get('registration_labels',{}).get(x.id,{}),'state':x.state.value,'allowed_transitions':x.allowed_transitions(),'registered_at':x.registered_at.isoformat()} for x in d['registrations']],'courses':[{**x.__dict__,'state':x.state.value,'created_at':x.created_at.isoformat()} for x in d['courses']],'events':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['events']],'administrative_history':[{**x.__dict__,'created_at':x.created_at.isoformat()} for x in d['administrative_history']]}
 class MatriculateIn(BaseModel):review_id:str;cohort_id:str
 class StateIn(BaseModel):expected_version:int;state:str;note:str|None=None
 @router.post('/institutions/{iid}/students')

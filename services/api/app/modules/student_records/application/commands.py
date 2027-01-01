@@ -38,10 +38,18 @@ class StudentRecordCommands:
   ensure_no_existing_record(self.repo.by_account(i,applicant.account_id))
   # Every refusal of Campus happens before the first write.
   self.campus.ensure_can_admit(a,i,applicant.account_id)
-  slug=self.access.public_institution(i).slug;year=self.access.period(i,applicant.academic_year_id);prefix=f'{slug[:8].strip("-").upper()}-{year.starts_on.year}'
-  matricule=self.repo.next_matricule(i,applicant.academic_year_id,prefix);n=self.now();s=StudentRecord(uuid4().hex,i,applicant.account_id,matricule,review_id,applicant.application_id,applicant.program_unit_id,applicant.curriculum_id,cohort_id,applicant.given_names,applicant.family_name,applicant.birth_date,applicant.nationality_code,applicant.email,applicant.phone_number,StudentState.ACTIVE,1,n,n);self.repo.save(s)
+  matricule=self._new_matricule(i,applicant.academic_year_id);n=self.now();s=StudentRecord(uuid4().hex,i,applicant.account_id,matricule,review_id,applicant.application_id,applicant.program_unit_id,applicant.curriculum_id,cohort_id,applicant.given_names,applicant.family_name,applicant.birth_date,applicant.nationality_code,applicant.email,applicant.phone_number,StudentState.ACTIVE,1,n,n);self.repo.save(s)
   self.campus.admit_student(a,i,account_id=applicant.account_id,unit_id=applicant.program_unit_id,cohort_id=cohort_id)
-  reg=AcademicRegistration(uuid4().hex,s.id,i,applicant.academic_year_id,cohort_id,applicant.curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,'matriculated');self._audit(a,'student.matriculated',s,{'matricule':matricule,'cohort_id':cohort_id});return s
+  self._first_registration(a,s,applicant.academic_year_id,'matriculated');return s
+ @transactional
+ def enrol_listed(self,a,i,place,person,account_id):
+  """Someone the institution already enrolled on paper: no admission file, the same record as the others."""
+  self._may(a,i,Permission.RECORDS_MATRICULATE,place.program_unit_id)
+  ensure_no_existing_record(self.repo.by_account(i,account_id))
+  matricule=person.matricule or self._new_matricule(i,place.academic_year_id);n=self.now()
+  s=StudentRecord(uuid4().hex,i,account_id,matricule,None,None,place.program_unit_id,place.curriculum_id,place.id,person.given_names,person.family_name,person.birth_date,None,person.email,person.phone_number,StudentState.ACTIVE,1,n,n);self.repo.save(s)
+  self.campus.admit_student(a,i,account_id=account_id,unit_id=place.program_unit_id,cohort_id=place.id)
+  self._first_registration(a,s,place.academic_year_id,'listed');return s
  @transactional
  def change_state(self,a,i,sid,expected,state,note=None):
   s=self._student(a,i,sid,Permission.RECORDS_STATE)
@@ -81,6 +89,13 @@ class StudentRecordCommands:
   if not reg or reg.institution_id!=i:raise ValueError('student_registration_not_found')
   reg.ensure_version(expected)
   y=reg.change_state(state);target=y.state;self.repo.save_registration(y,reg.row_version);self._history(a,s,'registration_state_changed',reason,{'registration_id':reg.id,'state':reg.state.value},{'registration_id':reg.id,'state':target.value});self._event(a,s,'registration_state_changed',s.state,f'{reg.state.value}->{target.value}: {reason}');self._audit(a,'student.registration_state_changed',s,{'registration_id':reg.id,'from':reg.state.value,'to':target.value});return y
+ def _new_matricule(self,i,year_id):
+  slug=self.access.public_institution(i).slug;year=self.access.period(i,year_id);prefix=f'{slug[:8].strip("-").upper()}-{year.starts_on.year}'
+  matricule=self.repo.next_matricule(i,year_id,prefix)
+  while self.repo.matricule_taken(i,matricule):matricule=self.repo.next_matricule(i,year_id,prefix)
+  return matricule
+ def _first_registration(self,a,s,year_id,event):
+  reg=AcademicRegistration(uuid4().hex,s.id,s.institution_id,year_id,s.cohort_id,s.curriculum_id,RegistrationState.ENROLLED,a,self.now(),1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,event);self._audit(a,f'student.{event}',s,{'matricule':s.matricule,'cohort_id':s.cohort_id})
  def _snapshot_courses(self,s,reg):
   courses=self.academic.courses(reg.curriculum_id);rows=[StudentCourseRegistration(uuid4().hex,reg.id,s.id,c.id,c.semester,c.code,c.title,c.credits,CourseRegistrationState.ENROLLED,self.now()) for c in courses];self.repo.save_course_registrations(rows);return rows
  def _history(self,a,s,action,reason,before=None,after=None):

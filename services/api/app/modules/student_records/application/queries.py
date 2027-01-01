@@ -5,7 +5,7 @@ from app.modules.access_control.application.ports import AccessRights
 
 
 class StudentRecordQueries:
- def __init__(self,repo,access,rights:AccessRights):self.repo=repo;self.access=access;self.rights=rights
+ def __init__(self,repo,access,rights:AccessRights,accounts=None):self.accounts=accounts;self.repo=repo;self.access=access;self.rights=rights
  def _member(self,a,i):
   m=self.access.active_member(i,a)
   if not m:raise PermissionError('campus_membership_required')
@@ -26,7 +26,7 @@ class StudentRecordQueries:
    labels[registration.id]={'academic_year_name':year.name if year else None,
                             'cohort_name':cohort.name if cohort else None,
                             'cohort_level':cohort.code if cohort else None}
-  return {'student':s,'registrations':registrations,'registration_labels':labels,'courses':self.repo.course_registrations(sid),'events':self.repo.events(sid),'administrative_history':self.repo.administrative_history(sid)}
+  return {'awaits_owner':bool(self.accounts and self.accounts.waits_for_owner(s.account_id)),'student':s,'registrations':registrations,'registration_labels':labels,'courses':self.repo.course_registrations(sid),'events':self.repo.events(sid),'administrative_history':self.repo.administrative_history(sid)}
  def my_dossier(self,a,i):
   self._member(a,i);s=self.repo.by_account(i,a)
   if not s:raise ValueError('student_record_not_found')
