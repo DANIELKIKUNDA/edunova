@@ -4,6 +4,7 @@ from app.modules.access_control.application.ports import AccessRights
 from app.modules.daily_work.application.money import MoneyDayQueries
 from app.modules.daily_work.application.ports import (
     AdmissionFiles, Applications, Campaigns, CampusAccess, FollowUp, Requests, StudentFiles)
+from app.modules.daily_work.application.faculty import FacultyDayQueries
 from app.modules.daily_work.application.learning import StudentDayQueries
 from app.modules.daily_work.application.teaching import TeacherDayQueries
 from app.modules.daily_work.domain.model import (
@@ -16,7 +17,8 @@ class DailyWorkQueries:
     def __init__(self, campus: CampusAccess, applications: Applications, admissions: AdmissionFiles,
                  campaigns: Campaigns, requests: Requests, files: StudentFiles, follow_up: FollowUp,
                  rights: AccessRights, now, teaching: TeacherDayQueries, learning: StudentDayQueries,
-                 money: MoneyDayQueries):
+                 money: MoneyDayQueries, faculty: FacultyDayQueries):
+        self.faculty = faculty
         self.money = money
         self.teaching = teaching
         self.learning = learning
@@ -49,6 +51,12 @@ class DailyWorkQueries:
         rights = self._rights(actor, institution)
         if teaching := self.teaching.of(actor, institution, rights, now):
             view['teaching'] = teaching
+        courses = self.faculty.courses_of(institution, rights.units_for(P.COURSES_VIEW_ALL), now)
+        if courses is not None:
+            view['courses'] = courses
+        juries = self.faculty.juries_of(actor, institution, rights.units_for(P.JURY_VIEW))
+        if juries is not None:
+            view['juries'] = juries
         if money := self.money.of(actor, institution, rights, now):
             view['money'] = self._with_names(institution, money)
         if somewhere(units := rights.units_for(P.ADMISSIONS_VIEW)):

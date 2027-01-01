@@ -1,6 +1,6 @@
 from dataclasses import fields
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.modules.gradebook.application.read_models import (
     ExamAheadView, GradebookView, GradeComponentView, GradeMarkView)
@@ -78,3 +78,14 @@ class SqlGradebookReads:
                 .where(exam.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids),
                        exam.state == 'scheduled', exam.ends_at > now, exam.starts_at < until)
                 .order_by(exam.starts_at, exam.id)))
+
+    def exams_without_results(self, institution_id, offering_ids, now):
+        """{course: when its last exam ended}, while its marks are still not published."""
+        exam = ExamSessionRow
+        with self.sessions() as s:
+            return dict(s.execute(select(GradebookRow.offering_id, func.max(exam.ends_at))
+                .join(GradebookRow, GradebookRow.id == exam.gradebook_id)
+                .where(exam.institution_id == institution_id, GradebookRow.offering_id.in_(offering_ids),
+                       GradebookRow.state.in_(['draft', 'open', 'locked']),
+                       exam.state.in_(['scheduled', 'closed']), exam.ends_at <= now)
+                .group_by(GradebookRow.offering_id)).tuples().all())

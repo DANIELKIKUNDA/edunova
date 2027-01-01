@@ -131,7 +131,7 @@ def test_the_day_costs_the_same_whatever_the_number_of_requests():
     ask(1)
     one = cost()
     ask(6)
-    assert cost() == one <= 35  # the owner sees every subject
+    assert cost() == one <= 50  # the owner sees every subject
 
 
 def test_a_test_nobody_is_marked_for_is_no_reproach():
@@ -330,3 +330,62 @@ def test_an_online_payment_without_answer_is_told_until_it_is_settled():
     runtime.payment_gateway_repo.save(replace(intent, expires_at=datetime.now(UTC) - timedelta(minutes=1)))
     runtime.payment_gateway_commands.reconcile(owner, inst.id, intent.id, 'succeeded')
     assert online() == {'without_answer': 1, 'in_disagreement': 1}
+
+
+def test_the_dean_follows_the_courses_of_the_faculty_without_reading_a_mark(teaching_fixture):
+    owner, inst, applicant, _, course, offering, teacher, _, dean, other_dean, _ = teaching_fixture
+    day = lambda who: runtime.daily_work_queries.today(who, inst.id)
+    empty = {'count': 0, 'items': []}
+    nothing = {'without_teacher': empty, 'marks_awaited': empty, 'unwritten_lessons': empty}
+    assert day(dean)['courses'] == nothing and 'courses' not in day(teacher)
+    runtime.academic_delivery_commands.bind_offering(owner, inst.id, offering.id, course.id)
+    runtime.teaching_commands.publish_offering(teacher, inst.id, offering.id, offering.row_version)
+    now, hour = datetime.now(UTC), timedelta(hours=1)
+    for days in (1, 10):  # yesterday's lesson may still be written in time
+        start = now - timedelta(days=days)
+        runtime.teaching_commands.add_session(
+            teacher, inst.id, offering.id, title=f'J-{days}', starts_at=start, ends_at=start + hour)
+    g = runtime.gradebook_commands
+    book = g.create(teacher, inst.id, offering.id)
+    exam = g.add_component(teacher, inst.id, book.id, title='Examen', kind='exam', weight_percent=100, max_score=20)
+    g.create_exam_session(teacher, inst.id, book.id, exam.id, kind='regular',
+                          starts_at=now - 75 * hour, ends_at=now - 73 * hour)
+    found = day(dean)['courses']
+    line = found['marks_awaited']['items'][0]
+    assert line['days'] == 3 and line['offering_id'] == offering.id
+    assert found['unwritten_lessons']['items'][0]['lessons'] == 1 and found['without_teacher'] == empty
+    assert day(other_dean)['courses'] == nothing
+
+    g.open(teacher, inst.id, book.id, 1)
+    g.set_mark(teacher, inst.id, book.id, exam.id, applicant.account_id, score=15)
+    version = lambda: runtime.gradebook_repo.gradebook(inst.id, book.id).row_version
+    g.lock(teacher, inst.id, book.id, version())
+    assert day(dean)['courses']['marks_awaited']['count'] == 1  # locked is not published
+    g.publish(teacher, inst.id, book.id, version())
+    assert day(dean)['courses']['marks_awaited'] == empty
+    runtime.teaching_commands.create_offering(
+        owner, inst.id, course_id=offering.course_id, cohort_id=offering.cohort_id,
+        academic_period_id=offering.academic_period_id, label='Groupe B')
+    assert day(dean)['courses']['without_teacher']['count'] == 1
+
+
+def test_each_jury_says_what_it_waits_for(teaching_fixture):
+    owner, inst, applicant, cohort, course, offering, teacher, _, dean, other_dean, _ = teaching_fixture
+    student = runtime.student_record_repo.by_account(inst.id, applicant.account_id)
+    j = runtime.jury_commands
+    juries = lambda who: runtime.daily_work_queries.today(who, inst.id).get('juries')
+    session = j.create(owner, inst.id, cohort.id, cohort.academic_period_id, student.curriculum_id, 'Jury', 0)
+    step = lambda: juries(dean)[0]['step']
+    assert step() == 'members' and juries(other_dean) == [] and juries(teacher) is None
+    j.add_member(owner, inst.id, session.id, dean, 'president')  # a dean may sit by default
+    assert step() == 'evaluate'
+    j.evaluate(owner, inst.id, session.id, student.id, 'Résultats vérifiés')
+    assert step() == 'vote' and juries(dean)[0]['my_votes_awaited'] == 1 and juries(owner)[0]['my_votes_awaited'] == 0
+    j.vote(dean, inst.id, session.id, student.id, 'approve', 'Conforme')
+    assert step() == 'lock' and juries(dean)[0]['my_votes_awaited'] == 0
+    session = j.lock(owner, inst.id, session.id, session.row_version)
+    assert step() == 'minutes'
+    j.generate_minutes(dean, inst.id, session.id)
+    assert step() == 'publish'
+    j.publish(owner, inst.id, session.id, session.row_version)
+    assert juries(dean) == []

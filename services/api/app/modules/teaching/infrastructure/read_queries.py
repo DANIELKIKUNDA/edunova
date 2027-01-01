@@ -41,6 +41,23 @@ class SqlTeachingReads:
                 AssignmentRow.teacher_account_id == account_id, AssignmentRow.active.is_(True))
                 .order_by(OfferingRow.label, OfferingRow.id)))
 
+    def offerings_of_periods(self, institution_id, period_ids):
+        with self.sessions() as s:
+            return views(OfferingView, s.scalars(select(OfferingRow).where(
+                OfferingRow.institution_id == institution_id, OfferingRow.state != 'archived',
+                OfferingRow.academic_period_id.in_(period_ids)).order_by(OfferingRow.label, OfferingRow.id)))
+
+    def teachers_of(self, institution_id, offering_ids):
+        """{course: accounts in charge of it}; a course nobody teaches is absent."""
+        found = {}
+        with self.sessions() as s:
+            for part in chunks(sorted(offering_ids)):
+                for offering, account in s.execute(select(AssignmentRow.offering_id, AssignmentRow.teacher_account_id).where(
+                        AssignmentRow.institution_id == institution_id, AssignmentRow.active.is_(True),
+                        AssignmentRow.offering_id.in_(part)).order_by(AssignmentRow.id)):
+                    found.setdefault(offering, []).append(account)
+        return found
+
     def followed_by_cohorts(self, institution_id, cohort_ids):
         with self.sessions() as s:
             return views(OfferingView, s.scalars(select(OfferingRow).where(

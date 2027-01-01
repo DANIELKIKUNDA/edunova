@@ -5,6 +5,7 @@ import 'package:edunova/src/features/daily_work/application/daily_work_ports.dar
 import 'package:edunova/src/features/daily_work/domain/daily_work.dart';
 import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/daily_work_labels.dart';
+import 'package:edunova/src/features/daily_work/presentation/faculty_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
 import 'package:edunova/src/features/daily_work/presentation/learning_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/money_work.dart';
@@ -224,6 +225,37 @@ void main() {
     expect(day.late.single.subtitle, '30,00 USD · depuis le 15/09/2026');
     expect(day.late.single.path,
         '/campus/finance/i?section=recouvrement&student=s');
+  });
+
+  test('the dean sees the juries and the courses to chase', () {
+    Map<String, dynamic> course(Map<String, dynamic> more) => {
+          'count': 1,
+          'items': [
+            {'offering_id': 'o', 'course': 'Histologie', 'cohort': 'Bac 1', 'teachers': ['Mme Rose'], ...more}
+          ]
+        };
+    Map<String, dynamic> jury(String step, int mine) => {
+          'id': 'j', 'name': 'Session 1', 'cohort': 'Bac 1', 'step': step,
+          'files': 4, 'files_to_vote': 4, 'my_votes_awaited': mine
+        };
+    final day = FacultyWorkLines(
+        dayOfWorkFrom({
+          'courses': {
+            'without_teacher': {'count': 0, 'items': <Object>[]},
+            'marks_awaited': course({'days': 3}),
+            'unwritten_lessons': course({'lessons': 1}),
+          },
+          'juries': [jury('vote', 4), jury('minutes', 0)]
+        }),
+        'i');
+    expect([for (final l in day.juries) l.title],
+        ['4 dossiers attendent votre vote', 'Procès-verbal à rédiger']);
+    expect([for (final g in day.courses) g.title],
+        ['Cotes attendues', 'Cahiers de cours en retard']);
+    expect(day.courses.first.lines.single.subtitle,
+        'examen terminé depuis 3 jours · Mme Rose');
+    expect(day.courses.last.lines.single.subtitle,
+        '1 séance non remplie · Mme Rose');
   });
 
   testWidgets('the day says what waits', (tester) async {

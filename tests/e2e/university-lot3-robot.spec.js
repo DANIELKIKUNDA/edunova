@@ -344,6 +344,9 @@ test('Lot 3: real teaching, attendance, TP, exams, grades and jury',async({brows
     await fill(a,[['Nom de la session','Jury fictif'],['Crédits minimum exigés','3'],['Quorum de membres votants','1']]);
     const j=await requestAfter(a,'POST',jury+'/sessions',()=>tap(a,'Valider'));
     await goto(a,'/campus/jury/'+i+'/'+j.id);await tap(a,'Nommer un membre');await choose(a,'Robot owner');await choose(a,'Président');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/members',()=>choose(a,'Avec droit de vote'));
+    // The day of whoever runs the jury names the next step.
+    await goto(a,'/campus/workspace/'+i,true);await see(a,'Jurys en cours');await see(a,'Résultats à calculer');await shot(a,'10b-journee-jury');
+    await goto(a,'/campus/jury/'+i+'/'+j.id);
     await dialogForm(a,'Évaluer le dossier',[['Motif de la délibération','Résultats officiels vérifiés']],jury+'/sessions/'+j.id+'/evaluate');
     await tap(a,'Voter');await choose(a,'Approuver');await type(a,'Justification obligatoire','Conforme à la règle de recette');await requestAfter(a,'POST',jury+'/sessions/'+j.id+'/votes',()=>tap(a,'Valider'));
     await goto(s,'/campus/jury/'+i,true);await see(s,'Aucune décision de jury publiée');

@@ -147,6 +147,13 @@ class CampusAccessQueries:
         return frozenset(p.id for p in self.repository.list_periods(institution_id)
                          if p.active and p.kind == PeriodType.ACADEMIC_YEAR and p.ends_on >= today)
 
+    def current_period_ids(self, institution_id: str, since) -> frozenset[str]:
+        """Years and semesters still running at that date."""
+        return frozenset(p.id for p in self.repository.list_periods(institution_id) if p.active and p.ends_on >= since)
+
+    def cohort_programmes(self, institution_id: str) -> dict[str, str]:
+        return {c.id: c.program_unit_id for c in self.repository.list_cohorts(institution_id)}
+
     def cohort_names(self, institution_id: str) -> dict[str, str]:
         return {c.id: c.name for c in self.repository.list_cohorts(institution_id)}
 
