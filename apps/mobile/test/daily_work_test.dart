@@ -7,6 +7,7 @@ import 'package:edunova/src/features/daily_work/infrastructure/api_daily_work.da
 import 'package:edunova/src/features/daily_work/presentation/daily_work_labels.dart';
 import 'package:edunova/src/features/daily_work/presentation/help_desk_page.dart';
 import 'package:edunova/src/features/daily_work/presentation/learning_work.dart';
+import 'package:edunova/src/features/daily_work/presentation/money_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/teaching_work.dart';
 import 'package:edunova/src/features/daily_work/presentation/today_panel.dart';
 import 'package:flutter/material.dart';
@@ -143,7 +144,8 @@ void main() {
 
   test('the day concerns whoever has something to treat', () {
     expect(TodayPanel.concerns(_workspace({'requests.view'})), isTrue);
-    expect(TodayPanel.concerns(_workspace({'finance.view'})), isFalse);
+    expect(TodayPanel.concerns(_workspace({'finance.view'})), isTrue);
+    expect(TodayPanel.concerns(_workspace({'rooms.manage'})), isFalse);
     expect(TodayPanel.concerns(_workspace(null)), isFalse);
   });
 
@@ -177,6 +179,51 @@ void main() {
     expect(lines.works.first.path, '/campus/tp/i/a?offering=o');
     expect(lines.exams.single.subtitle, 'Lundi 04/01 à 08:00 · Salle A');
     expect(lines.results.single.subtitle, '14,5 / 20');
+  });
+
+  test('the cash office sees its drawer, what looks wrong and who is late', () {
+    MoneyWorkLines lines(Map<String, dynamic> money) => MoneyWorkLines(
+        dayOfWorkFrom({'money': money}).money!, 'i', DateTime(2026, 12, 31, 9));
+    final nothing = {'students': 0, 'totals': [], 'items': []};
+    expect(lines({'overdue': nothing}).drawer, isEmpty);
+    expect(lines({'overdue': nothing, 'drawer': null}).drawer.single.title,
+        'Votre caisse est fermée');
+    final day = lines({
+      'drawer': {'currency': 'CDF', 'opened_at': '2026-12-28T08:05:00', 'receipts': 3, 'received_minor': 125000},
+      'drawers': {
+        'open': [
+          {'cashier': 'Paul', 'currency': 'CDF', 'opened_at': '2026-12-31T08:00:00'},
+          {'cashier': 'Rose', 'currency': 'CDF', 'opened_at': '2026-12-28T08:00:00'}
+        ],
+        'gaps': [
+          {'cashier': 'Jean', 'currency': 'CDF', 'opened_at': '2026-12-28T08:00:00', 'closed_at': '2026-12-28T17:00:00', 'variance_minor': -1000, 'close_note': 'Billet manquant'}
+        ]
+      },
+      'without_fees': 2,
+      'online': {'without_answer': 1, 'in_disagreement': 0},
+      'overdue': {
+        'students': 9,
+        'totals': [
+          {'currency': 'USD', 'overdue_minor': 3000, 'by_age': [1000, 0, 0, 2000]}
+        ],
+        'items': [
+          {'student_id': 's', 'oldest_on': '2026-09-15', 'student': _aline, 'amounts': [{'currency': 'USD', 'overdue_minor': 3000}]}
+        ]
+      }
+    });
+    expect(day.drawer.single.title,
+        'Votre caisse est restée ouverte : clôturez-la');
+    expect([for (final l in day.toCheck) l.title], [
+      'Manquant de 10,00 CDF',
+      'Caisse jamais clôturée',
+      '1 paiement mobile sans réponse',
+      '2 étudiants inscrits sans frais'
+    ]);
+    expect(day.totals.single.detail,
+        '30 jours ou moins : 10,00 USD\nplus de 90 jours : 20,00 USD');
+    expect(day.late.single.subtitle, '30,00 USD · depuis le 15/09/2026');
+    expect(day.late.single.path,
+        '/campus/finance/i?section=recouvrement&student=s');
   });
 
   testWidgets('the day says what waits', (tester) async {

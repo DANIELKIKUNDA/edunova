@@ -1,6 +1,7 @@
 """The day of work on one screen. Read side only: this context has no commands."""
 from app.modules.access_control.application.contracts import Permission as P
 from app.modules.access_control.application.ports import AccessRights
+from app.modules.daily_work.application.money import MoneyDayQueries
 from app.modules.daily_work.application.ports import (
     AdmissionFiles, Applications, Campaigns, CampusAccess, FollowUp, Requests, StudentFiles)
 from app.modules.daily_work.application.learning import StudentDayQueries
@@ -14,7 +15,9 @@ from app.modules.daily_work.domain.model import (
 class DailyWorkQueries:
     def __init__(self, campus: CampusAccess, applications: Applications, admissions: AdmissionFiles,
                  campaigns: Campaigns, requests: Requests, files: StudentFiles, follow_up: FollowUp,
-                 rights: AccessRights, now, teaching: TeacherDayQueries, learning: StudentDayQueries):
+                 rights: AccessRights, now, teaching: TeacherDayQueries, learning: StudentDayQueries,
+                 money: MoneyDayQueries):
+        self.money = money
         self.teaching = teaching
         self.learning = learning
         self.campus = campus
@@ -46,6 +49,8 @@ class DailyWorkQueries:
         rights = self._rights(actor, institution)
         if teaching := self.teaching.of(actor, institution, rights, now):
             view['teaching'] = teaching
+        if money := self.money.of(actor, institution, rights, now):
+            view['money'] = self._with_names(institution, money)
         if somewhere(units := rights.units_for(P.ADMISSIONS_VIEW)):
             view['admissions'] = applications_waiting(
                 self.applications.submitted(institution), self.admissions.stages(institution),
@@ -80,6 +85,12 @@ class DailyWorkQueries:
         people = self._people(institution, (c.student_id for c in shown))
         return {'students': len(found),
                 'items': [{**c.__dict__, 'student': people[c.student_id]} for c in shown]}
+
+    def _with_names(self, institution, money):
+        lines = money['overdue']['items']
+        people = self._people(institution, (line['student_id'] for line in lines))
+        return {**money, 'overdue': {**money['overdue'], 'items': [
+            {**line, 'student': people.get(line['student_id'])} for line in lines]}}
 
     def _people(self, institution, student_ids):
         files = self.files.files(institution, set(student_ids))

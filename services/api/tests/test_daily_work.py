@@ -1,4 +1,5 @@
 """The day of work: what waits, for whom, and nothing a member may not see."""
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace as Obj
 from uuid import uuid4
@@ -12,7 +13,8 @@ from app.modules.admissions_center.domain.model import ReviewState
 from app.modules.admissions_center.domain.policies import review_stage
 from app.modules.campus.domain.model import CampusRole
 from app.modules.daily_work.domain.model import (
-    applications_waiting, marks_to_complete, registrations_waiting, students_to_contact)
+    applications_waiting, marks_to_complete, overdue_summary, registrations_waiting,
+    registrations_without_fees, students_to_contact)
 from app.modules.service_desk.domain.model import RequestKind
 from app.runtime import runtime
 from test_student_finance_phase6 import finance_student
@@ -129,7 +131,7 @@ def test_the_day_costs_the_same_whatever_the_number_of_requests():
     ask(1)
     one = cost()
     ask(6)
-    assert cost() == one <= 25
+    assert cost() == one <= 35  # the owner sees every subject
 
 
 def test_a_test_nobody_is_marked_for_is_no_reproach():
@@ -256,3 +258,75 @@ def test_a_new_result_is_shown_unless_a_hold_hides_the_marks(teaching_fixture):
     assert found['results'] == [] and found['attention'][0]['label'] == 'Pièce manquante'
     file = runtime.student_overview_queries.my_overview(applicant.account_id, inst.id)
     assert found['attention'] == file['attention']
+
+
+def test_late_money_is_counted_by_age_and_never_across_currencies():
+    row = lambda student, currency, day, *ages: Obj(
+        student_id=student, currency=currency, oldest_on=date(2026, 9, day), by_age=ages)
+    found = overdue_summary([row('a', 'CDF', 9, 0, 10, 0, 5), row('b', 'CDF', 1, 1, 0, 0, 0), row('a', 'USD', 3, 0, 0, 7, 0)])
+    assert found['students'] == 2
+    assert [(t['currency'], t['overdue_minor'], t['by_age']) for t in found['totals']] == [
+        ('CDF', 16, [1, 10, 0, 5]), ('USD', 7, [0, 0, 7, 0])]
+    assert [x['student_id'] for x in found['items']] == ['b', 'a']
+    assert registrations_without_fees([('r1', 'p', 'y'), ('r2', 'p', 'y'), ('r3', 'q', 'y')], {('p', 'y')}, {'r1'}) == 1
+
+
+def test_the_cash_office_s_day_follows_the_drawers():
+    owner, inst, applicant, student, *_ = finance_student('dm' + uuid4().hex[:6])
+    cashier, officer, teacher = (member(owner, inst, role) for role in (
+        CampusRole.CASHIER, CampusRole.FINANCE_OFFICER, CampusRole.TEACHER))
+    money = lambda who: runtime.daily_work_queries.today(who, inst.id).get('money')
+    f = runtime.student_finance_commands
+    assert money(teacher) is None
+    assert set(money(cashier)) == {'overdue', 'drawer'} and money(cashier)['drawer'] is None
+    f.open_cash(cashier, inst.id, 'CDF', 5000)
+    f.payment(cashier, inst.id, student.id, 30000, 'CDF', 'cash', 'R1-' + uuid4().hex)
+    mine = money(cashier)['drawer']
+    assert (mine['currency'], mine['receipts'], mine['received_minor']) == ('CDF', 1, 30000)
+    seen = money(officer)
+    assert [d['cashier_id'] for d in seen['drawers']['open']] == [cashier] and seen['drawers']['gaps'] == []
+    assert seen['without_fees'] == 0 and seen['draft_schedules'] == 0
+    assert seen['online'] == {'without_answer': 0, 'in_disagreement': 0}
+    f.close_cash(cashier, inst.id, 34000, 'Billet manquant')
+    seen = money(officer)['drawers']
+    assert seen['open'] == [] and [(d['variance_minor'], d['close_note']) for d in seen['gaps']] == [(-1000, 'Billet manquant')]
+
+
+def test_late_fees_are_listed_with_the_student():
+    owner, inst, applicant, student, registration, *_ = finance_student('dl' + uuid4().hex[:6])
+    late = runtime.student_finance_commands.create_schedule(
+        owner, inst.id, student.program_unit_id, registration.academic_year_id, 'Anciens frais', 'USD')
+    today = datetime.now(UTC).date()
+    for code, days in (('A', 10), ('B', 45), ('C', 200)):
+        runtime.student_finance_commands.add_fee(owner, inst.id, late.id, code, code, 1000, due_on=today - timedelta(days=days))
+    money = lambda: runtime.daily_work_queries.today(owner, inst.id)['money']
+    assert money()['draft_schedules'] == 1 and money()['overdue']['students'] == 0
+    runtime.student_finance_commands.publish(owner, inst.id, late.id)
+    runtime.student_finance_commands.assess(owner, inst.id, late.id, student.id, registration.id)
+    found = money()['overdue']
+    assert found['totals'] == [{'currency': 'USD', 'overdue_minor': 3000, 'by_age': [1000, 1000, 0, 1000]}]
+    assert found['items'][0]['student']['id'] == student.id
+    assert found['items'][0]['oldest_on'] == today - timedelta(days=200)
+
+
+def test_a_drawer_holds_more_than_twenty_one_million_francs():
+    owner, inst, applicant, student, registration, *_ = finance_student('db' + uuid4().hex[:6])
+    f = runtime.student_finance_commands
+    big = f.create_schedule(owner, inst.id, student.program_unit_id, registration.academic_year_id, 'Grands frais', 'CDF')
+    f.add_fee(owner, inst.id, big.id, 'GRAND', 'Année complète', 3_000_000_000)
+    f.publish(owner, inst.id, big.id)
+    f.assess(owner, inst.id, big.id, student.id, registration.id)
+    f.open_cash(owner, inst.id, 'CDF', 0)
+    f.payment(owner, inst.id, student.id, 3_000_000_000, 'CDF', 'cash', 'BIG-' + uuid4().hex)
+    assert f.close_cash(owner, inst.id, 3_000_000_000).variance_minor == 0
+
+
+def test_an_online_payment_without_answer_is_told_until_it_is_settled():
+    owner, inst, applicant, student, *_ = finance_student('do' + uuid4().hex[:6])
+    intent = runtime.payment_gateway_commands.initiate(
+        applicant.account_id, inst.id, student.id, 1000, 'CDF', 'sandbox', '+243810000000', uuid4().hex)
+    online = lambda: runtime.daily_work_queries.today(owner, inst.id)['money']['online']
+    assert online() == {'without_answer': 0, 'in_disagreement': 0}
+    runtime.payment_gateway_repo.save(replace(intent, expires_at=datetime.now(UTC) - timedelta(minutes=1)))
+    runtime.payment_gateway_commands.reconcile(owner, inst.id, intent.id, 'succeeded')
+    assert online() == {'without_answer': 1, 'in_disagreement': 1}

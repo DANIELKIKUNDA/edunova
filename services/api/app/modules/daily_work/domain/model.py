@@ -11,6 +11,7 @@ LESSONS_ON_FIRST_SCREEN = 5
 DAYS_AHEAD = 7
 EXAM_DAYS_AHEAD = 30
 RESULT_DAYS_SHOWN = 14
+GAP_DAYS_SHOWN = 7
 _MOST_SERIOUS_FIRST = {'high': 0, 'medium': 1, 'low': 2}
 
 
@@ -85,3 +86,24 @@ def marks_to_complete(marked, students_of):
     lines = [{'offering_id': offering, 'title': title, 'missing': len(students_of.get(offering, frozenset()) - done)}
              for (offering, _, title), done in tests.items()]
     return sorted((line for line in lines if line['missing']), key=lambda x: (-x['missing'], x['title']))
+
+
+def overdue_summary(rows):
+    """Totals per currency, never mixed, and the students who have waited longest."""
+    totals, students = {}, {}
+    for row in rows:
+        totals[row.currency] = [a + b for a, b in zip(totals.get(row.currency, [0] * len(row.by_age)), row.by_age)]
+        line = students.setdefault(row.student_id, {'oldest_on': row.oldest_on, 'amounts': []})
+        line['oldest_on'] = min(line['oldest_on'], row.oldest_on)
+        line['amounts'].append({'currency': row.currency, 'overdue_minor': sum(row.by_age)})
+    ordered = sorted(students.items(), key=lambda item: (item[1]['oldest_on'], item[0]))
+    return {'students': len(students),
+            'totals': [{'currency': currency, 'overdue_minor': sum(by_age), 'by_age': by_age}
+                       for currency, by_age in sorted(totals.items())],
+            'items': [{'student_id': student, **line} for student, line in ordered[:STUDENTS_ON_FIRST_SCREEN]]}
+
+
+def registrations_without_fees(enrolled, scopes, charged):
+    """Registered students nobody asked anything of, where the fees are already published."""
+    return sum((programme, year) in scopes and registration not in charged
+               for registration, programme, year in enrolled)

@@ -165,11 +165,73 @@ class LearningWork {
   final List<AttentionPoint> attention;
 }
 
+class OwnDrawer {
+  const OwnDrawer(this.currency, this.openedAt, this.receipts, this.received);
+  final String currency;
+  final DateTime openedAt;
+  final int receipts, received;
+}
+
+class ColleagueDrawer {
+  const ColleagueDrawer(this.cashier, this.currency, this.openedAt,
+      {this.closedAt, this.gap = 0, this.note});
+  final String cashier, currency;
+  final DateTime openedAt;
+  final DateTime? closedAt;
+  final int gap;
+  final String? note;
+}
+
+typedef Amount = ({String currency, int minor});
+
+class LateTotal {
+  const LateTotal(this.currency, this.minor, this.byAge);
+  final String currency;
+  final int minor;
+
+  /// Late by up to 30 days, 60, 90, and more.
+  final List<int> byAge;
+}
+
+class LateStudent {
+  const LateStudent(this.student, this.oldest, this.amounts);
+  final WorkStudent student;
+  final DateTime oldest;
+  final List<Amount> amounts;
+}
+
+/// The cash office's day. What the member may not see is null.
+class MoneyWork {
+  const MoneyWork(
+      {this.hasDrawer = false,
+      this.drawer,
+      this.openElsewhere = const [],
+      this.gaps = const [],
+      this.lateStudents = 0,
+      this.lateTotals = const [],
+      this.late = const [],
+      this.withoutFees = 0,
+      this.draftSchedules = 0,
+      this.withoutAnswer = 0,
+      this.inDisagreement = 0});
+
+  /// May hold a drawer; `drawer` is null while it is closed.
+  final bool hasDrawer;
+  final OwnDrawer? drawer;
+  final List<ColleagueDrawer> openElsewhere, gaps;
+  final int lateStudents;
+  final List<LateTotal> lateTotals;
+  final List<LateStudent> late;
+  final int withoutFees, draftSchedules, withoutAnswer, inDisagreement;
+}
+
 class DayOfWork {
   const DayOfWork(
-      {this.learning,
+      {this.money,
+      this.learning,
       this.teaching,
       this.admissions, this.requests, this.registrations, this.followUp});
+  final MoneyWork? money;
   final LearningWork? learning;
   final TeachingWork? teaching;
   final AdmissionWork? admissions;
@@ -178,6 +240,7 @@ class DayOfWork {
   final FollowUpWork? followUp;
 
   bool get isEmpty =>
+      money == null &&
       learning == null &&
       teaching == null &&
       admissions == null &&
@@ -186,6 +249,7 @@ class DayOfWork {
       followUp == null;
 
   static const permissions = {
+    'finance.view',
     'courses.logbook',
     'work.validate',
     'marks.enter',

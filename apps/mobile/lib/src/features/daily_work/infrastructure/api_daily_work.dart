@@ -94,13 +94,15 @@ class ApiDailyWork implements DailyWorkReadPort, HelpDeskCommandPort {
 
 DayOfWork dayOfWorkFrom(WorkJson x) {
   WorkJson? part(String key) => x[key] == null ? null : _row(x[key]);
-  final learning = part('learning'),
+  final money = part('money'),
+      learning = part('learning'),
       teaching = part('teaching'),
       admissions = part('admissions'),
       requests = part('requests'),
       registrations = part('registrations'),
       followUp = part('follow_up');
   return DayOfWork(
+      money: money == null ? null : _money(money),
       learning: learning == null ? null : _learning(learning),
       teaching: teaching == null ? null : _teaching(teaching),
       admissions: admissions == null
@@ -125,6 +127,51 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                       c['category'] as String, c['description'] as String,
                       urgent: c['severity'] == 'high'))
                   .toList()));
+}
+
+MoneyWork _money(WorkJson x) {
+  final overdue = _row(x['overdue']);
+  final drawer = x['drawer'] == null ? null : _row(x['drawer']);
+  final drawers = _row(x['drawers'] ?? const {}),
+      online = _row(x['online'] ?? const {});
+  List<ColleagueDrawer> colleagues(String key) => _rows(drawers[key] ?? const [])
+      .map((d) => ColleagueDrawer(d['cashier'] as String,
+          d['currency'] as String, DateTime.parse(d['opened_at'] as String),
+          closedAt: DateTime.tryParse('${d['closed_at']}'),
+          gap: d['variance_minor'] as int? ?? 0,
+          note: d['close_note'] as String?))
+      .toList();
+  return MoneyWork(
+      hasDrawer: x.containsKey('drawer'),
+      drawer: drawer == null
+          ? null
+          : OwnDrawer(
+              drawer['currency'] as String,
+              DateTime.parse(drawer['opened_at'] as String),
+              drawer['receipts'] as int,
+              drawer['received_minor'] as int),
+      openElsewhere: colleagues('open'),
+      gaps: colleagues('gaps'),
+      lateStudents: overdue['students'] as int,
+      lateTotals: _rows(overdue['totals'])
+          .map((t) => LateTotal(t['currency'] as String,
+              t['overdue_minor'] as int, [...(t['by_age'] as List).cast<int>()]))
+          .toList(),
+      late: [
+        for (final line in _rows(overdue['items']))
+          if (_student(line['student']) case final student?)
+            LateStudent(student, DateTime.parse(line['oldest_on'] as String), [
+              for (final a in _rows(line['amounts']))
+                (
+                  currency: a['currency'] as String,
+                  minor: a['overdue_minor'] as int
+                )
+            ])
+      ],
+      withoutFees: x['without_fees'] as int? ?? 0,
+      draftSchedules: x['draft_schedules'] as int? ?? 0,
+      withoutAnswer: online['without_answer'] as int? ?? 0,
+      inDisagreement: online['in_disagreement'] as int? ?? 0);
 }
 
 LearningWork _learning(WorkJson x) => LearningWork(

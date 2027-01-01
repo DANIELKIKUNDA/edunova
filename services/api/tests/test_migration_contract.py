@@ -177,6 +177,7 @@ def test_production_migrations_cover_all_sqlalchemy_tables_exactly_once():
         "0111_campus_section_unit.sql",
         "0112_student_holds.sql",
         "0113_states_the_application_writes.sql",
+        "0114_large_amounts.sql",
     ]
     occurrences: dict[str, int] = {}
     for file in files:

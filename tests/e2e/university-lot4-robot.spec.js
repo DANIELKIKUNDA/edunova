@@ -174,6 +174,13 @@ test('real cashier, student and finance officer; partial payment, replay, reconc
   const ctx=await browser.newContext({viewport:desktop,locale:'fr-FR',timezoneId:'Africa/Lubumbashi'});
   const cashier=await ctx.newPage();
   await login(cashier,fixture.cashier);
+  // The cashier's day: a closed drawer and late fees, then one tap to the drawer.
+  await goto(cashier,'/campus/workspace/'+fixture.institution.id);
+  await see(cashier,'Votre caisse est fermée');
+  await see(cashier,'Frais en retard');
+  await shot(cashier,'00-cashier-day');
+  await goto(cashier,route+'?section=caisse');
+  await see(cashier,'Ouvrir ma caisse');
   await goto(cashier,route);
   await see(cashier,'Pilotage financier');
   await see(cashier,'Recouvrement par étudiant');
