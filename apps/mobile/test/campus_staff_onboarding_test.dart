@@ -78,6 +78,10 @@ GoRouter _router({String initial = '/bootstrap'}) => GoRouter(
             path: '/onboarding', builder: (_, __) => const OnboardingPage()),
         GoRoute(path: '/campus', builder: (_, __) => const CampusPage()),
         GoRoute(
+            path: '/campus/workspace/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('WORKSPACE ${state.pathParameters['id']}'))),
+        GoRoute(
             path: '/home',
             builder: (_, __) => const Scaffold(body: Text('PERSONAL HOME'))),
         GoRoute(
@@ -169,6 +173,27 @@ void main() {
     expect(find.text('SIGN-IN'), findsOneWidget);
     expect(store.session, isNull);
     expect(repo.writes, 0);
+  });
+
+  testWidgets('someone who already works somewhere lands on the day of work',
+      (tester) async {
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester
+        .pumpWidget(_app(router, _Store(), _ProfileRepository(), memberships: [
+      {
+        'institution': {'id': 'i1', 'name': 'Institut', 'state': 'active'},
+        'membership': {
+          'account_id': 'staff-1',
+          'role': 'cashier',
+          'state': 'active',
+          'unit_id': null
+        },
+      },
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.text('WORKSPACE i1'), findsOneWidget);
+    expect(find.text('Configure ton parcours'), findsNothing);
   });
 
   testWidgets(

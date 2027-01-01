@@ -77,6 +77,7 @@ Widget _app(
 }) =>
     ProviderScope(
       overrides: [
+        authSessionProvider.overrideWith((ref) async => null),
         campusWorkspaceQueryProvider
             .overrideWithValue(LoadCampusWorkspace(reader)),
         campusCombinedAccessProvider.overrideWith(
@@ -174,6 +175,27 @@ void main() {
       expect(find.text('Cours i1'), findsOneWidget);
     },
   );
+
+  testWidgets('on a phone the day comes first and « Moi » last', (tester) async {
+    await _viewport(tester, const Size(390, 800));
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_app(_Reader(), router));
+    await tester.pumpAndSettle();
+    final labels = tester
+        .widgetList<NavigationDestination>(find.byType(NavigationDestination))
+        .map((d) => d.label)
+        .toList();
+    expect(labels.first, 'Aujourd’hui');
+    expect(labels.last, 'Moi');
+    expect(labels.length, lessThanOrEqualTo(5));
+    await tester.tap(find.text('Plus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finances'));
+    await tester.pumpAndSettle();
+    expect(_action(CampusWorkspaceAction.finance), findsOneWidget);
+    expect(_action(CampusWorkspaceAction.organization), findsNothing);
+  });
 
   testWidgets(
     'a role changed between display and tap cannot open prior admin route',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/di/providers.dart';
 import '../../campus/domain/campus_workspace.dart';
 import '../../campus/presentation/campus_workspace_providers.dart';
@@ -79,6 +80,24 @@ String boardError(Object error) => error is TeachingFailure
         _ => 'Opération refusée. Vérifiez les prérequis et les valeurs.',
       }
     : 'Impossible de vérifier les données. Actualisez en ligne.';
+
+/// Cards and buttons never touch each other.
+List<Widget> spaced(List<Widget> lines) => [
+      for (final line in lines) ...[
+        line,
+        if (line is! SizedBox) const SizedBox(height: 8)
+      ]
+    ];
+
+/// After a page refresh in a browser there is no history: back to the workspace.
+Widget? backToWorkspace(BuildContext context, String institution) =>
+    Navigator.of(context).canPop()
+        ? null
+        : IconButton(
+            tooltip: 'Retour à mon espace',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context
+                .go('/campus/workspace/${Uri.encodeComponent(institution)}'));
 
 /// Every view is loaded from the server, and emptied on lifecycle/network/auth changes.
 abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
@@ -250,7 +269,10 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
       child: Padding(padding: const EdgeInsets.all(14), child: Text(text)));
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(title), actions: [
+      appBar: AppBar(
+          leading: backToWorkspace(context, institution),
+          title: Text(title),
+          actions: [
         IconButton(
             tooltip: 'Actualiser',
             onPressed: busy ? null : () => reload(),
@@ -281,11 +303,10 @@ abstract class SecureBoardState<W extends ConsumerStatefulWidget, T>
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineSmall),
-                                const Text(
-                                    'Données institutionnelles • connexion requise'),
+                                const SizedBox(height: 12),
                                 if (busy) const LinearProgressIndicator(),
                                 if (message != null) card(message!),
-                                ...content(board as T, workspace!),
+                                ...spaced(content(board as T, workspace!)),
                                 const SizedBox(height: 24)
                               ])))));
 }

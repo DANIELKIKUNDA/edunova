@@ -53,3 +53,15 @@ def test_a_row_is_sent_before_the_rows_that_refer_to_it():
                 if 'flush(' not in body and any(ROWS[p].name in parents[c] for c in made for p in made if p != c):
                     wrong.append(f'{file.name}:{function.name}')
     assert not wrong
+
+
+def test_every_moment_keeps_its_time_zone():
+    """A moment without a zone is shown as local time: the cashier read two hours too early."""
+    bare, zoned = set(), set()
+    for file in sorted((ROOT / 'migrations').glob('*.sql')):
+        sql = re.sub(r'--.*', '', file.read_text(encoding='utf-8'))
+        for table, body in re.findall(r'(?:CREATE TABLE(?: IF NOT EXISTS)?|ALTER TABLE) (\w+)(.*?);', sql, re.S | re.I):
+            bare |= {(table, c) for c in re.findall(
+                r'(\w+)\s+TIMESTAMP\b(?!\s+WITH TIME ZONE)', body, re.I)}
+            zoned |= {(table, c) for c in re.findall(r'ALTER COLUMN (\w+) TYPE TIMESTAMPTZ', body, re.I)}
+    assert bare <= zoned, bare - zoned

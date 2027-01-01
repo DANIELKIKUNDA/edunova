@@ -7,6 +7,8 @@ import '../../../core/di/providers.dart';
 import '../../campus/domain/campus_workspace.dart';
 import '../../campus/presentation/campus_workspace_providers.dart';
 import '../../identity/infrastructure/secure_session_store.dart';
+import '../../university_pedagogy/presentation/secure_board.dart'
+    show backToWorkspace;
 import '../application/finance_ports.dart';
 import '../domain/finance_models.dart';
 import '../infrastructure/api_finance.dart';
@@ -282,7 +284,10 @@ class _FinancePageState extends ConsumerState<FinancePage>
     ),
   );
   Widget metric(String label, String value, IconData icon) => SizedBox(
-    width: 210,
+    // Two by two on a phone.
+    width: MediaQuery.sizeOf(context).width < 480
+        ? (MediaQuery.sizeOf(context).width - 36 - 8) / 2
+        : 210,
     child: Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -334,6 +339,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: backToWorkspace(context, widget.institutionId),
         title: const Text('Finances universitaires'),
         actions: [
           IconButton(
@@ -378,9 +384,6 @@ class _FinancePageState extends ConsumerState<FinancePage>
                               : 'Pilotage financier',
                           style: Theme.of(context).textTheme.headlineMedium,
                         ),
-                        const Text(
-                          'Paiements, reçus et changements officiels uniquement en ligne.',
-                        ),
                       ],
                     ),
                   ),
@@ -398,6 +401,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final (i, label, icon) in [
                           (0, 'Recouvrement', Icons.people_outline),
@@ -410,6 +414,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                           ChoiceChip(
                             label: Text(label),
                             avatar: Icon(icon, size: 18),
+                            showCheckmark: false,
                             selected: section == i,
                             onSelected: (_) => setState(() => section = i),
                           ),
@@ -619,7 +624,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ),
         title: Text('${financeState(s['state'])} · ${s['currency']}'),
         subtitle: Text(
-          '${s['opened_at']}\nFond : ${money(s, 'opening_float_minor')}',
+          '${financeDate(s['opened_at'], time: true)}\nFond : ${money(s, 'opening_float_minor')}',
         ),
         trailing: s['variance_minor'] == null
             ? null

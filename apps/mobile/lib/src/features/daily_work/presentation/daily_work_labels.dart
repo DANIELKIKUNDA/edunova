@@ -65,3 +65,10 @@ String juryStepLabel(JuryStep step) => switch (step) {
       JuryStep.minutes => 'Procès-verbal à rédiger',
       JuryStep.publish => 'Décisions à publier',
     };
+
+/// « · depuis 3 jours » once something has waited at least a day.
+String waitingLabel(String since, DateTime now) {
+  final start = DateTime.tryParse(since);
+  final days = start == null ? 0 : now.difference(start).inDays;
+  return days < 1 ? '' : ' · depuis $days ${counted(days, 'jour', 'jours')}';
+}

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
 import '../infrastructure/campus_services_gateway.dart';
 
@@ -100,7 +101,7 @@ class _CampusAcademicResourcesState extends ConsumerState<CampusAcademicResource
         builder: (ctx) => StatefulBuilder(builder: (ctx, change) => AlertDialog(
           title: const Text('Affecter une salle à une séance'),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Sélectionnez une séance canonique non affectée. Aucun nouvel horaire n’est créé.'),
+            const Text('Choisissez une séance sans salle. Son horaire ne change pas.'),
             DropdownButtonFormField<String>(initialValue: selectedEvent,
               isExpanded: true,
               items: candidates.map((c) => DropdownMenuItem(
@@ -167,6 +168,13 @@ class _CampusAcademicResourcesState extends ConsumerState<CampusAcademicResource
     finally { if (mounted) setState(() => _busy = false); }
   }
 
+  String _roomName(Object? id) {
+    for (final room in _rooms) {
+      if (room['id'] == id) return '${room['name'] ?? room['code']}';
+    }
+    return 'non disponible';
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Salles et calendrier académique'), actions: [
@@ -179,22 +187,23 @@ class _CampusAcademicResourcesState extends ConsumerState<CampusAcademicResource
       _error != null ? Center(child: Text(_error!)) :
       ListView(children: [
         ListTile(leading: const Icon(Icons.rule_folder_outlined),
-          title: const Text('Séances à rapprocher des salles'),
+          title: const Text('Séances sans salle'),
           subtitle: Text('Calendrier : ${_unassigned['calendar_count'] ?? '?'} · '
-              'Enseignement : ${_unassigned['teaching_count'] ?? '?'}'
+              'Cours : ${_unassigned['teaching_count'] ?? '?'}'
               '${_unassigned['truncated'] == true ? ' · Liste partielle' : ''}\n'
-              'Les horaires sans liaison à une salle ne sont pas automatiquement protégés.'),
+              'Sans salle, une séance n’est pas protégée contre une double occupation.'),
           isThreeLine: true),
-        const ListTile(title: Text('Occupations académiques'),
-          subtitle: Text('Références au calendrier ET aux séances existantes, sans emploi du temps parallèle.')),
+        const ListTile(title: Text('Salles occupées'),
+          subtitle: Text('Par les cours et les événements du calendrier.')),
         for (final row in [..._allocations, ..._teachings]) ListTile(
           leading: const Icon(Icons.class_outlined),
           title: Text((row['title'] ?? row['calendar_event_id']).toString()),
-          subtitle: Text('${row['starts_at']} → ${row['ends_at']}\nSalle : ${row['resource_id']} · ${row['state']}'),
+          subtitle: Text('${readableMoment(row['starts_at'])} → ${readableMoment(row['ends_at'])}\n'
+            'Salle : ${_roomName(row['resource_id'])}'),
           isThreeLine: true,
           trailing: IconButton(tooltip: 'Libérer', onPressed: _busy ? null : () => _release(row),
             icon: const Icon(Icons.link_off))),
-        if (_allocations.isEmpty && _teachings.isEmpty) const ListTile(title: Text('Aucune affectation enregistrée')),
+        if (_allocations.isEmpty && _teachings.isEmpty) const ListTile(title: Text('Aucune salle occupée')),
         const SizedBox(height: 80),
       ]),
   );

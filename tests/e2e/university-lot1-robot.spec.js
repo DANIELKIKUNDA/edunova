@@ -140,7 +140,9 @@ async function login(page, account) {
   await type(page, 'Mot de passe', account.password);
   const session = await requiredResponse(page, 'POST', '/v1/identity/login', 'Se connecter');
   account.auth = { Authorization: 'Bearer ' + session.access_token };
-  await expect(page).toHaveURL(/#\/onboarding/, { timeout: 60000 });
+  // Someone who already belongs to one institution lands in its workspace.
+  await expect(page).toHaveURL(/#\/(onboarding|campus)/, { timeout: 60000 });
+  if (!page.url().includes('/onboarding')) await goto(page, '/onboarding');
   if (account.role === 'student') {
     await fill(page, [
       ['Faculté / domaine', 'Sciences'], ['Filière / programme', 'Informatique'],
@@ -161,6 +163,7 @@ async function login(page, account) {
     // revalidates membership with the server before exposing actions.
     await goto(page, '/bootstrap', true);
     await expect(page).toHaveURL(/#\/campus/, { timeout: 60000 });
+    await goto(page, '/campus', true);
     await see(page, 'Mon université');
     if (account.role === 'owner') await shot(page, '00b-campus-after-restart');
     note('login-ui', { role: account.role, personalProfile: false, campusRestart: true });
@@ -176,7 +179,7 @@ async function openCampus(page, institution, roleLabel, invited = false) {
   }
   // A selected access card opens a real role workspace (not a fake tile).
   await tap(page, 'Ouvrir mon espace');
-  await see(page, 'Espace universitaire');
+  await see(page, 'Aujourd’hui');
   await see(page, institution.name, false);
   await see(page, roleLabel, false);
 }
@@ -228,7 +231,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
   const labels = {
     owner: 'Responsable de l’établissement', rector: 'Recteur', admin: 'Administrateur',
-    academic_admin: 'Administrateur académique', faculty_admin: 'Administrateur de faculté',
+    academic_admin: 'Secrétaire académique', faculty_admin: 'Doyen de faculté',
     teacher: 'Enseignant', student: 'Étudiant', auditor: 'Auditeur',
   };
   const accounts = {};
@@ -260,7 +263,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
     await shot(owner, '02-owner-desktop-workspace');
     // Fixed wide-screen navigation has the same bounds as the central
     // workspace scrolls; it is not part of the scrollable action-card list.
-    const overview = action(owner, 'Vue d’ensemble').or(owner.getByLabel('Vue d’ensemble', { exact: false })).first();
+    const overview = action(owner, 'Aujourd’hui').or(owner.getByLabel('Aujourd’hui', { exact: false })).first();
     await expect(overview).toBeVisible();
     const beforeNav = await overview.boundingBox();
     await scroll(owner, 540);
@@ -547,7 +550,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
         await see(page, institution.name);
         await requiredResponse(page, 'POST', campus + '/members/accept', 'Accepter l’invitation');
         await goto(page, '/campus/workspace/' + institution.id);
-        await see(page, 'Espace universitaire');
+        await see(page, 'Aujourd’hui');
         await see(page, labels[role], false);
         await see(page, name, false);
       } else {
@@ -586,7 +589,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
         await see(page, 'Accès refusé ou session modifiée', false);
         await expect(action(page, 'Faculté')).toHaveCount(0);
         await goto(page, '/campus/workspace/' + institution.id);
-        await see(page, 'Espace universitaire');
+        await see(page, 'Aujourd’hui');
         if (role === 'teacher' || role === 'student') {
           await see(page, 'Cours et TP');
           await tap(page, 'Cours et TP');
@@ -604,7 +607,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
           expect(directory.map(m => m.account_id)).toContain(accounts.owner.id);
           await see(page, 'Membres et accès');
           await see(page, 'Lecture seule', false);
-          await see(page, accounts.owner.id, false);
+          await see(page, 'Robot owner', false);
           await expect(action(page, 'Inviter un membre')).toHaveCount(0);
           await expect(action(page, 'Gérer le membre ' + accounts.owner.id)).toHaveCount(0);
           await shot(page, '12b-auditor-read-only-directory');
