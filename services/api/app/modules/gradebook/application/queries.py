@@ -25,7 +25,7 @@ class GradebookQueries:
   if not offering:raise ValueError('offering_not_found')
   g=self.repo.for_offering(i,o)
   students=[]
-  for account_id in self.access.campus.cohort_student_ids(offering.cohort_id):
+  for account_id in self.access.students(i,offering):
    person=self.people(i,account_id) if getattr(self,'people',None) else {}
    students.append({'account_id':account_id,'display_name':person.get('display_name'),'matricule':person.get('matricule')})
   return {'gradebook':g,'students':students,'components':self.repo.components(g.id) if g else (),

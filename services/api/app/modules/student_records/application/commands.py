@@ -15,9 +15,11 @@ from app.modules.student_records.domain.policies import (
     ensure_compatible_cohort, ensure_no_existing_record, ensure_previous_registration_closed, ensure_may,
 )
 
+from app.modules.student_records.domain.year_moves import closes, earned_codes, ensure_follows_decision, same_level, state_in_new_year
+
 
 class StudentRecordCommands:
- def __init__(self,repo,access,campus,admissions,academic,unit_of_work,now,rights:AccessRights,holds:StudentHolds,audit=None):self.rights=rights;self.holds=holds;self.repo=repo;self.access=access;self.campus=campus;self.admissions=admissions;self.academic=academic;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
+ def __init__(self,repo,access,campus,admissions,academic,unit_of_work,now,rights:AccessRights,holds:StudentHolds,audit=None,standings=None):self.standings=standings;self.rights=rights;self.holds=holds;self.repo=repo;self.access=access;self.campus=campus;self.admissions=admissions;self.academic=academic;self.unit_of_work=unit_of_work;self.now=now;self.audit=audit
  def _may(self,a,i,permission,unit_id):
   if not self.access.active_member(i,a):raise PermissionError('campus_membership_required')
   ensure_may(self.rights.rights_of(i,a).allows_for(permission,unit_id))
@@ -56,7 +58,8 @@ class StudentRecordCommands:
   s.ensure_version(expected)
   y=s.change_state(state,self.now());self.repo.save(y,s.row_version);self._event(a,y,'state_changed',s.state,note);self._audit(a,'student.state_changed',y,{'from':s.state.value,'to':y.state.value});return y
  @transactional
- def register_academic_year(self,a,i,sid,cohort_id):
+ def register_academic_year(self,a,i,sid,cohort_id,reason=None):
+  """One student; departing from the decision of the jury is allowed for a written reason."""
   s=self._student(a,i,sid,Permission.RECORDS_REENROL)
   ensure_active_record(s,i)
   co=self.access.cohort(i,cohort_id)
@@ -68,13 +71,31 @@ class StudentRecordCommands:
   regs=self.repo.registrations(sid)
   ensure_previous_registration_closed(regs)
   self.holds.ensure_clear(i,sid,Process.REGISTRATION)
+  earned=frozenset()
   if regs:
    previous=self.access.period(i,regs[-1].academic_year_id)
    current=self.access.period(i,co.academic_period_id)
    ensure_academic_year_progresses(previous,current)
+   if self.standings:
+    standing=self.standings.of_year(i,regs[-1]);earned=standing.earned
+    levels=[getattr(self.access.cohort_label(i,x),'code',None) for x in (regs[-1].cohort_id,cohort_id)]
+    ensure_follows_decision(standing.verdict,same_level(*levels),reason)
+  reg=self._next_registration(a,i,s,co.academic_period_id,cohort_id,curriculum_id,earned,'academic_year_registered')
+  if reason:self._history(a,s,'academic_year_registered',reason,None,{'cohort_id':cohort_id})
+  return reg
+ @transactional
+ def move_to_year(self,a,i,sid,place,move):
+  """The year that ends is closed, and the next one opened, as the jury decided."""
+  s=self._student(a,i,sid,Permission.RECORDS_REENROL);ensure_active_record(s,i)
+  old=self.repo.registrations(sid)[-1];earned=self.standings.of_year(i,old).earned
+  if closes(old):
+   self.repo.save_registration(old.change_state(RegistrationState.COMPLETED),old.row_version)
+  return self._next_registration(a,i,s,place.academic_year_id,place.id,place.curriculum_id,earned,f'year_{move.value}',place.name)
+ def _next_registration(self,a,i,s,year_id,cohort_id,curriculum_id,earned,event,note=None):
   self.campus.ensure_can_enroll(a,i,s.account_id)
-  n=self.now();reg=AcademicRegistration(uuid4().hex,sid,i,co.academic_period_id,cohort_id,curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg)
-  y=replace(s,cohort_id=cohort_id,curriculum_id=curriculum_id,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self.campus.enroll_student(a,i,account_id=s.account_id,cohort_id=cohort_id);self._event(a,y,'academic_year_registered',s.state,cohort_id);self._audit(a,'student.academic_year_registered',y,{'cohort_id':cohort_id,'academic_year_id':co.academic_period_id});return reg
+  kept=earned_codes(self.repo.course_registrations(s.id),earned)
+  n=self.now();reg=AcademicRegistration(uuid4().hex,s.id,i,year_id,cohort_id,curriculum_id,RegistrationState.ENROLLED,a,n,1);self.repo.save_registration(reg);self._snapshot_courses(s,reg,kept)
+  y=replace(s,cohort_id=cohort_id,curriculum_id=curriculum_id,row_version=s.row_version+1,updated_at=n);self.repo.save(y,s.row_version);self.campus.enroll_student(a,i,account_id=s.account_id,cohort_id=cohort_id);self._event(a,y,event,s.state,note or cohort_id);self._audit(a,f'student.{event}',y,{'cohort_id':cohort_id,'academic_year_id':year_id,'courses_kept':len(kept)});return reg
  @transactional
  def correct_identity(self,a,i,sid,expected,reason,**changes):
   s=self._student(a,i,sid,Permission.RECORDS_CORRECT)
@@ -96,8 +117,8 @@ class StudentRecordCommands:
   return matricule
  def _first_registration(self,a,s,year_id,event):
   reg=AcademicRegistration(uuid4().hex,s.id,s.institution_id,year_id,s.cohort_id,s.curriculum_id,RegistrationState.ENROLLED,a,self.now(),1);self.repo.save_registration(reg);self._snapshot_courses(s,reg);self._event(a,s,event);self._audit(a,f'student.{event}',s,{'matricule':s.matricule,'cohort_id':s.cohort_id})
- def _snapshot_courses(self,s,reg):
-  courses=self.academic.courses(reg.curriculum_id);rows=[StudentCourseRegistration(uuid4().hex,reg.id,s.id,c.id,c.semester,c.code,c.title,c.credits,CourseRegistrationState.ENROLLED,self.now()) for c in courses];self.repo.save_course_registrations(rows);return rows
+ def _snapshot_courses(self,s,reg,earned=frozenset()):
+  courses=self.academic.courses(reg.curriculum_id);rows=[StudentCourseRegistration(uuid4().hex,reg.id,s.id,c.id,c.semester,c.code,c.title,c.credits,state_in_new_year(c,earned),self.now()) for c in courses];self.repo.save_course_registrations(rows);return rows
  def _history(self,a,s,action,reason,before=None,after=None):
   ensure_administrative_reason(reason)
   h=StudentAdministrativeHistory(uuid4().hex,s.id,s.institution_id,a,action,reason.strip(),json.dumps(before,sort_keys=True,default=str) if before is not None else None,json.dumps(after,sort_keys=True,default=str) if after is not None else None,self.now());self.repo.add_administrative_history(h);return h

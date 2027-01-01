@@ -67,12 +67,13 @@ class Institute:
         self.health = add(UnitKind.FACULTY, 'Sciences de la santé', 'SANTE')
         self.tech = add(UnitKind.FACULTY, 'Sciences et technologies', 'TECH')
         self.programmes = {'MED': add(UnitKind.PROGRAM, 'Médecine', 'MED', self.health.id),
-                           'INFO': add(UnitKind.PROGRAM, 'Informatique', 'INFO', self.tech.id)}
+                           'INFO': add(UnitKind.PROGRAM, 'Informatique', 'INFO', self.tech.id),
+                           'BIO': add(UnitKind.PROGRAM, 'Biologie', 'BIO', self.health.id)}
         start = TODAY.year if TODAY.month >= 9 else TODAY.year - 1
         year = lambda first: r.campus_commands.add_period(
             self.owner, self.id, kind=PeriodKind.ACADEMIC_YEAR, name=f'{first}-{first + 1}',
             starts_on=date(first, 9, 1), ends_on=date(first + 1, 8, 31))
-        self.year = year(start)
+        self.year, self.next_year = year(start), year(start + 1)
 
     def member(self, name, login, role, label, unit=None):
         person, email = account(name, login)
@@ -245,6 +246,47 @@ def jury(school, promotion, dean, secretary):
     j.evaluate_all(school.owner, school.id, session.id, 'Résultats officiels vérifiés')
 
 
+def second_session(school, teacher):
+    """A small promotion already judged once: its resits are open, and one student waits for a second chance."""
+    promotion = school.promotion('BIO', 'Bac 1 Biologie', (
+        ('UE1', 'PHYSIO', 'Physiologie', 15), ('UE2', 'BIOCH', 'Biochimie', 15)))
+    for n, given in enumerate(GIVEN[:4]):
+        *_, email = school.enrol(promotion, given, FAMILY[n + 3], f'bio{n + 1}')
+    school.logins['Étudiant au rattrapage'] = email
+    g, j, mine = r.gradebook_commands, r.jury_commands, (school.owner, school.id)
+    for code, scores in (('PHYSIO', (14, 12, 8, 6)), ('BIOCH', (13, 7.5, 12, 9))):
+        offering = open_course(school, promotion, code, teacher)
+        book = g.create(*mine, offering.id)
+        exam = g.add_component(*mine, book.id, title='Examen', kind='exam', weight_percent=100, max_score=20)
+        version = lambda: r.gradebook_repo.gradebook(school.id, book.id).row_version
+        g.open(*mine, book.id, version())
+        for (_, person), score in zip(promotion['students'], scores, strict=True):
+            g.set_mark(*mine, book.id, exam.id, person, score=score)
+        g.lock(*mine, book.id, version())
+        g.publish(*mine, book.id, version())
+    session = j.create(*mine, promotion['cohort'].id, school.year.id, promotion['plan'].id, 'Première session', 30, 1,
+                       {'compensate_in_semester': False})
+    j.add_member(*mine, session.id, school.owner, 'president')
+    j.evaluate_all(*mine, session.id, 'Résultats officiels vérifiés')
+    j.adopt_all(*mine, session.id, 'Conforme aux cotes')
+    j.lock(*mine, session.id, session.row_version)
+    j.generate_minutes(*mine, session.id)
+    j.publish(*mine, session.id, session.row_version + 1)
+    r.resit_commands.open(*mine, session.id, 'Rattrapage de septembre')
+    for version, name, level, courses in ((2, 'Bac 2 Biologie', 'BAC2', ('GENET', 'ECOL')),
+                                          (3, 'Bac 1 Biologie', 'BAC1', ('PHYSIO', 'BIOCH'))):
+        catalog = r.academic_catalog_commands
+        plan = catalog.create(*mine, program_unit_id=promotion['unit'].id, effective_academic_year_id=school.next_year.id,
+                              code='BIO', title=f'Programme {name}', version=version)
+        for code in courses:
+            catalog.add_course(*mine, plan.id, semester=1, ue_code=f'UE-{code}', code=code, title=code.title(), credits=15,
+                               total_hours=225)
+        catalog.publish(*mine, plan.id, r.academic_catalog_repo.curriculum(school.id, plan.id).row_version)
+        cohort = r.campus_commands.create_cohort(*mine, program_unit_id=promotion['unit'].id,
+                                                 academic_period_id=school.next_year.id, name=name, level=level)
+        catalog.bind_cohort(*mine, plan.id, cohort.id)
+
+
 def offices(school, medicine, computing):
     desk = r.service_desk_commands
     for (student, person), kind, subject, days in zip(
@@ -295,6 +337,7 @@ def main(target):
     money(school, (medicine, computing), staff['cashier'], staff['colleague'], staff['officer'])
     jury(school, medicine, staff['dean'], staff['secretary'])
     offices(school, medicine, computing)
+    second_session(school, staff['rose'])
     with open(target, 'w', encoding='utf-8') as file:
         json.dump({'institution': school.id, 'mot_de_passe': secret, 'comptes': school.logins}, file,
                   ensure_ascii=False, indent=2)

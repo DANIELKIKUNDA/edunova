@@ -53,6 +53,7 @@ from app.modules.applications.api.router import router as applications_router
 from app.modules.admissions_center.api.router import router as admissions_center_router
 from app.modules.student_records.api.router import router as student_records_router
 from app.modules.student_records.api.student_lists import router as student_lists_router
+from app.modules.student_records.api.year_moves import router as year_moves_router
 from app.modules.identity.api.claims import router as account_claims_router
 from app.modules.student_overview.api.router import router as student_overview_router
 from app.modules.daily_work.api.router import router as daily_work_router
@@ -173,6 +174,7 @@ app.include_router(admissions_center_router, prefix="/v1/admission-center", tags
 
 app.include_router(student_records_router, prefix="/v1/student-records", tags=["student-records-enrollment"])
 app.include_router(student_lists_router, prefix="/v1/student-records", tags=["student-records-enrollment"])
+app.include_router(year_moves_router, prefix="/v1/student-records", tags=["student-records-enrollment"])
 app.include_router(account_claims_router, prefix="/v1/identity", tags=["identity"])
 app.include_router(student_overview_router, prefix="/v1/student-overview", tags=["student-overview"])
 app.include_router(daily_work_router, prefix="/v1/daily-work", tags=["daily-work"])
