@@ -371,6 +371,9 @@ test('Lot 2: campagne, candidature, correction, décision, commission, matricule
     await tap(staff,'Modifier l’état de l’inscription');await choose(staff,'Clôturée');await type(staff,'Motif obligatoire','Année fictive clôturée');
     await requestAfter(staff,'POST',dossierPath+'/registrations/'+d.registrations[0].id+'/state',()=>tap(staff,'Confirmer'));
     await tap(staff,'Réinscrire à une année');await choose(staff,'Promotion B · Année B');
+    // No jury has judged this fictitious year: the office may go on, for a written reason.
+    await requestAfter(staff,'POST',dossierPath+'/registrations',()=>tap(staff,'Confirmer'),422);
+    await see(staff,'Ce choix ne suit pas la décision du jury',false);await type(staff,'Motif obligatoire','Décision fictive du conseil');
     await requestAfter(staff,'POST',dossierPath+'/registrations',()=>tap(staff,'Confirmer'));
     const enrolled=await api(request,'GET',dossierPath,owner.auth);expect(enrolled.student.matricule).toBe(student.matricule);expect(enrolled.registrations.length).toBe(2);
     expect(enrolled.registrations.map(r=>r.academic_year_name).sort()).toEqual(['Année A','Année B']);
