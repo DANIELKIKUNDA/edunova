@@ -102,7 +102,10 @@ class StudentSummary {
 class RegistrationSummary {
   const RegistrationSummary(this.id, this.yearId, this.cohortId, this.state,
       this.version, this.at, this.allowed,
-      {this.yearName, this.cohortName, this.cohortLevel});
+      {this.yearName, this.cohortName, this.cohortLevel, this.cycle = 1});
+
+  /// 1 for the first programme followed here, 2 for the next.
+  final int cycle;
   final String id, yearId, cohortId, state, at;
   final String? yearName, cohortName, cohortLevel;
   final int version;

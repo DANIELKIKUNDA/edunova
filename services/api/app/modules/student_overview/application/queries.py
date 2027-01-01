@@ -5,7 +5,7 @@ from app.modules.student_overview.application.ports import (
     Attendance, CampusAccess, Documents, Money, PublishedResults, Requests, StopRules, StudentFiles)
 from app.modules.student_overview.domain.access import Section, ensure_may_search, ensure_readable, readable_sections
 from app.modules.student_overview.domain.model import (
-    EVENTS_SHOWN, REQUESTS_SHOWN, SEARCH_LIMIT, Balance, attendance_percent, attention_points, distinct_courses,
+    EVENTS_SHOWN, REQUESTS_SHOWN, SEARCH_LIMIT, Balance, attendance_percent, attention_points, distinct_courses, of_present_cycle,
     marks_are_stopped, visible_situations,
     is_overdue, is_registered, progress, search_text)
 
@@ -113,10 +113,11 @@ class StudentOverviewQueries:
         year = self.campus.period_label(institution, registration.academic_year_id)
         cohort = self.campus.cohort_label(institution, registration.cohort_id)
         return {'id': registration.id, 'state': registration.state, 'year': year.name if year else None,
-                'cohort': cohort.name if cohort else None, 'registered_at': registration.registered_at}
+                'cohort': cohort.name if cohort else None, 'registered_at': registration.registered_at,
+                'cycle': registration.cycle}
 
     def _academics(self, institution, student, registrations, *, hide_marks):
-        known = {r.id for r in registrations}
+        known = {r.id for r in of_present_cycle(registrations)}
         courses = distinct_courses(c for c in self.files.courses(student.id) if c.registration_id in known)
         percents = {} if hide_marks else {r.course_registration_id: r.percent for r in self.results.results_of_student(institution, student.id)}
         return {'marks_hidden': hide_marks, 'progress': progress(courses).__dict__,

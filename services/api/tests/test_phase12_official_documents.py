@@ -68,7 +68,7 @@ def test_a_diploma_states_a_degree_of_the_register_and_nothing_else():
 def test_transcript_is_derived_from_canonical_course_registrations():
  from app.modules.student_records.domain.model import RegistrationState,CourseRegistrationState
  svc,r,d,req=fx();d.get.return_value=replace(req,kind=RequestKind.TRANSCRIPT)
- svc.students.registrations.return_value=[O(id='reg',state=RegistrationState.COMPLETED,academic_year_id='2025')]
+ svc.students.registrations.return_value=[O(id='reg',state=RegistrationState.COMPLETED,academic_year_id='2025',cycle=1)]
  svc.students.course_registrations.return_value=[O(id='c1',registration_id='reg',curriculum_course_id='ecue1',semester=1,course_code='MAT101',course_title='Mathematiques',credits=6.0,state=CourseRegistrationState.VALIDATED)]
  delivery=Mock();delivery.published_results.return_value=[O(course_registration_id='c1',gradebook_id='gb1',offering_id='off1',percent=78.5,passed=True,evidence_hash='b'*64,published_at=NOW())];svc.academic_delivery_repo=delivery
  doc,_=svc.issue('rector','univ','req','Releve academique officiel')
@@ -85,7 +85,7 @@ def test_duplicate_requires_original_document_same_student():
 def test_transcript_refuses_legacy_state_without_published_grade_provenance():
  from app.modules.student_records.domain.model import RegistrationState,CourseRegistrationState
  svc,r,d,req=fx();d.get.return_value=replace(req,kind=RequestKind.TRANSCRIPT)
- svc.students.registrations.return_value=[O(id='reg',state=RegistrationState.COMPLETED,academic_year_id='2025')]
+ svc.students.registrations.return_value=[O(id='reg',state=RegistrationState.COMPLETED,academic_year_id='2025',cycle=1)]
  svc.students.course_registrations.return_value=[O(id='c1',registration_id='reg',curriculum_course_id='ecue1',semester=1,course_code='MAT101',course_title='Mathematiques',credits=6.0,state=CourseRegistrationState.VALIDATED)]
  delivery=Mock();delivery.published_results.return_value=[];svc.academic_delivery_repo=delivery
  with pytest.raises(ValueError,match='published_provenance_required'):svc.issue('rector','univ','req','Releve academique officiel')

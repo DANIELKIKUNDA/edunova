@@ -17,7 +17,7 @@ class DegreeAwardRow(Base):
     __tablename__ = 'degree_awards'
     __table_args__ = (
         UniqueConstraint('institution_id', 'register_year', 'register_rank', name='uq_degree_register'),
-        Index('uq_degree_standing', 'student_id', 'program_unit_id', unique=True, postgresql_where=_STANDS, sqlite_where=_STANDS))
+        Index('uq_degree_standing_cycle', 'student_id', 'cycle', unique=True, postgresql_where=_STANDS, sqlite_where=_STANDS))
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     institution_id: Mapped[str] = mapped_column(String(64), index=True)
     student_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -40,6 +40,7 @@ class DegreeAwardRow(Base):
     withdrawn_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     withdrawal_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    cycle: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
 
 
 class DegreeRegisterRow(Base):
@@ -60,6 +61,7 @@ class PriorCreditsRow(Base):
     reason: Mapped[str] = mapped_column(String(1000))
     recognised_by: Mapped[str] = mapped_column(String(64))
     recognised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cycle: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
 
 
 def _award(row):
@@ -131,9 +133,10 @@ class SqlGraduationRepository:
     def recognise(self, recognition: PriorCredits):
         self._add([PriorCreditsRow(**asdict(recognition))])
 
-    def recognised_credits(self, institution_id, student_ids):
+    def recognised_credits(self, institution_id, cycles):
+        """`cycles` is {student: cycle}; only what was recognised in that cycle counts."""
         with self.sf() as s:
-            rows = s.execute(select(PriorCreditsRow.student_id, PriorCreditsRow.credits).where(
-                PriorCreditsRow.institution_id == institution_id, PriorCreditsRow.student_id.in_(list(student_ids))).order_by(
+            rows = s.execute(select(PriorCreditsRow.student_id, PriorCreditsRow.cycle, PriorCreditsRow.credits).where(
+                PriorCreditsRow.institution_id == institution_id, PriorCreditsRow.student_id.in_(list(cycles))).order_by(
                 PriorCreditsRow.recognised_at, PriorCreditsRow.id)).all()
-        return {student_id: credits for student_id, credits in rows}
+        return {student_id: credits for student_id, cycle, credits in rows if cycle == cycles[student_id]}

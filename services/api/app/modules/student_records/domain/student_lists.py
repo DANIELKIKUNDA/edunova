@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
 
+from app.modules.student_records.domain.cycles import is_former
 from app.shared.domain.spreadsheets import (
     HEADER_WITHIN, LINE_NUMBERS, MAX_LINES, WHO, cell_text, empty, name_key, plain, titles_of)
 
@@ -188,14 +189,18 @@ def _same_birth(one, other):
     return not one.birth_date or not other.birth_date or one.birth_date == other.birth_date
 
 
-def _against_students(line, by_matricule, by_place):
+def _against_students(line, by_matricule, by_place, former):
     """Already enrolled, new, or too close to somebody else to decide alone."""
     person = line.person
     holder = by_matricule.get(person.matricule.casefold()) if person.matricule else None
     if holder:
         if _name(holder) == _name(person):
+            if is_former(holder):
+                return line.wrong('former_student')
             return replace(line, state=LineState.KNOWN, matricule=holder.matricule)
         return line.wrong('matricule_of_someone_else')
+    if person.birth_date and (_name(person), person.birth_date) in former:
+        return line.wrong('former_student')
     twin = next((s for s in by_place.get((line.place.id, _name(person)), ()) if _same_birth(s, person)), None)
     if not twin:
         return line
@@ -210,7 +215,7 @@ def judge(listed: StudentList, places, chosen_id, students) -> StudentList:
     if chosen_id and not chosen:
         raise ValueError('student_list_promotion_not_found')
     by_matricule = {s.matricule.casefold(): s for s in students}
-    by_place = {}
+    by_place, former = {}, {(_name(s), s.birth_date) for s in students if s.birth_date and is_former(s)}
     for s in students:
         by_place.setdefault((s.cohort_id, _name(s)), []).append(s)
     placed = []
@@ -226,7 +231,7 @@ def judge(listed: StudentList, places, chosen_id, students) -> StudentList:
             line = line.wrong('matricule_twice')
         elif line.place and not person.matricule and people[line.place.id, _name(person), person.birth_date] > 1:
             line = line.wrong('person_twice')
-        lines.append(line if line.problems else _against_students(line, by_matricule, by_place))
+        lines.append(line if line.problems else _against_students(line, by_matricule, by_place, former))
     return replace(listed, lines=tuple(lines))
 
 

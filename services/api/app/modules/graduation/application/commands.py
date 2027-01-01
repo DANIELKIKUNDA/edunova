@@ -31,10 +31,12 @@ class GraduationCommands:
     def recognise(self, actor_id, institution_id, cohort_id, student_ids, credits, reason):
         """Years made before EduNova, or elsewhere. The same credits for each student chosen."""
         cohort = self.reader.cohort(actor_id, institution_id, cohort_id, P.GRADUATION_CREDITS)
-        ensure_students_chosen(student_ids, [s.id for s in self.reader.students_of(institution_id, cohort)])
+        cycles = {s.id: s.cycle for s in self.reader.students_of(institution_id, cohort)}
+        ensure_students_chosen(student_ids, cycles)
         for student_id in dict.fromkeys(student_ids):
             self.repo.recognise(PriorCredits.recognise(
-                uuid4().hex, institution_id, student_id, credits, reason, actor_id, self.now()))
+                uuid4().hex, institution_id, student_id, credits, reason, actor_id, self.now(),
+                cycles[student_id]))
             self._audit(actor_id, 'credits_recognised', student_id, credits=credits, reason=reason.strip())
         return len(set(student_ids))
 
@@ -51,7 +53,8 @@ class GraduationCommands:
         awards = [Award(
             uuid4().hex, institution_id, line.student_id, cohort.program_unit_id, cohort.id, cohort.academic_year_id,
             conferred_on.year, rank + n, terms.grade, terms.title, conferred_on, line.credits, terms.required_credits,
-            line.average, line.honour, signature(terms, [line]), AwardState.CONFERRED, actor_id, now)
+            line.average, line.honour, signature(terms, [line]), AwardState.CONFERRED, actor_id, now,
+            cycle=line.cycle)
             for n, line in enumerate(lines_to_confer(lines))]
         self.repo.add(awards)
         for award in awards:
@@ -68,6 +71,6 @@ class GraduationCommands:
         after = ensure_found(award).withdrawn(actor_id, reason, self.now())
         self.repo.update(after)
         self.diplomas.revoke_diploma_of(actor_id, institution_id, award_id, after.withdrawal_reason)
-        self.records.reopen_graduate(actor_id, institution_id, award.student_id, after.withdrawal_reason)
+        self.records.reopen_graduate(actor_id, institution_id, award.student_id, award.cycle, after.withdrawal_reason)
         self._audit(actor_id, 'withdrawn', award_id, reason=after.withdrawal_reason)
         return after

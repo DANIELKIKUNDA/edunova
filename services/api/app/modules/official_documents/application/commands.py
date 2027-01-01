@@ -66,8 +66,8 @@ class OfficialDocumentCommands:
   for doc_id in self.repo.standing_diplomas(i,[award_id]).values():self.revoke(a,i,doc_id,reason)
  def _transcript_lines(self,st):
   if not self.academic_delivery_repo:raise ValueError('official_document_transcript_provenance_unavailable')
-  courses=transcript_courses(self.students.registrations(st.id),self.students.course_registrations(st.id))
-  return transcript_lines(courses,self.academic_delivery_repo.published_results(st.institution_id,st.id))
+  registrations=self.students.registrations(st.id);courses=transcript_courses(registrations,self.students.course_registrations(st.id))
+  return transcript_lines(courses,self.academic_delivery_repo.published_results(st.institution_id,st.id),{r.id:r.cycle for r in registrations})
  def _issuer_snapshot(self,i):
   inst=self.campus.institution_profile(i)
   if not inst:raise ValueError('official_document_institution_not_found')

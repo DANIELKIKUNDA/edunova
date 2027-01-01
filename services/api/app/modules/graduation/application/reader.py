@@ -7,7 +7,7 @@ from hashlib import sha256
 from app.modules.access_control.application.contracts import Permission as P
 from app.modules.graduation.application.ports import Standings, Students
 from app.modules.graduation.domain.completion import (
-    CourseFact, YearFacts, completion_of, course_key, finishes_here, is_followed)
+    CourseFact, YearFacts, completion_of, course_key, finishes_here, is_followed, of_present_cycle)
 from app.modules.graduation.domain.model import DegreeTerms
 from app.modules.graduation.domain.policies import check_text, ensure_final, ensure_may, ensure_member
 from app.modules.jury.application.contracts import honour_on
@@ -68,7 +68,7 @@ class GraduationReader:
 
     def read(self, institution_id, cohort, terms: DegreeTerms):
         students = self.students_of(institution_id, cohort)
-        recognised = self.repo.recognised_credits(institution_id, [s.id for s in students])
+        recognised = self.repo.recognised_credits(institution_id, {s.id: s.cycle for s in students})
         lines = [completion_of(s, self._years(institution_id, s), recognised.get(s.id, 0), terms, honour_on)
                  for s in students]
         return tuple(sorted(lines, key=lambda x: (x.name, x.matricule)))
@@ -76,7 +76,7 @@ class GraduationReader:
     def _years(self, institution_id, student):
         courses = self.students.course_registrations(student.id)
         years = []
-        for registration in self.students.registrations(student.id):
+        for registration in of_present_cycle(student, self.students.registrations(student.id)):
             standing = self.standings.of_year(institution_id, registration)
             years.append(YearFacts(
                 standing.verdict, tuple(

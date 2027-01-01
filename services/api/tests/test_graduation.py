@@ -22,7 +22,7 @@ from test_year_moves import after
 
 client = TestClient(app)
 TODAY = date(2027, 7, 15)
-WHO = N(id='s', matricule='M', family_name='KABEYA', given_names='Jean', row_version=1)
+WHO = N(id='s', matricule='M', family_name='KABEYA', given_names='Jean', row_version=1, cycle=1)
 
 
 @pytest.fixture(autouse=True)
