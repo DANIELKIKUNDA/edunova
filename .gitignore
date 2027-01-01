@@ -30,3 +30,4 @@ pubspec.lock
 .idea/
 .DS_Store
 Thumbs.db
+comptes_demo*.json
