@@ -284,7 +284,10 @@ class _FinancePageState extends ConsumerState<FinancePage>
     ),
   );
   Widget metric(String label, String value, IconData icon) => SizedBox(
-    width: 210,
+    // Two by two on a phone.
+    width: MediaQuery.sizeOf(context).width < 480
+        ? (MediaQuery.sizeOf(context).width - 36 - 8) / 2
+        : 210,
     child: Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -398,6 +401,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final (i, label, icon) in [
                           (0, 'Recouvrement', Icons.people_outline),

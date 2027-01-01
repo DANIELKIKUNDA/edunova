@@ -14,7 +14,7 @@ def test_campus_uses_scoped_rights_from_authenticated_api():
 
 def test_campus_does_not_claim_access_on_network_error_or_inactive_membership():
     page = (ROOT / 'apps/mobile/lib/src/features/campus/presentation/campus_page.dart').read_text()
-    assert 'if (active && id.isNotEmpty)' in page
+    assert 'if (active && id.isNotEmpty &&' in page
     assert 'CampusLicenseStatus(institutionId: id)' in page
     # Display was extracted into a shared presentation component when the
     # university gained its dedicated workspace. Keep the assertions there.

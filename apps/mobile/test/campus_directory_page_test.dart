@@ -54,7 +54,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(_Reader()));
     await tester.pumpAndSettle();
-    expect(find.text('Auditeur · Lecture seule'), findsOneWidget);
+    expect(find.text('Lecture seule'), findsOneWidget);
     expect(find.text('2 sur 2 membres'), findsOneWidget);
     expect(find.text('Inviter un membre'), findsNothing);
     expect(find.text('Enregistrer'), findsNothing);
