@@ -158,7 +158,7 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
   List<Widget> _leadership(LeadershipWorkLines view) => [
         LayoutBuilder(builder: (context, box) {
           final large = MediaQuery.textScalerOf(context).scale(1) > 1.4;
-          final columns = large || box.maxWidth < 620
+          final columns = large || box.maxWidth < 340
               ? 1
               : box.maxWidth >= 900
                   ? view.figures.length.clamp(1, 4)

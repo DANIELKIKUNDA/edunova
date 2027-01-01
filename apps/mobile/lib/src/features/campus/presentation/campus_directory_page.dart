@@ -201,15 +201,14 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Auditeur · Lecture seule',
+                                  'Lecture seule',
                                   style: TextStyle(
                                       color: colors.onPrimaryContainer,
                                       fontWeight: FontWeight.w700),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Consultez l’état des accès institutionnels. '
-                                  'Aucune modification depuis cet espace.',
+                                  'Les personnes de l’établissement, leur rôle et leur accès.',
                                   style: TextStyle(
                                       color: colors.onPrimaryContainer),
                                 ),
@@ -280,7 +279,8 @@ class _CampusDirectoryPageState extends ConsumerState<CampusDirectoryPage>
                           children: [
                             Text(
                                 '${campusRoleLabel(member.role.wireValue)} · ${_label(member.state)}'),
-                            if (member.unitId != null)
+                            if (member.unitId != null &&
+                                member.role != CampusWorkspaceRole.student)
                               const Text('Limité à sa faculté ou à son programme'),
                           ],
                         ),
