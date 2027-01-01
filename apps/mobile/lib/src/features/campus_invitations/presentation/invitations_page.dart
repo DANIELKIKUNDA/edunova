@@ -112,7 +112,7 @@ class _InvitationsState
       _form(board, workspace),
       _heading('En attente (${waiting.length})'),
       if (waiting.isEmpty)
-        card('Personne d’autre n’a encore une réponse à donner.'),
+        card('Aucune invitation en attente.'),
       for (final invitation in waiting) _pending(invitation, board),
     ];
   }

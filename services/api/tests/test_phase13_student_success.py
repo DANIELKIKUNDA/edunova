@@ -14,18 +14,18 @@ from split_services import success_repo
 
 class Campus:
  def membership(self,i,a):
-  if i!='university-a' or a not in {'officer','learner','outsider'}:return None
-  return SimpleNamespace(role={'officer':CampusRole.ACADEMIC_ADMIN,'learner':CampusRole.STUDENT,'outsider':CampusRole.STUDENT}[a],state=MembershipState.ACTIVE)
+  if i!='university-a' or a not in {'officer','learner','outsider','rose','paul'}:return None
+  return SimpleNamespace(role={'officer':CampusRole.ACADEMIC_ADMIN,'learner':CampusRole.STUDENT,'outsider':CampusRole.STUDENT,'rose':CampusRole.TEACHER,'paul':CampusRole.TEACHER}[a],state=MembershipState.ACTIVE)
 class Students:
  def get(self,sid):
-  if sid=='student-1':return SimpleNamespace(id=sid,institution_id='university-a',account_id='learner')
+  if sid=='student-1':return SimpleNamespace(id=sid,institution_id='university-a',account_id='learner',program_unit_id='medicine',cohort_id='bac1')
  def by_account(self,i,a):
   if i=='university-a' and a=='learner':return self.get('student-1')
 @pytest.fixture
 def service(tmp_path):
  engine=create_engine('sqlite:///'+str(tmp_path/'success.sqlite'))
  Base.metadata.create_all(engine)
- yield student_success_service(success_repo(sessionmaker(bind=engine)),CampusAccessQueries(Campus()),Students(),lambda:datetime.now(timezone.utc))
+ yield student_success_service(success_repo(sessionmaker(bind=engine)),CampusAccessQueries(Campus()),Students(),lambda:datetime.now(timezone.utc),classes={'rose':('bac1',),'paul':('bac2',)})
  engine.dispose()
 def test_lifecycle_and_atomic_timeline(service):
  c=service.create('officer','university-a','student-1','academic','high','Repeated course failure')
@@ -44,6 +44,15 @@ def test_tenant_student_privacy_and_permissions(service):
  with pytest.raises(PermissionError):service.get('outsider','university-a',c.id)
  with pytest.raises(PermissionError):service.get('officer','university-b',c.id)
  with pytest.raises(ValueError):service.create('officer','university-a','foreign-student','academic','high','Repeated course failure')
+def test_a_teacher_follows_the_students_they_teach_or_were_given(service):
+ c=service.create('officer','university-a','student-1','attendance','medium','Missing multiple sessions')
+ assert [x.id for x in service.list('rose','university-a')]==[c.id] and service.get('rose','university-a',c.id)
+ assert service.list('paul','university-a')==[]
+ with pytest.raises(PermissionError):service.get('paul','university-a',c.id)
+ with pytest.raises(PermissionError):service.create('paul','university-a','student-1','academic','high','Repeated course failure')
+ service.transition('officer','university-a',c.id,'in_progress',1,'Given to Paul',assigned_to='paul')
+ assert [x.id for x in service.list('paul','university-a')]==[c.id]
+ assert service.create_plan('paul','university-a',c.id,'Come back to the sessions')
 def test_no_invalid_transitions_or_unsupported_predictive_claims(service):
  c=service.create('officer','university-a','student-1','engagement','low','Learner asked for help')
  with pytest.raises(ValueError,match='invalid_transition'):service.transition('officer','university-a',c.id,'resolved',1,'Not yet assessed')

@@ -177,5 +177,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('INVITATIONS campus-1'), findsOneWidget);
   });
-  });
 }

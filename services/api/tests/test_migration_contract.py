@@ -7,6 +7,7 @@ from app.modules.assistant.infrastructure import sqlalchemy_knowledge  # noqa: F
 from app.modules.commerce.infrastructure import sqlalchemy_repo  # noqa: F401
 from app.modules.commerce.infrastructure import campus_sqlalchemy  # noqa: F401
 from app.modules.platform_governance.infrastructure import institution_registry, central_operations  # noqa: F401
+from app.modules.campus.infrastructure import invitations_repo  # noqa: F401
 from app.modules.campus_services.infrastructure import event_registration_repo  # noqa: F401
 from app.modules.identity.infrastructure import sqlalchemy_repo as identity_sqlalchemy  # noqa: F401
 from app.modules.sync.infrastructure import sqlalchemy_repo as sync_sqlalchemy  # noqa: F401

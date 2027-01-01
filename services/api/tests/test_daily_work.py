@@ -48,11 +48,22 @@ def test_the_promotion_with_most_missing_registrations_comes_first():
 
 
 def test_a_student_appears_once_with_the_most_serious_case():
-    case = lambda id, student, severity, day: Obj(id=id, student_id=student, severity=severity, created_at=day)
+    case = lambda id, student, severity, day: Obj(id=id, student_id=student, severity=severity, created_at=day,
+                                                     assigned_to='colleague' if id == '4' else None, created_by='chief')
     cases = [case('1', 's', 'low', 1), case('2', 's', 'high', 2), case('3', 't', 'medium', 1), case('4', 'gone', 'high', 1)]
-    students = {'s': Obj(program_unit_id='m'), 't': Obj(program_unit_id='b')}
+    students = {'s': Obj(program_unit_id='m', cohort_id='m1'), 't': Obj(program_unit_id='b', cohort_id='b1')}
     assert [c.id for c in students_to_contact(cases, students, None)] == ['2', '3']
     assert [c.id for c in students_to_contact(cases, students, {'b'})] == ['3']
+
+
+def test_a_teacher_contacts_only_the_students_they_teach_or_were_given():
+    case = lambda id, student, **who: Obj(id=id, student_id=student, severity='low', created_at=1,
+                                          **{'assigned_to': None, 'created_by': 'chief', **who})
+    students = {s: Obj(program_unit_id='m', cohort_id=c) for s, c in (('a', 'm1'), ('b', 'm2'), ('c', 'm3'))}
+    cases = [case('1', 'a'), case('2', 'b'), case('3', 'c', assigned_to='rose')]
+    seen = lambda actor, *cohorts: [c.id for c in students_to_contact(cases, students, frozenset(), actor, set(cohorts))]
+    assert seen('rose', 'm1') == ['1', '3']
+    assert seen('paul') == []
 
 
 def test_the_day_over_http_follows_the_boxes_and_a_request_goes_to_its_end():

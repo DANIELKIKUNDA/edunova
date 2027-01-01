@@ -77,8 +77,8 @@ class DailyWorkQueries:
                 view['registrations'] = registrations_waiting(
                     self.files.registration_counts(institution, years, units),
                     self.campus.cohort_names(institution))
-        if somewhere(units := rights.units_for(P.SUCCESS_VIEW)):
-            view['follow_up'] = self._follow_up(institution, units)
+        if rights.allows_somewhere(P.SUCCESS_VIEW):
+            view['follow_up'] = self._follow_up(actor, institution, rights)
         return view
 
     def request_queue(self, actor, institution):
@@ -91,13 +91,17 @@ class DailyWorkQueries:
         people = self._people(institution, (r.student_id for r in requests))
         return [{**r.__dict__, 'student': people.get(r.student_id)} for r in requests]
 
-    def _follow_up(self, institution, units):
+    def _follow_up(self, actor, institution, rights):
         cases = self.follow_up.open_cases(institution)
-        found = students_to_contact(cases, self.files.files(institution, {c.student_id for c in cases}), units)
+        mine = self.teaching.cohorts(actor, institution) if rights.allows_in_own_courses(P.SUCCESS_VIEW) else frozenset()
+        found = students_to_contact(cases, self.files.files(institution, {c.student_id for c in cases}),
+                                    rights.units_for(P.SUCCESS_VIEW), actor, mine)
         shown = found[:STUDENTS_ON_FIRST_SCREEN]
         people = self._people(institution, (c.student_id for c in shown))
         return {'students': len(found),
-                'items': [{**c.__dict__, 'student': people[c.student_id]} for c in shown]}
+                'items': [{'id': c.id, 'student_id': c.student_id, 'category': c.category, 'severity': c.severity,
+                           'description': c.description, 'created_at': c.created_at,
+                           'student': people[c.student_id]} for c in shown]}
 
     def _with_names(self, institution, money):
         lines = money['overdue']['items']
