@@ -39,6 +39,7 @@ from app.modules.campus.api.router import router as campus_router
 from app.modules.teaching.api.router import router as teaching_router
 from app.modules.assignments.api.router import router as assignments_router
 from app.modules.gradebook.api.router import router as gradebook_router
+from app.modules.gradebook.api.marks_lists import router as marks_lists_router
 from app.modules.campus_services.api.router import router as campus_services_router
 from app.modules.campus_services.api.physical_library_router import router as physical_library_router
 from app.modules.campus_operations.api.router import router as campus_operations_router
@@ -153,6 +154,7 @@ app.include_router(teaching_router, prefix="/v1/teaching", tags=["teaching-cours
 app.include_router(assignments_router, prefix="/v1/assignments", tags=["assignments-submissions-grading"])
 
 app.include_router(gradebook_router, prefix="/v1/gradebook", tags=["assessments-gradebook-results"])
+app.include_router(marks_lists_router, prefix="/v1/gradebook", tags=["assessments-gradebook-results"])
 
 app.include_router(campus_operations_router, prefix="/v1/campus-operations", tags=["campus-operations-attendance"])
 app.include_router(campus_services_router, prefix="/v1/campus-services", tags=["campus-physical-services"])

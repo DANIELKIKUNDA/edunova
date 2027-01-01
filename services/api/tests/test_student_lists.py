@@ -12,8 +12,9 @@ from app.modules.campus.domain.model import PeriodKind, UnitKind
 from app.modules.identity.api.router import current_auth
 from app.modules.identity.application.auth_context import AuthContext
 from app.modules.identity.application.inputs import RegisterInput
-from app.modules.student_records.domain.student_lists import LineState, Person, Place, judge, plain, read_list
+from app.modules.student_records.domain.student_lists import LineState, Person, Place, judge, read_list
 from app.runtime import runtime
+from app.shared.domain.spreadsheets import plain
 
 client = TestClient(app)
 V1 = '/v1/student-records'
@@ -116,7 +117,7 @@ def test_one_column_may_hold_the_whole_name(title):
 
 @pytest.mark.parametrize('rows,refusal', [
     ([('a', 'b'), ('c', 'd')], 'student_list_names_missing'),
-    ([('Nom', 'Prénom')], 'student_list_empty'),
+    ([('Nom', 'Prénom')], 'spreadsheet_empty'),
     ([('Nom', 'Prénom', 'Nom')], 'student_list_column_twice'),
     ([('Nom', 'Prénom')] + [('A', str(n)) for n in range(1001)], 'student_list_too_long'),
 ])
@@ -247,9 +248,9 @@ def test_csv_from_any_excel(name, content):
 
 
 @pytest.mark.parametrize('content,refusal', [
-    (b'PK\x03\x04 pas un classeur', 'student_list_file_not_supported'), (b'%PDF-1.4', 'student_list_file_not_supported'),
-    (b'\xd0\xcf\x11\xe0ancien', 'student_list_file_not_supported'), (b'', 'student_list_empty'),
-    (b'x' * (5 * 1024 * 1024 + 1), 'student_list_file_too_big')])
+    (b'PK\x03\x04 pas un classeur', 'spreadsheet_not_supported'), (b'%PDF-1.4', 'spreadsheet_not_supported'),
+    (b'\xd0\xcf\x11\xe0ancien', 'spreadsheet_not_supported'), (b'', 'spreadsheet_empty'),
+    (b'x' * (5 * 1024 * 1024 + 1), 'spreadsheet_too_big')])
 def test_other_files_are_refused(content, refusal):
     assert School().check(None, content=content).json()['detail'] == refusal
 

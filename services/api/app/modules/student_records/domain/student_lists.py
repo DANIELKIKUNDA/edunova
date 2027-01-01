@@ -6,35 +6,25 @@ or to correct; a student already enrolled is never changed by a list.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
 
-MAX_LINES = 1000
-MAX_BYTES = 5 * 1024 * 1024
-HEADER_WITHIN = 15  # schools write their name and the year above the table
+from app.shared.domain.spreadsheets import (
+    HEADER_WITHIN, LINE_NUMBERS, MAX_LINES, WHO, cell_text, empty, name_key, plain, titles_of)
+
 _AGES = (12, 90)
 
 FIELDS = {
-    'family_name': ('nom', 'nom de famille', 'name', 'last name', 'surname', 'family name'),
-    'middle_name': ('postnom', 'post nom', 'postnoms', 'middle name'),
-    'given_names': ('prenom', 'prenoms', 'first name', 'given name', 'given names', 'prenoms et postnom',
-                    'postnom et prenom', 'postnom et prenoms', 'postnom prenom'),
-    'full_name': ('nom complet', 'noms', 'nom et prenom', 'noms et prenoms', 'nom et prenoms', 'nom postnom et prenom',
-                  'nom postnom prenom', 'noms et postnoms', 'noms postnoms et prenoms', 'nom et postnom',
-                  'full name', 'etudiant', 'nom de l etudiant'),
-    'matricule': ('matricule', 'numero matricule', 'numero de matricule', 'n matricule', 'student id',
-                  'student number', 'code etudiant', 'numero etudiant'),
+    **WHO,
     'birth_date': ('date de naissance', 'naissance', 'ne le', 'ne e le', 'birth date', 'birthdate', 'date of birth', 'dob'),
     'phone_number': ('telephone', 'tel', 'numero de telephone', 'numero telephone', 'gsm', 'phone', 'phone number',
                      'mobile', 'whatsapp', 'portable'),
     'email': ('email', 'e mail', 'mail', 'adresse email', 'adresse e mail', 'courriel', 'email address'),
     'cohort': ('promotion', 'classe', 'cohorte', 'auditoire', 'cohort', 'class'),
 }
-_BY_TITLE = {title: field for field, titles in FIELDS.items() for title in titles}
-_LINE_NUMBERS = {'', 'n', 'no', 'nr', 'numero', 'n ordre', 'numero d ordre'}
+_BY_TITLE = titles_of(FIELDS)
 
 
 class LineState(StrEnum):
@@ -94,39 +84,11 @@ class StudentList:
         return '\n'.join(f'{x.number}|{x.state.value}|{x.place.id if x.place else ""}|{x.person}' for x in self.lines)
 
 
-def plain(text) -> str:
-    """« Né(e) le » and « NE E LE » are the same title."""
-    letters = unicodedata.normalize('NFKD', str(text)).encode('ascii', 'ignore').decode().lower()
-    return ' '.join(re.sub(r'[^a-z0-9]+', ' ', letters).split())
-
-
-def _text(cell) -> str:
-    if cell is None or isinstance(cell, bool):
-        return ''
-    if isinstance(cell, float) and cell.is_integer():
-        cell = int(cell)  # Excel keeps a phone or a matricule as 970123456.0
-    if isinstance(cell, datetime):
-        cell = cell.date().isoformat()
-    return ' '.join(str(cell).replace('\x00', '').split())
-
-
-def not_supported():
-    return ValueError('student_list_file_not_supported')
-
-
-def too_big():
-    return ValueError('student_list_file_too_big')
-
-
-def empty():
-    return ValueError('student_list_empty')
-
-
 def _header(rows):
     for index, row in enumerate(rows[:HEADER_WITHIN]):
         found = {}
         for column, cell in enumerate(row):
-            field = _BY_TITLE.get(plain(_text(cell)))
+            field = _BY_TITLE.get(plain(cell_text(cell)))
             if field:
                 if field in found:
                     raise ValueError('student_list_column_twice')
@@ -144,7 +106,7 @@ def _birth_date(cell, today):
     elif isinstance(cell, date):
         value = cell
     else:
-        text = _text(cell)
+        text = cell_text(cell)
         if not text:
             return None, ()
         value = None
@@ -184,11 +146,11 @@ def _line(number, cells, today):
 def read_list(rows, today) -> StudentList:
     """`rows` are all the rows of the sheet, in order: the first is number 1."""
     header, columns = _header(rows)
-    titles = {column: _text(cell) for column, cell in enumerate(rows[header])}
+    titles = {column: cell_text(cell) for column, cell in enumerate(rows[header])}
     lines = []
     for index, row in enumerate(rows[header + 1:], header + 2):
         cell = lambda field: row[columns[field]] if field in columns and columns[field] < len(row) else None
-        cells = {field: _text(cell(field)) for field in FIELDS}
+        cells = {field: cell_text(cell(field)) for field in FIELDS}
         if not any(cells.values()):
             continue
         lines.append(_line(index, {**cells, 'raw_birth_date': cell('birth_date')}, today))
@@ -199,7 +161,7 @@ def read_list(rows, today) -> StudentList:
     used = set(columns.values())
     return StudentList(tuple(lines), tuple((titles[column], field) for field, column in columns.items()),
                        tuple(title for column, title in titles.items()
-                             if column not in used and plain(title) not in _LINE_NUMBERS))
+                             if column not in used and plain(title) not in LINE_NUMBERS))
 
 
 def _place(line, places, chosen):
@@ -219,8 +181,7 @@ def _place(line, places, chosen):
 
 
 def _name(person):
-    """The order of the names differs from one list to the next."""
-    return tuple(sorted(plain(f'{person.family_name} {person.given_names}').split()))
+    return name_key(person.family_name, person.given_names)
 
 
 def _same_birth(one, other):
