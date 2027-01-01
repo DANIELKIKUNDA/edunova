@@ -169,14 +169,10 @@ async function login(page, account) {
     note('login-ui', { role: account.role, personalProfile: false, campusRestart: true });
   }
 }
-async function openCampus(page, institution, roleLabel, invited = false) {
-  await goto(page, '/campus');
+async function openCampus(page, institution, roleLabel, account) {
+  if (account) await joinUI(page, account, institution);
+  await goto(page, '/campus', true);
   await see(page, institution.name);
-  if (invited) {
-    await see(page, 'Invitation en attente', false);
-    await requiredResponse(page, 'POST', `/v1/campus/institutions/${institution.id}/members/accept`,
-      'Accepter l’invitation');
-  }
   // A selected access card opens a real role workspace (not a fake tile).
   await tap(page, 'Ouvrir mon espace');
   await see(page, 'Aujourd’hui');
@@ -214,15 +210,27 @@ async function newPage(browser, testInfo, name, viewport) {
   });
   return { page, context, name };
 }
-async function inviteUI(page, account, institution, roleFrench) {
-  await tap(page, 'Inviter un membre');
-  await type(page, 'Identifiant du compte', account.id);
-  if (roleFrench !== 'Étudiant') await pick(page, 'Rôle', roleFrench);
-  const result = await requiredResponse(page, 'POST', `/v1/campus/institutions/${institution.id}/members/invitations`, 'Inviter');
-  expect(result.role).toBe(account.role);
-  expect(result.state).toBe('invited');
+async function inviteUI(page, account, institution, roleFrench, unitName) {
+  await goto(page, '/campus/invitations/' + institution.id, true);
+  await type(page, 'E-mails ou téléphones', account.email);
+  await pick(page, 'Fonction', roleFrench);
+  if (unitName) await pick(page, 'Faculté ou programme', unitName);
+  const [sent] = await requiredResponse(page, 'POST', `/v1/campus/institutions/${institution.id}/invitations`,
+    'Créer les invitations');
+  expect(sent.role).toBe(account.role);
+  expect(sent.contact).toBe(account.email);
+  await see(page, 'À envoyer maintenant');
+  await see(page, 'WhatsApp');
+  account.invitation = sent.code;
   note('invitation-ui', { role: account.role });
-  return result;
+  return sent;
+}
+async function joinUI(page, account, institution) {
+  // The link opens signed in or not; the code then works once.
+  await goto(page, '/join?code=' + account.invitation, true);
+  await see(page, institution.name);
+  await requiredResponse(page, 'POST', '/v1/campus/invitations/accept', 'Rejoindre');
+  await expect(page).toHaveURL(/#\/campus\/workspace/, { timeout: 60000 });
 }
 
 test.afterAll(() => fs.writeFileSync(`${evidence}/journal.json`, JSON.stringify(journal, null, 2)));
@@ -481,23 +489,14 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
     note('organization-persisted', { units: units.length, periods: periods.length,
       cohorts: cohorts.length, published: true, archived: true, cloned: true, prerequisites: 1, renamed: 3 });
 
-    // Invite teacher and student with the quick workspace dialog, then
-    // all other roles through the institution's membership directory.
+    // Everyone is invited by e-mail, then joins with the code of the invitation.
     await openCampus(owner, institution, labels.owner);
-    await inviteUI(owner, accounts.teacher, institution, 'Enseignant');
-    await inviteUI(owner, accounts.student, institution, 'Étudiant');
-    await tap(owner, 'Organisation académique');
-    await see(owner, '5. Membres et accès');
-    for (const role of ['rector', 'admin', 'academic_admin', 'faculty_admin', 'auditor']) {
-      const fields = [['Identifiant du compte EduNova', accounts[role].id], ['Rôle', labels[role], true]];
-      if (role === 'faculty_admin') fields.push(['Périmètre académique', facultyChanged.name, true]);
-      const member = await uiForm(owner, 'Inviter un membre', fields, 'POST', campus + '/members/invitations');
-      expect(member.role).toBe(role);
-      expect(member.state).toBe('invited');
-      if (role === 'faculty_admin') expect(member.unit_id).toBe(faculty.id);
-      note('invitation-ui', { role });
-      await see(owner, accounts[role].id, false);
+    for (const role of ['teacher', 'student', 'rector', 'admin', 'academic_admin', 'faculty_admin', 'auditor']) {
+      const sent = await inviteUI(owner, accounts[role], institution, labels[role],
+        role === 'faculty_admin' ? facultyChanged.name : undefined);
+      if (role === 'faculty_admin') expect(sent.unit_id).toBe(faculty.id);
     }
+    await shot(owner, '06b-invitations');
     await goto(owner, '/campus/workspace/' + institution.id);
     await see(owner, name, false);
 
@@ -546,15 +545,12 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
     for (const role of ['rector', 'admin', 'academic_admin', 'faculty_admin', 'teacher', 'student', 'auditor']) {
       const { page, context } = await userPage(role, role === 'student' || role === 'teacher' ? phone : desktop);
       if (role === 'teacher') {
-        await goto(page, '/campus');
-        await see(page, institution.name);
-        await requiredResponse(page, 'POST', campus + '/members/accept', 'Accepter l’invitation');
-        await goto(page, '/campus/workspace/' + institution.id);
+        await joinUI(page, accounts[role], institution);
         await see(page, 'Aujourd’hui');
         await see(page, labels[role], false);
         await see(page, name, false);
       } else {
-        await openCampus(page, institution, labels[role], true);
+        await openCampus(page, institution, labels[role], accounts[role]);
       }
       await shot(page, `10-${role}-workspace`);
       if (['rector', 'admin', 'academic_admin', 'faculty_admin'].includes(role)) {
@@ -607,7 +603,7 @@ test('université fictive: espaces par rôle, structure réelle et connexion int
           expect(directory.map(m => m.account_id)).toContain(accounts.owner.id);
           await see(page, 'Membres et accès');
           await see(page, 'Lecture seule', false);
-          await see(page, accounts.owner.id, false);
+          await see(page, 'Robot owner', false);
           await expect(action(page, 'Inviter un membre')).toHaveCount(0);
           await expect(action(page, 'Gérer le membre ' + accounts.owner.id)).toHaveCount(0);
           await shot(page, '12b-auditor-read-only-directory');

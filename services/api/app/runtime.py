@@ -85,7 +85,9 @@ from app.modules.tutor.application.queries import TutorQueries
 from app.modules.tutor.infrastructure.sqlalchemy_repo import SqlAlchemyTutorRepository
 from app.modules.campus.application.commands import CampusCommands
 from app.modules.campus.application.directory import MemberDirectoryQueries
+from app.modules.campus.application.invitations import InvitationCommands, InvitationQueries
 from app.modules.campus.application.queries import CampusQueries
+from app.modules.campus.infrastructure.invitations_repo import SqlInvitationReads, SqlInvitationStore
 from app.modules.campus.infrastructure.sqlalchemy_repo import SqlAlchemyCampusRepository
 from app.modules.teaching.application.access import TeachingAccessQueries
 from app.modules.teaching.application.commands import TeachingCommands
@@ -165,7 +167,7 @@ from app.modules.daily_work.application.faculty import FacultyDayQueries
 from app.modules.jury.infrastructure.read_queries import SqlJuryProgressReads
 from app.modules.daily_work.application.leadership import LeadershipDayQueries
 from app.modules.daily_work.application.money import MoneyDayQueries
-from app.modules.identity.infrastructure.read_queries import SqlAccountNames
+from app.modules.identity.infrastructure.read_queries import SqlAccountLogins, SqlAccountNames
 from app.modules.payment_gateway.infrastructure.read_queries import SqlOnlinePaymentReads
 from app.modules.student_finance.infrastructure.read_queries import SqlMoneyDayReads
 from app.modules.daily_work.application.queries import DailyWorkQueries
@@ -269,6 +271,12 @@ class Runtime:
         self.campus_queries = CampusQueries(self.campus_repo, _now, audit=self.audit)
         self.member_directory_queries = MemberDirectoryQueries(self.campus_queries, SqlAccountNames(self.sessions))
         self.campus_commands = CampusCommands(self.campus_queries, self.sessions, self.campus_repo, _now, audit=self.audit)
+        logins = SqlAccountLogins(self.sessions)
+        self.invitation_queries = InvitationQueries(
+            self.campus_queries, self.campus_repo, SqlInvitationReads(self.sessions), logins, _now)
+        self.invitation_commands = InvitationCommands(
+            self.campus_queries, self.sessions, self.campus_repo, SqlInvitationStore(self.sessions), logins, _now,
+            audit=self.audit)
         from app.modules.campus.application.access import CampusAccessQueries
         self.campus_access = CampusAccessQueries(self.campus_repo)
         # What each function allows, as every institution sets it.

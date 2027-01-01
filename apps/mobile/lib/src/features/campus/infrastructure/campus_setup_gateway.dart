@@ -76,8 +76,6 @@ class CampusSetupGateway {
       _patch(_campus(iid), data);
   Future<List<CampusRow>> members(String iid) =>
       _list('${_campus(iid)}/members');
-  Future<CampusRow> inviteMember(String iid, CampusRow data) =>
-      _post('${_campus(iid)}/members/invitations', data);
   Future<CampusRow> changeMemberRole(
     String iid,
     String accountId,

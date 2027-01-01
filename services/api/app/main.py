@@ -34,6 +34,7 @@ from app.modules.contributions.api.router import router as contributions_router
 from app.modules.remediation.api.router import router as remediation_router
 from app.modules.knowledge_graph.api.router import router as knowledge_graph_router
 from app.modules.tutor.api.router import router as tutor_router
+from app.modules.campus.api.invitations import router as campus_invitations_router
 from app.modules.campus.api.router import router as campus_router
 from app.modules.teaching.api.router import router as teaching_router
 from app.modules.assignments.api.router import router as assignments_router
@@ -143,6 +144,7 @@ app.include_router(knowledge_graph_router, prefix="/v1/knowledge-graph", tags=["
 app.include_router(tutor_router, prefix="/v1/tutor", tags=["tutor-2"])
 
 app.include_router(campus_router, prefix="/v1/campus", tags=["campus-core"])
+app.include_router(campus_invitations_router, prefix="/v1/campus", tags=["campus-core"])
 
 app.include_router(teaching_router, prefix="/v1/teaching", tags=["teaching-course-delivery"])
 

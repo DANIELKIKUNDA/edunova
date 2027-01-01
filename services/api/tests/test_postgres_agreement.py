@@ -5,6 +5,7 @@ from enum import Enum
 from pathlib import Path
 
 import app.runtime  # noqa: F401 (maps every table)
+from app.modules.campus.domain.invitations import InvitationState
 from app.modules.applications.domain.model import DocumentState
 from app.modules.official_documents.domain.model import DocumentState as OfficialState
 from app.modules.service_desk.domain.model import RequestKind
@@ -31,6 +32,7 @@ def test_the_database_accepts_every_value_the_domain_writes():
         ('student_service_requests', 'kind'): RequestKind,
         ('candidate_application_documents', 'state'): DocumentState,
         ('official_documents', 'state'): OfficialState,
+        ('campus_invitations', 'state'): InvitationState,
         ('student_records', 'state'): StudentState,
         ('student_academic_registrations', 'state'): RegistrationState,
     }
