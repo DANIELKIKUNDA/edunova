@@ -71,6 +71,14 @@ def current_auth(authorization: str | None = Header(default=None)) -> AuthContex
         raise HTTPException(status_code=401, detail="invalid_or_expired_token") from exc
 
 
+def grant_trial(account_id: str) -> None:
+    """Every new owner of an account starts with the same free allowance."""
+    wallet = runtime.ai_wallets.get(account_id)
+    if wallet.balance == 0:
+        wallet.set_cycle_allowance(AccessPolicy().free_ai_trial_credits, datetime.now(UTC))
+        runtime.ai_wallets.save(wallet)
+
+
 @router.post("/register", response_model=TokenResponse, status_code=201)
 def register(req: RegisterRequest, request: Request) -> TokenResponse:
     try:
@@ -83,10 +91,7 @@ def register(req: RegisterRequest, request: Request) -> TokenResponse:
         account, tokens = runtime.identity_commands.register(RegisterInput(**req.model_dump()))
     except ValueError as exc:
         raise HTTPException(status_code=409 if str(exc) == "login_already_exists" else 422, detail=str(exc)) from exc
-    wallet = runtime.ai_wallets.get(account.id)
-    if wallet.balance == 0:
-        wallet.set_cycle_allowance(AccessPolicy().free_ai_trial_credits, datetime.now(UTC))
-        runtime.ai_wallets.save(wallet)
+    grant_trial(account.id)
     runtime.audit.write(actor_id=account.id, action="identity.register", entity_type="account", entity_id=account.id)
     return TokenResponse(account_id=account.id, display_name=account.display_name, **tokens.__dict__)
 

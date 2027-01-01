@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+
+
+NO_PASSWORD = "!"
 
 
 class AccountState(StrEnum):
     ACTIVE = "active"
     LOCKED = "locked"
     DISABLED = "disabled"
+    UNCLAIMED = "unclaimed"  # opened by an institution; its owner has not chosen a password yet
 
 
 @dataclass
@@ -25,12 +29,25 @@ class Account:
     token_version: int = 1
 
     def __post_init__(self) -> None:
-        if not self.email and not self.phone_number:
+        if self.state != AccountState.UNCLAIMED and not self.email and not self.phone_number:
             raise ValueError("email_or_phone_required")
         if self.email:
             self.email = self.email.strip().lower()
         if self.phone_number:
             self.phone_number = self.phone_number.strip()
+
+    @staticmethod
+    def opened_for(account_id: str, display_name: str, now: datetime) -> Account:
+        """Nobody can sign in to it: it has no login, and no password matches."""
+        return Account(account_id, display_name.strip()[:160], NO_PASSWORD, now, state=AccountState.UNCLAIMED)
+
+    def claimed_with(self, login: str, password_hash: str) -> Account:
+        if self.state != AccountState.UNCLAIMED:
+            raise ValueError("account_claim_closed")
+        login = login.strip()
+        by_email = "@" in login
+        return replace(self, email=login if by_email else None, phone_number=None if by_email else login,
+                       password_hash=password_hash, state=AccountState.ACTIVE)
 
     def ensure_active(self) -> None:
         if self.state != AccountState.ACTIVE:

@@ -78,6 +78,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 8),
               TextButton(onPressed: () => context.push('/recovery'), child: const Text('Mot de passe oublié ?')),
               TextButton(onPressed: () => context.push('/register'), child: const Text('Créer un compte EduNova')),
+              TextButton(onPressed: () => context.push('/claim'), child: const Text('J’ai un code d’étudiant')),
             ])),
             const SizedBox(height: 24),
             const BrandSignature(),

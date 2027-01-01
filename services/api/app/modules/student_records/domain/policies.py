@@ -73,3 +73,19 @@ def ensure_may_list(units):
     """`units` is None without any limit, and empty when nothing may be read."""
     if units is not None and not units:
         raise PermissionError('student_record_forbidden')
+
+
+def ensure_member(member):
+    if not member:
+        raise PermissionError('campus_membership_required')
+
+
+def ensure_record_found(student):
+    if not student:
+        raise ValueError('student_record_not_found')
+
+
+def ensure_someone_waits(issued):
+    """Everyone already uses their account: no code is left to hand over."""
+    if not issued:
+        raise ValueError('student_access_nobody_waiting')
