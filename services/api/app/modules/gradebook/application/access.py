@@ -27,6 +27,12 @@ class GradebookAccess:
    self.delivery.assert_student_eligible(a,i,o);return
   if off.cohort_id not in self.campus.enrolled_cohort_ids(i,a):raise PermissionError('gradebook_student_enrollment_required')
 
+ def expects(self,a,i,o):
+  """Whether this course still expects a mark for the student."""
+  try:self.student(a,i,o)
+  except (PermissionError,ValueError):return False
+  return True
+
  def published_result(self,a,i,offering_id,gradebook_id):
   member=self.member(a,i)
   if not is_student(member.role):raise PermissionError('gradebook_student_required')

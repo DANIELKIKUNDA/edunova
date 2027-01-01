@@ -100,6 +100,8 @@ from app.modules.assignments.infrastructure.ai_grading import LlmGradingAssistan
 from app.modules.engagement.application.campus_notifier import CampusNotifier
 from app.modules.gradebook.application.commands import GradebookCommands
 from app.modules.gradebook.application.queries import GradebookQueries
+from app.modules.gradebook.application.marks_lists import MarksListCommands, MarksListQueries, MarksListReader
+from app.modules.gradebook.infrastructure.marks_files import MarksSpreadsheets
 from app.modules.gradebook.infrastructure.sqlalchemy_repo import SqlAlchemyGradebookRepository
 from app.modules.campus_services.application.queries import CampusServicesQueries
 from app.modules.campus_services.application.commands import CampusServicesCommands
@@ -577,6 +579,9 @@ class Runtime:
         self.assignments_queries.people = self.assignments_commands.people = _campus_person
         self.admission_center_queries.people = _campus_person
         self.teaching_queries.people = self.gradebook_queries.people = self.campus_operations_queries.people = self.jury_queries.people = _campus_person
+        marks_reader = MarksListReader(self.gradebook_repo, self.gradebook_commands.access, _campus_person, MarksSpreadsheets())
+        self.marks_list_queries = MarksListQueries(marks_reader)
+        self.marks_list_commands = MarksListCommands(marks_reader, self.gradebook_commands, self.sessions)
         # AI grading help sends a student's answer to the AI provider when a teacher
         # asks. Outside development/test the institution must switch it on.
         ai_grading_on = self.env in {"development", "test"} or os.getenv("ASSIGNMENT_AI_GRADING_ENABLED", "false").strip().lower() in {"1", "true", "yes"}

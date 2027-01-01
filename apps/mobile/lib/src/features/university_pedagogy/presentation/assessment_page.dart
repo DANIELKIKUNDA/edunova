@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../campus/domain/campus_workspace.dart';
 import '../domain/assessment_models.dart';
 import '../domain/teaching_models.dart';
@@ -224,6 +225,14 @@ class _AssessmentPageState
                 () => _transition(g, 'open',
                     'Ouvrir la saisie des notes avec cette pondération ?')),
           ],
+          if (g.state == 'open' && b.components.isNotEmpty)
+            action(
+                needs: 'marks.enter', 'Importer des cotes',
+                Icons.upload_file_outlined, () async {
+              await context.push(
+                  '/campus/pedagogy/$institution/${widget.offeringId}/marks-list');
+              if (mounted) await reload();
+            }),
           if (g.state == 'open')
             action(
                 needs: 'marks.lock', 'Verrouiller le carnet',
