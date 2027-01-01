@@ -1,0 +1,13 @@
+{
+ "campus_operations/application/queries.py::-len(token) % 4": "Base64 padding when decoding a token.",
+ "delivery/api/router.py::status == 206": "HTTP status of a partial response.",
+ "document_engine/application/pipeline.py::1024 * 1024": "Block size for hashing a file.",
+ "ingestion/application/commands.py::'0' * 64": "Digest-length placeholder or file signature parsing.",
+ "ingestion/application/preflight.py::len(payload) >= 12": "Digest-length placeholder or file signature parsing.",
+ "institutional_analytics/application/queries.py::len(key) < 32": "Minimum length of an HMAC secret.",
+ "official_documents/application/commands.py::y < 100": "PDF page layout.",
+ "official_documents/application/commands.py::58 / w": "PDF page layout.",
+ "official_documents/application/commands.py::58 / h": "PDF page layout.",
+ "operations/application/health.py::(time.perf_counter() - start) * 1000": "Unit conversion for logs.",
+ "platform_governance/api/router.py::len(institution_id) > 64": "HTTP limit on the length of an identifier."
+}

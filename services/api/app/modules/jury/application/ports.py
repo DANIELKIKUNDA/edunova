@@ -1,0 +1,19 @@
+"""What this context needs from Campus."""
+from __future__ import annotations
+
+from typing import Protocol
+
+from app.modules.campus.application.contracts import ActiveMember, CohortRef
+
+
+class CampusAccess(Protocol):
+    def active_member(self, institution_id: str, account_id: str) -> ActiveMember | None: ...
+    def cohort(self, institution_id: str, cohort_id: str) -> CohortRef | None: ...
+
+
+class Resits(Protocol):
+    """What a jury must know of resits: which sitting it is, and the marks still expected."""
+    def latest_sitting(self, institution_id: str, cohort_id: str, academic_year_id: str, semesters) -> int: ...
+    def awaited(self, student_id: str, sitting: int) -> frozenset[str]: ...
+    def has_resits(self, institution_id: str, cohort_id: str, academic_year_id: str) -> bool: ...
+    def opened_from(self, jury_session_id: str) -> bool: ...

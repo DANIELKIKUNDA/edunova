@@ -1,0 +1,97 @@
+"""Central operations, isolated from private tenant/student data."""
+from datetime import datetime, UTC
+from uuid import uuid4
+from sqlalchemy import String, Integer, DateTime, select, func, update
+from sqlalchemy.orm import Mapped, mapped_column
+from app.shared.infrastructure.database import Base
+from app.modules.campus.application.platform_ports import CampusPlatformPort
+from app.modules.identity.application.read_ports import AccountStatusReads
+from app.modules.platform_governance.infrastructure.sqlalchemy_repo import PlatformMembershipRow
+from app.modules.platform_governance.domain.model import (NEW_TICKET_STATE, ensure_account_assignable,
+    ensure_assignee_account_active, ensure_assignee_handles_support, ensure_institution_accepts_assignments,
+    ensure_institution_admin_role, ensure_membership_not_protected, ensure_ticket_priority,
+    ensure_ticket_state, ensure_ticket_transition)
+
+class PlatformSupportTicketRow(Base):
+    __tablename__ = 'platform_support_tickets'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    institution_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(String(1500))
+    state: Mapped[str] = mapped_column(String(24), index=True)
+    priority: Mapped[str] = mapped_column(String(16))
+    assigned_to: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    updated_by: Mapped[str] = mapped_column(String(64))
+    row_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class CentralOperationsRepository:
+    def __init__(self, sf, campus: CampusPlatformPort, accounts: AccountStatusReads):
+        self.sf=sf; self.campus=campus; self.accounts=accounts
+    @staticmethod
+    def ticket_out(x):
+        return {k:getattr(x,k) for k in ('id','institution_id','title','description','state','priority','assigned_to','created_by','updated_by','row_version')} | {'created_at':x.created_at.isoformat(),'updated_at':x.updated_at.isoformat()}
+    @staticmethod
+    def member_out(x):
+        return {k:getattr(x,k) for k in ('id','institution_id','account_id','role','state','invited_by','row_version')}
+    def assignments(self, institution_id):
+        with self.sf() as s:
+            if self.campus.institution(s,institution_id) is None: raise ValueError('institution_not_found')
+        return [self.member_out(x) for x in self.campus.administrators(institution_id)]
+    def assign(self,institution_id,account_id,role,actor,expected_version):
+        ensure_institution_admin_role(role)
+        now=datetime.now(UTC)
+        with self.sf() as s:
+            inst=self.campus.institution(s,institution_id)
+            if inst is None: raise ValueError('institution_not_found')
+            ensure_institution_accepts_assignments(inst.state)
+            ensure_account_assignable(self.accounts.account_state(s,account_id))
+            member=self.campus.membership(s,institution_id,account_id)
+            if member is None:
+                if expected_version is not None: raise ValueError('assignment_concurrent_modification')
+                member=self.campus.invite(s,institution_id=institution_id,account_id=account_id,role=role,invited_by=actor,now=now)
+            else:
+                if expected_version is None or member.row_version!=expected_version: raise ValueError('assignment_concurrent_modification')
+                ensure_membership_not_protected(member.role)
+                member=self.campus.reassign(s,member.id,role,actor,now)
+            s.commit();return self.member_out(member)
+    def revoke(self,institution_id,account_id,actor,expected_version):
+        with self.sf() as s:
+            member=self.campus.membership(s,institution_id,account_id)
+            if member is None: raise ValueError('assignment_not_found')
+            ensure_membership_not_protected(member.role)
+            if member.row_version!=expected_version: raise ValueError('assignment_concurrent_modification')
+            member=self.campus.revoke(s,member.id,expected_version,datetime.now(UTC))
+            if member is None: s.rollback();raise ValueError('assignment_concurrent_modification')
+            s.commit();return self.member_out(member)
+    def tickets(self,limit=25,offset=0,state=None,institution_id=None):
+        with self.sf() as s:
+            conditions=[]
+            if state:conditions.append(PlatformSupportTicketRow.state==state)
+            if institution_id:conditions.append(PlatformSupportTicketRow.institution_id==institution_id)
+            total=s.scalar(select(func.count()).select_from(PlatformSupportTicketRow).where(*conditions)) or 0
+            rows=s.scalars(select(PlatformSupportTicketRow).where(*conditions).order_by(PlatformSupportTicketRow.created_at.desc(),PlatformSupportTicketRow.id).limit(limit).offset(offset)).all()
+            return {'total':total,'limit':limit,'offset':offset,'items':[self.ticket_out(x) for x in rows]}
+    def create_ticket(self,institution_id,title,description,priority,actor):
+        ensure_ticket_priority(priority)
+        now=datetime.now(UTC)
+        with self.sf() as s:
+            if self.campus.institution(s,institution_id) is None:raise ValueError('institution_not_found')
+            x=PlatformSupportTicketRow(id=str(uuid4()),institution_id=institution_id,title=title,description=description,state=NEW_TICKET_STATE,priority=priority,assigned_to=None,created_by=actor,updated_by=actor,row_version=1,created_at=now,updated_at=now)
+            s.add(x);s.commit();return self.ticket_out(x)
+    def update_ticket(self,ticket_id,state,assigned_to,actor,expected_version):
+        ensure_ticket_state(state)
+        with self.sf() as s:
+            x=s.get(PlatformSupportTicketRow,ticket_id)
+            if x is None:raise ValueError('ticket_not_found')
+            if x.row_version!=expected_version:raise ValueError('ticket_concurrent_modification')
+            ensure_ticket_transition(x.state,state)
+            if assigned_to is not None:
+                ensure_assignee_account_active(self.accounts.account_state(s,assigned_to))
+                operator=s.get(PlatformMembershipRow,assigned_to)
+                ensure_assignee_handles_support(operator is not None and operator.active, operator.role if operator else None)
+            result=s.execute(update(PlatformSupportTicketRow).where(PlatformSupportTicketRow.id==ticket_id,PlatformSupportTicketRow.row_version==expected_version).values(state=state,assigned_to=assigned_to,updated_by=actor,row_version=expected_version+1,updated_at=datetime.now(UTC)))
+            if result.rowcount!=1:s.rollback();raise ValueError('ticket_concurrent_modification')
+            s.commit();return self.ticket_out(s.get(PlatformSupportTicketRow,ticket_id))

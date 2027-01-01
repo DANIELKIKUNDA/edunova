@@ -1,0 +1,13 @@
+"""What this context needs from Campus."""
+from __future__ import annotations
+
+from typing import Protocol
+
+from app.modules.campus.application.contracts import ActiveMember, MemberStatus
+
+
+class CampusAccess(Protocol):
+    def active_member(self, institution_id: str, account_id: str) -> ActiveMember | None: ...
+    def is_institution_active(self, institution_id: str) -> bool: ...
+    def institution_name(self, institution_id: str) -> str | None: ...
+    def member_status(self, institution_id: str, account_id: str) -> MemberStatus | None: ...
