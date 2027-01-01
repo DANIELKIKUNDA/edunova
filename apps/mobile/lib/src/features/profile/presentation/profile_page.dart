@@ -17,7 +17,16 @@ class ProfilePage extends ConsumerWidget {
     final premium = entitlement?.isPremiumOffline(DateTime.now()) ?? false;
     final profile = ref.watch(academicProfileProvider).valueOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('Moi')),
+      appBar: AppBar(
+        // Opened from the university: one tap goes back to the work.
+        leading: (GoRouter.maybeOf(context)?.canPop() ?? false)
+            ? IconButton(
+                tooltip: 'Retour',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => context.pop())
+            : null,
+        title: const Text('Moi'),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 120),
         children: [

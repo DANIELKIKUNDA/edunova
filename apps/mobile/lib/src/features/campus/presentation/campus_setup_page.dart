@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/format/readable_date.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/security/local_account_access.dart';
 import '../infrastructure/campus_setup_gateway.dart';
@@ -1072,7 +1073,7 @@ class _CampusSetupPageState extends ConsumerState<CampusSetupPage>
     final parts = <String>[
       if (row['code'] != null) '${row['code']}',
       if (row['level'] != null) '${row['level']}',
-      if (row['starts_on'] != null) 'du ${row['starts_on']} au ${row['ends_on']}',
+      if (row['starts_on'] != null) 'du ${readableDay(row['starts_on'])} au ${readableDay(row['ends_on'])}',
       if (row['parent_id'] != null)
         _entityName(
           row['parent_id'],
