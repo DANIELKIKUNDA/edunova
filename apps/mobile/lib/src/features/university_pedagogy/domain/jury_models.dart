@@ -27,8 +27,12 @@ class JuryOption {
     this.curriculum,
     this.cohortName,
     this.yearName,
-    this.curriculumName,
-  );
+    this.curriculumName, {
+    this.afterResits = false,
+  });
+
+  /// Resits exist for this promotion: the next jury is a second session.
+  final bool afterResits;
   final String cohort, year, curriculum, cohortName, yearName, curriculumName;
   String get label => '$cohortName • $yearName • $curriculumName';
 }
@@ -73,6 +77,7 @@ class JuryStudentView {
     this.outcome,
     this.votes, {
     this.missing = const [],
+    this.again = const [],
   });
   final String id, name, matricule;
   final JuryOutcomeView? outcome;
@@ -80,6 +85,9 @@ class JuryStudentView {
 
   /// Courses whose final mark has not arrived.
   final List<String> missing;
+
+  /// Courses this decision sends back to an examination.
+  final List<String> again;
 
   /// Nothing to judge yet: this file waits for marks.
   bool get postponed => outcome?.decision == 'deferred';
@@ -106,7 +114,11 @@ class JuryBoard {
     this.eligible,
     this.minutes, {
     this.waiting = 0,
+    this.resitsReady = false,
   });
+
+  /// Official decisions, students to assess again, and no resit opened yet.
+  final bool resitsReady;
   final JurySessionView session;
   final List<JuryStudentView> students;
   final List<JuryMemberView> members, eligible;
@@ -143,7 +155,11 @@ class JuryRules {
     required this.inSemester,
     required this.honours,
     this.eliminatory,
+    this.debt = 0,
   });
+
+  /// Missing credits that do not stop a student from moving on.
+  final double debt;
   final List<int> semesters;
   final bool inUnit, inSemester;
   final String honours;

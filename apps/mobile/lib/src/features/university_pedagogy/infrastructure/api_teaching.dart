@@ -695,6 +695,7 @@ class ApiTeaching
               o['cohort_name'] as String,
               o['year_name'] as String,
               o['curriculum_name'] as String,
+              afterResits: o['after_resits'] == true,
             ),
           )
           .toList(),
@@ -727,6 +728,7 @@ class ApiTeaching
                   )
                   .toList(),
               missing: [...?(s['missing'] as List?)?.cast<String>()],
+              again: [...?(s['again'] as List?)?.cast<String>()],
             ),
           )
           .toList(),
@@ -758,6 +760,7 @@ class ApiTeaching
               minutes['outcome_count'] as int,
             ),
       waiting: d['waiting'] as int? ?? 0,
+      resitsReady: d['resits_ready'] == true,
     );
   }
 
@@ -783,6 +786,7 @@ class ApiTeaching
           'compensate_in_semester': rules.inSemester,
           'eliminatory_mark': rules.eliminatory,
           'honours': rules.honours,
+          'debt_credits': rules.debt,
         },
       });
   @override

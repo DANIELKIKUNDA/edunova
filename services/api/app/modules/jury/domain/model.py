@@ -12,8 +12,18 @@ JURY_DOCUMENTS = frozenset({'grille', 'palmares'})
 
 class JuryDecision(StrEnum):
     PASS = 'pass'
+    CARRY = 'carry'  # moves on, and still owes a few credits
     RETAKE = 'retake'
     DEFERRED = 'deferred'
+
+
+def is_settled(decision):
+    """Passed, or allowed to move on: a later session does not judge the file again."""
+    return decision in {JuryDecision.PASS, JuryDecision.CARRY}
+
+
+def must_take_again(decision):
+    return decision in {JuryDecision.RETAKE, JuryDecision.CARRY}
 
 
 def has_all_marks(decision):
@@ -37,6 +47,7 @@ class JurySession:
     quorum: int = 1
     rules: Any = None  # LmdRules; None for sessions judged on credits alone
     deferral_reason: str | None = None  # why files were postponed to a later session
+    sitting: int = 1  # the marks it knows: those of the first assessment, then of each resit
 
     @staticmethod
     def ensure_rule_is_valid(name, min_credits, quorum):
@@ -80,6 +91,10 @@ class JurySession:
             raise ValueError('jury_unknown_document')
         if kind == 'palmares' and self.is_open:
             raise ValueError('jury_session_not_locked')
+
+    @property
+    def semesters(self):
+        return self.rules.semesters if self.rules else ()
 
     def _moved_to(self, state, now, **more):
         return replace(self, state=state, row_version=self.row_version + 1, updated_at=now, **more)

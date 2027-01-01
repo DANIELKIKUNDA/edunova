@@ -3,6 +3,7 @@ from dataclasses import fields
 from sqlalchemy import select
 
 from app.modules.academic_delivery.application.read_models import OfferingCurriculumLinkView, PublishedResultView
+from app.modules.academic_delivery.domain.model import latest_attempts
 from app.modules.academic_delivery.infrastructure.sqlalchemy_repo import (
     OfferingCurriculumLinkRow, PublishedCourseResultRow)
 
@@ -26,6 +27,11 @@ class SqlAcademicDeliveryReads:
         return self._results(PublishedCourseResultRow.institution_id == institution_id,
                              PublishedCourseResultRow.student_id == student_id)
 
+    def attempts_of_student(self, institution_id, student_id):
+        """Every attempt, for whoever must say what was known at a given sitting."""
+        return self._rows(PublishedCourseResultRow.institution_id == institution_id,
+                          PublishedCourseResultRow.student_id == student_id)
+
     def results_since(self, institution_id, student_id, since):
         return self._results(PublishedCourseResultRow.institution_id == institution_id,
                              PublishedCourseResultRow.student_id == student_id,
@@ -42,6 +48,9 @@ class SqlAcademicDeliveryReads:
         return self._results(*criteria)
 
     def _results(self, *criteria):
+        return latest_attempts(self._rows(*criteria))
+
+    def _rows(self, *criteria):
         with self.sessions() as s:
             rows = s.scalars(select(PublishedCourseResultRow).where(*criteria)).all()
             return tuple(_view(PublishedResultView, row) for row in rows)

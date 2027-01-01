@@ -53,6 +53,7 @@ import '../features/university_pedagogy/presentation/teaching_page.dart';
 import '../features/university_pedagogy/presentation/attendance_page.dart';
 import '../features/university_pedagogy/presentation/assessment_page.dart';
 import '../features/university_pedagogy/presentation/marks_list_page.dart';
+import '../features/resits/presentation/resit_pages.dart';
 import '../features/university_pedagogy/presentation/jury_page.dart';
 import '../features/university_finance/presentation/finance_page.dart';
 import '../features/campus_tp/presentation/campus_tp_page.dart';
@@ -151,6 +152,8 @@ final edunovaRouter = GoRouter(
     GoRoute(path: '/campus/intelligence/:institutionId', builder: (_, state) =>
       InstitutionIntelligencePage(institutionId: state.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/finance/:institutionId', builder: (_, s) => FinancePage(key:ValueKey(s.uri.toString()),institutionId:s.pathParameters['institutionId']!,section:s.uri.queryParameters['section'],studentId:s.uri.queryParameters['student'])),
+    GoRoute(path: '/campus/resits/:institutionId', builder: (_, s) => ResitsPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
+    GoRoute(path: '/campus/resits/:institutionId/:courseId', builder: (_, s) => ResitSheetPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,courseId:s.pathParameters['courseId']!)),
     GoRoute(path: '/campus/jury/:institutionId', builder: (_, s) => JuryPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!)),
     GoRoute(path: '/campus/jury/:institutionId/:sessionId/grid', builder: (_, s) => JuryGridPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
     GoRoute(path: '/campus/jury/:institutionId/:sessionId', builder: (_, s) => JurySessionPage(key:ValueKey(s.uri.path),institutionId:s.pathParameters['institutionId']!,sessionId:s.pathParameters['sessionId']!)),
