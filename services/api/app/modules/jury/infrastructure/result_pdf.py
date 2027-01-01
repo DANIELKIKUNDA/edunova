@@ -8,7 +8,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 GRID_COLUMNS = 24
-DECISIONS = {'pass': 'Réussite', 'retake': 'Rattrapage', 'deferred': 'Ajourné'}
+DECISIONS = {'pass': 'Réussite', 'retake': 'Rattrapage', 'deferred': 'Reporté'}
 
 
 def _number(value):
@@ -51,8 +51,12 @@ def _table(rows, widths=None, size=9):
 
 def _heading(grid):
     state = {'draft': 'Document provisoire', 'locked': 'Délibération verrouillée', 'published': 'Résultats publiés'}
-    return [grid['institution_name'], f"{grid['cohort_name']} - {grid['year_name']}",
+    lines = [grid['institution_name'], f"{grid['cohort_name']} - {grid['year_name']}",
             f"{grid['session'].name} - {state[grid['session'].state.value]}"]
+    if grid['postponed']:
+        lines += [f"Dossiers reportés, cotes manquantes : {', '.join(grid['postponed'])}",
+                  f"Motif du report : {grid['session'].deferral_reason}"]
+    return lines
 
 
 def render_honours_list(grid):

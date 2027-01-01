@@ -653,6 +653,7 @@ class ApiTeaching
         s['quorum'] as int,
         s['row_version'] as int,
         lmd: s['rules'] != null,
+        postponedBecause: s['deferral_reason'] as String?,
       );
   JuryOutcomeView _juryOutcome(_Json o) => JuryOutcomeView(
         o['decision'] as String,
@@ -725,6 +726,7 @@ class ApiTeaching
                     ),
                   )
                   .toList(),
+              missing: [...?(s['missing'] as List?)?.cast<String>()],
             ),
           )
           .toList(),
@@ -755,6 +757,7 @@ class ApiTeaching
               minutes['content_hash'] as String,
               minutes['outcome_count'] as int,
             ),
+      waiting: d['waiting'] as int? ?? 0,
     );
   }
 
@@ -870,8 +873,10 @@ class ApiTeaching
         'rationale': rationale,
       });
   @override
-  Future<void> transitionJury(String i, JurySessionView s, String action) =>
+  Future<void> transitionJury(String i, JurySessionView s, String action,
+          {String? postponedBecause}) =>
       _post('${_jury(i)}/sessions/${_id(s.id)}/${_id(action)}', {
+        if (postponedBecause != null) 'deferral_reason': postponedBecause,
         'expected_version': s.version,
       });
   @override

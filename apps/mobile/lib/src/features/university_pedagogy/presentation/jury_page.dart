@@ -32,7 +32,7 @@ bool juryOfficer(CampusWorkspaceRole r) => const {
 String _decision(String x) => switch (x) {
       'pass' => 'Réussite',
       'retake' => 'Rattrapage',
-      'deferred' => 'Ajourné',
+      'deferred' => 'Reporté, cotes manquantes',
       'approve' => 'Approuve',
       'reject' => 'Rejette',
       'abstain' => 'Abstention',
@@ -48,6 +48,11 @@ String _mark(double? value) =>
 String _credits(double value) => value == value.roundToDouble()
     ? value.toInt().toString()
     : value.toString().replaceAll('.', ',');
+/// « Histologie, Chimie et 3 autres ».
+String _some(List<String> names) => names.length <= 4
+    ? names.join(', ')
+    : '${names.take(3).join(', ')} et ${names.length - 3} autres';
+String _files(int n) => n == 1 ? '1 dossier' : '$n dossiers';
 String _result(JuryOutcomeView o) => [
       _decision(o.decision),
       if (o.average != null) '${_mark(o.average)} / 20',
@@ -287,6 +292,49 @@ class _JurySessionPageState
     await perform(() => write(v[0]));
   }
 
+  /// Closing on missing marks is allowed, never by accident: a reason is asked.
+  Future<void> _lock(JuryBoard b) async {
+    if (!b.students.any((s) => s.complete)) {
+      return invalid(
+          'Aucun dossier n’est complet. Attendez les cotes, puis calculez la promotion.');
+    }
+    String? because;
+    if (b.waiting > 0) {
+      because = (await fields('Reporter ${_files(b.waiting)}', [
+        'Pourquoi ces cotes manquent',
+      ]))
+          ?.first;
+      if (because == null || !mounted) return;
+      if (because.isEmpty) return invalid('Écrivez le motif du report.');
+    }
+    final sure = await confirm(b.waiting > 0
+        ? 'Verrouiller les résultats et les votes ? ${_files(b.waiting)} sans toutes les cotes '
+            '${b.waiting == 1 ? 'sera jugé' : 'seront jugés'} à une prochaine session.'
+        : 'Verrouiller les résultats et les votes ?');
+    if (!sure || !mounted) return;
+    await perform(() => api.transitionJury(institution, b.session, 'lock',
+        postponedBecause: because));
+  }
+
+  Widget _awaited(JuryBoard b) => Card(
+        child: Column(
+          children: [
+            for (final (course, students) in b.awaitedCourses.take(6))
+              ListTile(
+                leading: const Icon(Icons.edit_note_rounded),
+                title: Text(course),
+                subtitle: Text(students == b.students.length
+                    ? 'Toute la promotion attend cette cote.'
+                    : students == 1
+                        ? '1 étudiant attend cette cote.'
+                        : '$students étudiants attendent cette cote.'),
+              ),
+            if (b.awaitedCourses.length > 6)
+              ListTile(title: Text('et ${b.awaitedCourses.length - 6} autres cours')),
+          ],
+        ),
+      );
+
   String _name(JuryBoard b, String id) =>
       b.members
           .where((m) => m.accountId == id)
@@ -320,6 +368,12 @@ class _JurySessionPageState
         ),
       if (draft && b.eligible.isNotEmpty)
         action(needs: 'jury.members', 'Nommer un membre', Icons.person_add_alt, () => _appoint(b)),
+      if (draft && b.awaitedCourses.isNotEmpty) ...[
+        section('Cotes manquantes', Icons.hourglass_top_rounded),
+        _awaited(b),
+      ],
+      if (s.postponedBecause != null)
+        card('Dossiers reportés à une prochaine session : ${s.postponedBecause}'),
       section('Dossiers à délibérer', Icons.school_outlined),
       if (b.students.isEmpty)
         card('Aucun étudiant admissible à la délibération.'),
@@ -345,7 +399,9 @@ class _JurySessionPageState
                 (r) => api.evaluateWholeJury(institution, s.id, r),
               ),
             ),
-          if (draft && ownVoting && b.students.length > 1)
+          if (draft &&
+              ownVoting &&
+              b.students.where((s) => s.complete).length > 1)
             action(
               needs: 'jury.vote', 'Adopter tous les dossiers restants',
               Icons.done_all,
@@ -377,7 +433,11 @@ class _JurySessionPageState
                       Icons.rule,
                       () => _evaluate(student),
                     ),
-                ] else ...[
+                ] else if (student.postponed)
+                  Text(student.missing.isEmpty
+                      ? _decision('deferred')
+                      : 'Reporté, il manque : ${_some(student.missing)}')
+                else ...[
                   Text(
                     _result(student.outcome!),
                   ),
@@ -402,14 +462,8 @@ class _JurySessionPageState
         ),
       section('Procès-verbal et publication', Icons.description_outlined),
       if (draft)
-        action(needs: 'jury.lock', 'Verrouiller la délibération', Icons.lock_outline, () async {
-          if (await confirm(
-                'Verrouiller les résultats et les votes ? Le serveur vérifie le quorum et les preuves académiques.',
-              ) &&
-              mounted) {
-            await perform(() => api.transitionJury(institution, s, 'lock'));
-          }
-        }),
+        action(needs: 'jury.lock', 'Verrouiller la délibération',
+            Icons.lock_outline, () => _lock(b)),
       if (b.minutes != null)
         card(
           'Procès-verbal généré • ${b.minutes!.outcomeCount} décision(s)\nEmpreinte : ${b.minutes!.digest}',

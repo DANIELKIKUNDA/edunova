@@ -3,7 +3,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from app.modules.jury.domain.model import JuryState, JuryDecision, JuryMemberRole, JuryVoteChoice
+from app.modules.jury.domain.model import JuryState, JuryDecision, has_all_marks, JuryMemberRole, JuryVoteChoice
 
 
 def ensure_curriculum_governs_cohort(binding, curriculum, curriculum_id, academic_year_id, cohort):
@@ -14,12 +14,57 @@ def ensure_curriculum_governs_cohort(binding, curriculum, curriculum_id, academi
         raise ValueError('jury_curriculum_scope_mismatch')
 
 
+def is_in_scope(student, session, institution_id):
+    return bool(student and student.institution_id == institution_id and student.cohort_id == session.cohort_id
+                and student.curriculum_id == session.curriculum_id and student.state == 'active')
+
+
 def ensure_student_in_scope(student, session, institution_id):
-    if (not student or student.institution_id != institution_id
-            or student.cohort_id != session.cohort_id
-            or student.curriculum_id != session.curriculum_id
-            or student.state != 'active'):
+    if not is_in_scope(student, session, institution_id):
         raise ValueError('jury_student_scope_mismatch')
+
+
+def prior_sessions(session, others):
+    """Closed sessions that judged the same class, year and semesters."""
+    semesters = lambda s: s.rules.semesters if s.rules else None
+    return [s for s in others if s.id != session.id and not s.is_open and s.cohort_id == session.cohort_id
+            and s.academic_year_id == session.academic_year_id and s.curriculum_id == session.curriculum_id
+            and semesters(s) == semesters(session)]
+
+
+def students_who_passed(outcomes):
+    return frozenset(o.student_id for o in outcomes if o.decision == JuryDecision.PASS)
+
+
+def ensure_not_passed_already(student_id, passed):
+    if student_id in passed:
+        raise ValueError('jury_already_passed')
+
+
+def complete_files(outcomes):
+    return [o for o in outcomes if has_all_marks(o.decision)]
+
+
+def incomplete_files(outcomes):
+    return [o for o in outcomes if not has_all_marks(o.decision)]
+
+
+def files_waiting(outcomes, expected_ids):
+    """Files without all their marks, and students nobody has looked at."""
+    outcomes = list(outcomes)
+    return len(incomplete_files(outcomes)) + len(set(expected_ids) - {o.student_id for o in outcomes})
+
+
+def reason_to_postpone(outcomes, expected_ids, reason):
+    """A jury never closes on missing marks by accident: it postpones those files and says why."""
+    if not complete_files(outcomes):
+        raise ValueError('jury_no_complete_file')
+    reason = (reason or '').strip()
+    if not files_waiting(outcomes, expected_ids):
+        return None
+    if not reason:
+        raise ValueError('jury_files_awaiting_marks')
+    return reason
 
 
 def session_registrations(session, registrations):
@@ -44,6 +89,10 @@ def ensure_course_results(courses):
         raise ValueError('jury_course_results_missing')
 
 
+def titles_without_mark(courses):
+    return [c.course_title for c in courses if c.state == 'enrolled']
+
+
 def deliberate(courses, min_credits):
     """Return (decision, earned credits).
 
@@ -65,7 +114,7 @@ def evidence_hash(session, courses, transcript=None):
 
 
 def ensure_quorum(session, members, outcomes, votes_for):
-    """Enough voting members with a president, and every outcome carried by a majority."""
+    """Enough voting members with a president, and every complete file carried by a majority."""
     if not _quorum_reached(session, members, outcomes, votes_for):
         raise ValueError('jury_quorum_not_reached')
 
@@ -75,7 +124,7 @@ def _quorum_reached(session, members, outcomes, votes_for):
     if len(voting) < session.quorum or not any(m.role == JuryMemberRole.PRESIDENT for m in voting):
         return False
     eligible_ids = {m.account_id for m in voting}
-    for outcome in outcomes():
+    for outcome in complete_files(outcomes()):
         if not is_carried([v for v in votes_for(outcome.student_id) if v.account_id in eligible_ids], session.quorum):
             return False
     return True
@@ -89,7 +138,7 @@ def is_carried(votes, quorum):
     return len(voters) >= quorum and approvals > rejections
 
 
-def next_step(state, quorum, voting_members, has_president, files, files_to_vote, has_minutes):
+def next_step(state, quorum, voting_members, has_president, files, files_to_vote, has_minutes, files_waiting=0):
     """What a session waits for, in the order a deliberation follows. None once published."""
     if state == JuryState.PUBLISHED:
         return None
@@ -99,6 +148,8 @@ def next_step(state, quorum, voting_members, has_president, files, files_to_vote
         return 'members'
     if not files:
         return 'evaluate'
+    if files == files_waiting:
+        return 'marks'
     return 'vote' if files_to_vote else 'lock'
 
 

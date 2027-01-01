@@ -24,6 +24,7 @@ class JurySessionRow(Base):
     updated_at: Mapped[object] = mapped_column(DateTime(timezone=True))
     quorum: Mapped[int] = mapped_column(Integer, default=1)
     rules_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deferral_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
 class JuryOutcomeRow(Base):
     __tablename__ = 'jury_outcomes'
@@ -55,7 +56,7 @@ class SqlJuryRepository:
     def __init__(self, sf): self.sf = sf
     @staticmethod
     def _session(r):
-        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum,LmdRules(**json.loads(r.rules_json)) if r.rules_json else None)
+        return JurySession(r.id,r.institution_id,r.cohort_id,r.curriculum_id,r.academic_year_id,r.name,r.min_credits,JuryState(r.state),r.row_version,r.created_by,r.created_at,r.updated_at,r.quorum,LmdRules(**json.loads(r.rules_json)) if r.rules_json else None,r.deferral_reason)
     @staticmethod
     def _outcome(r):
         return JuryOutcome(r.id,r.session_id,r.student_id,JuryDecision(r.decision),r.credits_earned,r.credits_required,r.evidence_hash,r.decided_by,r.reason,r.created_at,r.average,r.honour)
@@ -76,7 +77,7 @@ class SqlJuryRepository:
             s.add(JurySessionRow(**{**values,'state':x.state.value,'rules_json':json.dumps(asdict(x.rules)) if x.rules else None}));s.commit()
     def transition(self, x, expected_version):
         with self.sf() as s:
-            result=s.execute(update(JurySessionRow).where(JurySessionRow.id==x.id,JurySessionRow.institution_id==x.institution_id,JurySessionRow.row_version==expected_version).values(state=x.state.value,row_version=x.row_version,updated_at=x.updated_at))
+            result=s.execute(update(JurySessionRow).where(JurySessionRow.id==x.id,JurySessionRow.institution_id==x.institution_id,JurySessionRow.row_version==expected_version).values(state=x.state.value,row_version=x.row_version,updated_at=x.updated_at,deferral_reason=x.deferral_reason))
             if result.rowcount!=1:s.rollback();raise ValueError('jury_concurrent_modification')
             s.commit()
     def outcome(self, session_id, student_id):

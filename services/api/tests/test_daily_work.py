@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 
+from marks import exempt
 from app.main import app
 from app.modules.admissions_center.domain.model import ReviewState
 from app.modules.admissions_center.domain.policies import review_stage
@@ -391,6 +392,9 @@ def test_each_jury_says_what_it_waits_for(teaching_fixture):
     assert step() == 'members' and juries(other_dean) == [] and juries(teacher) is None
     j.add_member(owner, inst.id, session.id, dean, 'president')  # a dean may sit by default
     assert step() == 'evaluate'
+    j.evaluate(owner, inst.id, session.id, student.id, 'Trop tôt')
+    assert step() == 'marks' and juries(dean)[0]['files_waiting'] == 1 and juries(dean)[0]['my_votes_awaited'] == 0
+    exempt(student.id)
     j.evaluate(owner, inst.id, session.id, student.id, 'Résultats vérifiés')
     assert step() == 'vote' and juries(dean)[0]['my_votes_awaited'] == 1 and juries(owner)[0]['my_votes_awaited'] == 0
     j.vote(dean, inst.id, session.id, student.id, 'approve', 'Conforme')

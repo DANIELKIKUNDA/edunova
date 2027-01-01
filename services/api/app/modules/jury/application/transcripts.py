@@ -1,6 +1,6 @@
 """Assembles a student's transcript from the published results of other contexts."""
 from app.modules.jury.domain.lmd import course_mark, transcript
-from app.modules.jury.domain.policies import evidence_hash, registered_courses, session_registrations
+from app.modules.jury.domain.policies import evidence_hash, registered_courses, session_registrations, titles_without_mark
 
 
 class Transcripts:
@@ -23,6 +23,13 @@ class Transcripts:
     def courses(self, session, student_id):
         registrations = session_registrations(session, self.students.registrations(student_id))
         return registered_courses(registrations, self.students.course_registrations(student_id))
+
+    def missing(self, session, student_id):
+        """The courses judged by this session whose final mark has not arrived."""
+        if not session.rules:
+            return titles_without_mark(self.courses(session, student_id))
+        return [c.title for s in self.of_student(session, student_id).semesters for u in s.units
+                for c in u.courses if c.pending]
 
     def evidence(self, session, student_id):
         """Fingerprint of everything the decision rests on."""

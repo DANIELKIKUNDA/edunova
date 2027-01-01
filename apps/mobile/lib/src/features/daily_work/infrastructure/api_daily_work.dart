@@ -119,7 +119,8 @@ DayOfWork dayOfWorkFrom(WorkJson x) {
                   cohort: j['cohort'] as String?,
                   files: j['files'] as int,
                   filesToVote: j['files_to_vote'] as int,
-                  myVotes: j['my_votes_awaited'] as int))
+                  myVotes: j['my_votes_awaited'] as int,
+                  filesWaiting: j['files_waiting'] as int? ?? 0))
               .toList(),
       money: money == null ? null : _money(money),
       learning: learning == null ? null : _learning(learning),

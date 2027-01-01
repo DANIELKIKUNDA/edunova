@@ -3,9 +3,10 @@ from app.modules.student_holds.application.contracts import Process
 from app.modules.student_holds.application.ports import StudentHolds
 from app.modules.access_control.application.contracts import Permission as P
 from app.modules.jury.application.access import holds, may_sit, require_right, require_session
+from app.modules.jury.application.roster import Roster
 from app.modules.jury.application.transcripts import Transcripts
 from app.modules.jury.domain.lmd import grid_columns, ranked
-from app.modules.jury.domain.policies import (ensure_evidence_current, ensure_student_in_scope, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
+from app.modules.jury.domain.policies import (complete_files, ensure_evidence_current, files_waiting, session_registrations, ensure_curriculum_governs_cohort, is_jury_student)
 
 
 class JuryQueries:
@@ -17,6 +18,7 @@ class JuryQueries:
         self.students = students
         self.academic = academic
         self.transcripts = Transcripts(students, academic, results)
+        self.roster = Roster(repo, students)
         self.renderers = renderers or {}
 
     def get(self, actor, institution, session_id, permission=P.JURY_VIEW):
@@ -55,19 +57,17 @@ class JuryQueries:
     def board(self,actor,institution,session_id):
         session=self.get(actor,institution,session_id)
         outcomes={o.student_id:o for o in self.repo.outcomes(session_id)}
-        students=[]
+        students=[];expected={s.id for s in self.roster.expected(session)}
         for st in self.students.list_by_institution(institution):
-            try:ensure_student_in_scope(st,session,institution)
-            except ValueError:
-                if st.id not in outcomes:continue
-            if st.id not in outcomes and not session_registrations(session,self.students.registrations(st.id)):continue
+            if st.id not in outcomes and st.id not in expected:continue
             students.append({'student_id':st.id,'name':f'{st.given_names} {st.family_name}'.strip(),'matricule':st.matricule,
-                'outcome':outcomes.get(st.id),'votes':self.repo.votes(session_id,st.id)})
+                'outcome':outcomes.get(st.id),'votes':self.repo.votes(session_id,st.id),
+                'missing':self.transcripts.missing(session,st.id) if session.is_open else []})
         members=self.repo.members(session_id)
         def name(account):
             person=self.people(institution,account) if getattr(self,'people',None) else {}
             return person.get('display_name') or 'Nom non renseigné'
-        return {'session':session,'students':students,'members':[{'member':m,'name':name(m.account_id),'active':may_sit(self.campus,institution,self.campus.active_member(institution,m.account_id),session.cohort_id)} for m in members],
+        return {'session':session,'students':students,'waiting':files_waiting(outcomes.values(),expected),'members':[{'member':m,'name':name(m.account_id),'active':may_sit(self.campus,institution,self.campus.active_member(institution,m.account_id),session.cohort_id)} for m in members],
                 'eligible_members':[{'account_id':m.account_id,'name':name(m.account_id)} for m in self.campus.active_members(institution) if may_sit(self.campus,institution,m,session.cohort_id) and m.account_id not in {x.account_id for x in members}],
                 'minutes':self.repo.minutes(session_id)}
 
@@ -76,11 +76,15 @@ class JuryQueries:
         session = self.get(actor, institution, session_id)
         session.ensure_rules()
         # Once locked, the grid is that of the students judged, whatever they became since.
-        judged = None if session.is_open else {o.student_id for o in self.repo.outcomes(session_id)}
-        rows = []
+        outcomes = self.repo.outcomes(session_id)
+        judged = None if session.is_open else {o.student_id for o in complete_files(outcomes)}
+        postponed = {o.student_id for o in outcomes} - judged if judged is not None else set()
+        rows, waiting = [], []
         for student in self.students.list_by_institution(institution):
             if not session_registrations(session, self.students.registrations(student.id)):
                 continue
+            if student.id in postponed:
+                waiting.append(f'{student.family_name} {student.given_names}'.strip() + f' ({student.matricule})')
             if judged is not None and student.id not in judged:
                 continue
             rows.append({'student_id': student.id, 'matricule': student.matricule,
@@ -89,7 +93,7 @@ class JuryQueries:
         cohort = self.campus.cohort_label(institution, session.cohort_id)
         year = self.campus.period_label(institution, session.academic_year_id)
         house = self.campus.public_institution(institution)
-        return {'session': session, 'students': list(ranked(rows)), 'courses': grid_columns(row['transcript'] for row in rows),
+        return {'session': session, 'postponed': sorted(waiting), 'students': list(ranked(rows)), 'courses': grid_columns(row['transcript'] for row in rows),
                 'cohort_name': cohort.name if cohort else '', 'year_name': year.name if year else '',
                 'institution_name': house.name if house else ''}
 
@@ -98,7 +102,7 @@ class JuryQueries:
         session = self.get(actor, institution, session_id, P.JURY_DOCUMENTS)
         session.ensure_document_allowed(kind)
         if not session.is_open:
-            ensure_evidence_current(self.repo.outcomes(session_id),
+            ensure_evidence_current(complete_files(self.repo.outcomes(session_id)),
                                     lambda student_id: self.transcripts.evidence(session, student_id))
         return self.renderers[kind](self.grid(actor, institution, session_id))
 

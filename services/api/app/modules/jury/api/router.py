@@ -22,6 +22,8 @@ class ReasonIn(BaseModel):
     reason:str
 class TransitionIn(BaseModel):
     expected_version:int
+class LockIn(TransitionIn):
+    deferral_reason:str|None=Field(default=None,max_length=1000)
 class MemberIn(BaseModel):
     account_id:str;role:str='member';voting:bool=True
 class VoteIn(BaseModel):
@@ -36,8 +38,8 @@ def get(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
 def evaluate(iid:str,sid:str,q:EvaluateIn,auth:AuthContext=Depends(current_auth)):
     return data(call(lambda:runtime.jury_commands.evaluate(auth.account_id,iid,sid,q.student_id,q.reason)))
 @router.post('/institutions/{iid}/sessions/{sid}/lock')
-def lock(iid:str,sid:str,q:TransitionIn,auth:AuthContext=Depends(current_auth)):
-    return data(call(lambda:runtime.jury_commands.lock(auth.account_id,iid,sid,q.expected_version)))
+def lock(iid:str,sid:str,q:LockIn,auth:AuthContext=Depends(current_auth)):
+    return data(call(lambda:runtime.jury_commands.lock(auth.account_id,iid,sid,q.expected_version,q.deferral_reason)))
 @router.post('/institutions/{iid}/sessions/{sid}/publish')
 def publish(iid:str,sid:str,q:TransitionIn,auth:AuthContext=Depends(current_auth)):
     return data(call(lambda:runtime.jury_commands.publish(auth.account_id,iid,sid,q.expected_version)))
@@ -65,7 +67,7 @@ def options(iid:str,auth:AuthContext=Depends(current_auth)):
 def board(iid:str,sid:str,auth:AuthContext=Depends(current_auth)):
     d=call(lambda:runtime.jury_queries.board(auth.account_id,iid,sid))
     return {'session':data(d['session']),'students':[{**s,'outcome':data(s['outcome']) if s['outcome'] else None,'votes':[data(v) for v in s['votes']]} for s in d['students']],
-       'members':[{**m,'member':data(m['member'])} for m in d['members']],'eligible_members':d['eligible_members'],'minutes':data(d['minutes']) if d['minutes'] else None}
+       'members':[{**m,'member':data(m['member'])} for m in d['members']],'eligible_members':d['eligible_members'],'waiting':d['waiting'],'minutes':data(d['minutes']) if d['minutes'] else None}
 @router.get('/institutions/{iid}/my-decisions')
 def my_decisions(iid:str,auth:AuthContext=Depends(current_auth)):
     return [{'session':data(x['session']),'outcome':data(x['outcome'])} for x in call(lambda:runtime.jury_queries.student_decisions(auth.account_id,iid))]
