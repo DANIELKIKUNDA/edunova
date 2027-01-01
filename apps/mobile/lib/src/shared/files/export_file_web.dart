@@ -6,10 +6,13 @@ import 'package:web/web.dart' as web;
 
 /// file_picker 8.3.7 implements pickFiles but not saveFile on Web.
 /// Use only an ephemeral in-memory object URL, never an authenticated URL.
-Future<bool> exportPdf(String name, Uint8List bytes) async {
+Future<bool> exportFile(String name, Uint8List bytes) async {
   final blob = web.Blob(
     <JSAny>[bytes.toJS].toJS,
-    web.BlobPropertyBag(type: 'application/pdf'),
+    web.BlobPropertyBag(
+        type: name.endsWith('.pdf')
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   );
   final url = web.URL.createObjectURL(blob);
   final link = web.HTMLAnchorElement()

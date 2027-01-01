@@ -6,6 +6,7 @@ import '../application/staff_admission_ports.dart';
 import '../application/admission_ports.dart';
 import '../domain/admission_models.dart';
 import '../domain/staff_admission_models.dart';
+import '../../student_lists/presentation/student_access_card.dart';
 import 'staff_admission_common.dart';
 
 class StudentRecordsPage extends ConsumerStatefulWidget {
@@ -41,10 +42,21 @@ class _StudentRecordsState
                   prefixIcon: Icon(Icons.search)),
               onChanged: (v) => setState(() => _filter = v)),
           const SizedBox(height: 12),
+          if (can('records.matriculate'))
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await context
+                          .push('/campus/student-records/$institution/list');
+                      if (mounted) await reload();
+                    },
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: const Text('Importer une liste'))),
           if (rows.isEmpty)
             admissionEmpty(
                 'Aucun dossier',
-                'La première inscription se fait depuis un dossier admis.',
+                'Importez votre liste, ou inscrivez un candidat admis.',
                 Icons.folder_shared_outlined),
           for (final s in rows)
             Card(
@@ -239,6 +251,8 @@ class _StudentDossierState
             if (d.email != null) Text('E-mail : ${d.email}'),
             if (d.phone != null) Text('Téléphone : ${d.phone}'),
             if (!_own) ...[
+              if (d.awaitsOwner && _may('records.matriculate'))
+                StudentAccessCard(institution: institution, dossier: d),
               if (_may('records.correct')) OutlinedButton.icon(
                   onPressed: () => _edit(d),
                   icon: const Icon(Icons.edit_outlined),
@@ -307,6 +321,7 @@ class _StudentDossierState
 
 String _studentEvent(String v) => switch (v) {
       'matriculated' => 'Première inscription',
+      'listed' => 'Inscription depuis une liste',
       'academic_year_registered' => 'Réinscription',
       'identity_corrected' || 'identity_correction' => 'Correction d’identité',
       'state_changed' => 'Changement d’état',

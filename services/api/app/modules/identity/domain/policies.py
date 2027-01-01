@@ -1,7 +1,8 @@
 """Identity rules that involve more than one object."""
+import re
 from datetime import datetime
 
-from app.modules.identity.domain.model import Account, RecoveryChallenge, RefreshSession
+from app.modules.identity.domain.model import Account, AccountState, RecoveryChallenge, RefreshSession
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -57,3 +58,18 @@ def ensure_new_password_differs(matches_current: bool) -> None:
 def ensure_challenge_usable(challenge: RecoveryChallenge | None, now: datetime) -> None:
     if not challenge or not challenge.is_active(now):
         raise ValueError("invalid_or_expired_recovery_challenge")
+
+
+def waits_for_owner(account: Account | None) -> bool:
+    return bool(account) and account.state == AccountState.UNCLAIMED
+
+
+def ensure_login_looks_right(login: str) -> None:
+    """An e-mail, or a phone number: nothing else can receive a recovery code."""
+    text = login.strip()
+    if "@" in text:
+        right = len(text) <= 254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text)
+    else:
+        right = len(text) <= 32 and re.fullmatch(r"\+?\d{8,15}", re.sub(r"[\s().\-]", "", text))
+    if not right:
+        raise ValueError("login_invalid")

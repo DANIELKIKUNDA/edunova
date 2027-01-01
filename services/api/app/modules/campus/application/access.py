@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.modules.access_control.application.contracts import default_rights
 from app.modules.campus.application.contracts import (
-    ActiveMember, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
+    ActiveMember, CohortLine, CohortRef, InstitutionProfile, MemberRole, MemberStatus,
     NamedRef, PublicInstitution,
     PeriodRef, PeriodType, UnitRef, UnitType,
 )
@@ -76,6 +76,10 @@ class CampusAccessQueries:
             return None
         return CohortRef(cohort_id, cohort.program_unit_id,
                          getattr(cohort, "academic_period_id", None), getattr(cohort, "active", None))
+
+    def active_cohorts(self, institution_id: str) -> tuple[CohortLine, ...]:
+        return tuple(CohortLine(c.id, c.name, c.level, c.program_unit_id, c.academic_period_id)
+                     for c in self.repository.list_cohorts(institution_id) if c.active)
 
     def period_exists(self, institution_id: str, period_id: str) -> bool:
         return bool(self.repository.period(institution_id, period_id))

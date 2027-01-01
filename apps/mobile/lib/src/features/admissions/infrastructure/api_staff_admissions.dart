@@ -354,7 +354,8 @@ class ApiStaffAdmissions
         jsonRows(x['administrative_history'])
             .map(_event)
             .toList(growable: false),
-        List<String>.from(s['allowed_transitions'] ?? []));
+        List<String>.from(s['allowed_transitions'] ?? []),
+        awaitsOwner: x['awaits_owner'] == true);
   }
 
   @override

@@ -21,8 +21,10 @@ REGISTRATION_TRANSITIONS={
 IDENTITY_FIELDS=frozenset({'given_names','family_name','birth_date','nationality_code','email','phone_number'})
 @dataclass(frozen=True)
 class StudentRecord:
- id:str; institution_id:str; account_id:str; matricule:str; admission_review_id:str; application_id:str; program_unit_id:str; curriculum_id:str; cohort_id:str; given_names:str; family_name:str; birth_date:str|None; nationality_code:str|None; email:str|None; phone_number:str|None; state:StudentState; row_version:int; created_at:datetime; updated_at:datetime
+ id:str; institution_id:str; account_id:str; matricule:str; admission_review_id:str|None; application_id:str|None; program_unit_id:str; curriculum_id:str; cohort_id:str; given_names:str; family_name:str; birth_date:str|None; nationality_code:str|None; email:str|None; phone_number:str|None; state:StudentState; row_version:int; created_at:datetime; updated_at:datetime
 
+ @property
+ def is_active(self):return self.state==StudentState.ACTIVE
  def ensure_version(self,expected_version):
   if self.row_version!=expected_version:raise ValueError('student_record_concurrent_modification')
  def allowed_transitions(self):return tuple(sorted(s.value for s in STUDENT_TRANSITIONS[self.state]))

@@ -128,7 +128,11 @@ class StudentDossier {
       this.courses,
       this.events,
       this.history,
-      this.allowed);
+      this.allowed,
+      {this.awaitsOwner = false});
+
+  /// The account was opened by the institution; the student has not taken it yet.
+  final bool awaitsOwner;
   final StudentSummary student;
   final int version;
   final String? birthDate, nationality, email, phone;

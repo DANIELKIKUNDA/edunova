@@ -29,6 +29,7 @@ class AdmissionTransport {
     Object? body,
     Map<String, Object>? params,
     ResponseType? responseType,
+    Duration? patience,
   }) async {
     final revision = SecureSessionStore.sessionRevision;
     try {
@@ -47,6 +48,8 @@ class AdmissionTransport {
         options: Options(
           method: method,
           responseType: responseType,
+          receiveTimeout: patience,
+          sendTimeout: patience,
           headers: {
             'Authorization': 'Bearer ${session.accessToken}',
             'Cache-Control': 'no-store',

@@ -67,6 +67,16 @@ class CohortRef:
 
 
 @dataclass(frozen=True, slots=True)
+class CohortLine:
+    """A promotion as people name it."""
+    id: str
+    name: str
+    level: str
+    program_unit_id: str
+    academic_period_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class UnitRef:
     id: str
     kind: UnitType

@@ -144,6 +144,11 @@ from app.modules.admissions_center.application.commands import AdmissionCenterCo
 from app.modules.admissions_center.infrastructure.sqlalchemy_repo import SqlAdmissionReviewRepository
 from app.modules.student_records.application.commands import StudentRecordCommands
 from app.modules.student_records.application.queries import StudentRecordQueries
+from app.modules.student_records.application.student_lists import StudentAccessCommands, StudentListCommands, StudentListQueries, StudentListReader
+from app.modules.student_records.infrastructure.list_files import SpreadsheetFiles, render_access_slips
+from app.modules.identity.application.claims import AccountClaimCommands, AccountClaimQueries
+from app.modules.identity.domain.claims import LIFETIME as CLAIM_LIFETIME
+from app.modules.identity.infrastructure.claims_repo import SqlClaimReads, SqlClaimStore
 from app.shared.infrastructure.unit_of_work import SessionProvider
 from app.modules.campus.application.commands import CampusStudentCommands
 from app.modules.academic_catalog.application.access import AcademicCatalogQueries
@@ -359,6 +364,8 @@ class Runtime:
         self.token_issuer = JwtTokenIssuer(secret=secret)
         self.identity_queries = IdentityQueries(accounts=self.accounts, sessions=self.refresh_sessions, hasher=self.password_hasher, tokens=self.token_issuer, now=_now, recovery=self.recovery_challenges, verification_sender=self.verification_sender)
         self.identity_commands = IdentityCommands(self.identity_queries, self.sessions, accounts=self.accounts, sessions=self.refresh_sessions, hasher=self.password_hasher, tokens=self.token_issuer, now=_now, recovery=self.recovery_challenges, verification_sender=self.verification_sender)
+        self.account_claim_queries = AccountClaimQueries(self.accounts, SqlClaimReads(self.sessions), _now)
+        self.account_claim_commands = AccountClaimCommands(self.sessions, self.accounts, SqlClaimStore(self.sessions), self.password_hasher, _now)
         self.authenticator = Authenticator(accounts=self.accounts, tokens=self.token_issuer)
 
         self.payments = SqlAlchemyPaymentRepository(self.sessions)
@@ -542,7 +549,16 @@ class Runtime:
             self.student_record_repo, self.campus_access, CampusStudentCommands(self.campus_queries, self.campus_commands, _now),
             AdmissionQueries(self.admission_review_repo, self.applications_queries, self.admissions_catalog_repo),
             self.academic_catalog_access, self.sessions, _now, self.access_queries, self.student_hold_queries, audit=self.audit)
-        self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access, self.access_queries)
+        self.student_record_queries = StudentRecordQueries(self.student_record_repo, self.campus_access, self.access_queries, self.account_claim_queries)
+        list_reader = StudentListReader(self.student_record_repo, self.campus_access, self.academic_catalog_access,
+                                        self.access_queries, SpreadsheetFiles(), _now)
+        self.student_list_queries = StudentListQueries(list_reader)
+        self.student_list_commands = StudentListCommands(
+            list_reader, self.student_record_commands, self.account_claim_commands, self.sessions)
+        self.student_access_commands = StudentAccessCommands(
+            self.student_record_repo, self.campus_access, self.access_queries, self.account_claim_commands, self.sessions,
+            audit=self.audit)
+        self.access_slips = lambda institution, issued, now: render_access_slips(institution, issued, now + CLAIM_LIFETIME)
 
         # TP and course documents end to end: files in the staging storage (virus
         # scanned in production), students told at once, names shown to teachers.
