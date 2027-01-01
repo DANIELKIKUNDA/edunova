@@ -51,8 +51,18 @@ List<FinanceRow> choices(List<FinanceRow> rows, String label) => [
 ];
 
 class FinancePage extends ConsumerStatefulWidget {
-  const FinancePage({super.key, required this.institutionId});
+  const FinancePage(
+      {super.key, required this.institutionId, this.section, this.studentId});
   final String institutionId;
+
+  /// Where a link opens the page: see [sections].
+  final String? section, studentId;
+  static const sections = {
+    'recouvrement': 0,
+    'frais': 1,
+    'caisse': 2,
+    'mobile': 4
+  };
   @override
   ConsumerState<FinancePage> createState() => _FinancePageState();
 }
@@ -63,7 +73,8 @@ class _FinancePageState extends ConsumerState<FinancePage>
   FinanceRow? board, detail, schedule;
   List<FinanceRow> units = [], periods = [], operations = [];
   String? selectedStudent, selectedSchedule, message;
-  int epoch = 0, section = 0;
+  int epoch = 0;
+  late int section = FinancePage.sections[widget.section] ?? 0;
   BuildContext? receiptDialogContext;
   bool busy = true;
   String search = '';
@@ -84,6 +95,7 @@ class _FinancePageState extends ConsumerState<FinancePage>
   @override
   void initState() {
     super.initState();
+    selectedStudent = widget.studentId;
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(reload);
   }

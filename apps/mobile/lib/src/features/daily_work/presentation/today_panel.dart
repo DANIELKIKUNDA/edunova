@@ -11,6 +11,7 @@ import '../domain/daily_work.dart';
 import '../infrastructure/api_daily_work.dart';
 import 'daily_work_labels.dart';
 import 'learning_work.dart';
+import 'money_work.dart';
 import 'teaching_work.dart';
 
 final _api = Provider<ApiDailyWork>((ref) => ApiDailyWork(
@@ -141,6 +142,8 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
                 : mine.toDo.map(_line).toList()),
         const SizedBox(height: 20),
       ],
+      if (day.money != null)
+        ..._money(MoneyWorkLines(day.money!, _id, DateTime.now())),
       _tiles(day),
       if (requests != null && requests.items.isNotEmpty)
         _section('Demandes au guichet', [
@@ -213,6 +216,38 @@ class _TodayPanelState extends ConsumerState<TodayPanel> {
         if (day.results.isNotEmpty)
           _section('Nouvelles cotes', day.results.map(_line).toList()),
         const SizedBox(height: 8),
+      ];
+
+  List<Widget> _money(MoneyWorkLines money) => [
+        if (money.drawer.isNotEmpty)
+          _section('Votre caisse', money.drawer.map(_line).toList()),
+        if (money.toCheck.isNotEmpty)
+          _section('À vérifier aux finances', money.toCheck.map(_line).toList()),
+        _section(
+            'Frais en retard',
+            money.totals.isEmpty
+                ? const [
+                    ListTile(
+                        leading: Icon(Icons.check_circle_outline,
+                            color: EduNovaColors.success),
+                        title: Text('Aucun paiement en retard.'))
+                  ]
+                : [
+                    for (final total in money.totals)
+                      ListTile(
+                          leading: const Icon(Icons.payments_outlined),
+                          title: Text(total.title),
+                          subtitle: Text(total.detail)),
+                    ...money.late.map(_line),
+                    if (money.work.lateStudents > money.work.late.length)
+                      ListTile(
+                          title: Text(
+                              'Voir les ${money.work.lateStudents} étudiants en retard'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _go(
+                              '/campus/finance/$_id?section=recouvrement')),
+                  ]),
+        const SizedBox(height: 20),
       ];
 
   Widget _line(WorkLine line) => ListTile(

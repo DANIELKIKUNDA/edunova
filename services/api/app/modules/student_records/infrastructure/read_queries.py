@@ -80,3 +80,12 @@ class SqlStudentFileReads:
             return tuple(s.execute(select(
                 student.cohort_id, func.count(student.id.distinct()), func.count(registration.student_id.distinct()))
                 .outerjoin(registration, registered).where(*wanted).group_by(student.cohort_id)).tuples().all())
+
+    def enrolled(self, institution_id, year_ids):
+        """(registration, programme, academic year) of the students registered for these years."""
+        student, registration = StudentRecordRow, AcademicRegistrationRow
+        with self.sessions() as s:
+            return tuple(s.execute(select(registration.id, student.program_unit_id, registration.academic_year_id)
+                .join(student, student.id == registration.student_id)
+                .where(registration.institution_id == institution_id, registration.academic_year_id.in_(year_ids),
+                       registration.state == RegistrationState.ENROLLED.value)).tuples().all())
